@@ -6,7 +6,10 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional, Protocol, runtime_checkable
 
-from .storage import MarketDataRepository, StrategyFactoryRepository
+from .storage import (
+    MarketDataRepository,
+    PublicStrategyFactoryRepository as StrategyFactoryRepository,
+)
 from .execution_universe import (
     ExecutableStrategy,
     ExecutionUniverseContract,
