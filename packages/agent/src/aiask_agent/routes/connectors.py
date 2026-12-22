@@ -19,7 +19,7 @@ def create_connectors_router(
     @router.get("/v1/connectors")
     async def connectors_list_api(request: Request, type: str | None = None, category: str | None = None) -> dict[str, Any]:
         auth.require_full(request)
-        connectors = plugin_gateway.gateway.connector_manager(include_daemon=True).list_all()
+        connectors = plugin_gateway.gateway.connector_manager().list_all()
         if type:
             connectors = [connector for connector in connectors if connector.type == type]
         if category:

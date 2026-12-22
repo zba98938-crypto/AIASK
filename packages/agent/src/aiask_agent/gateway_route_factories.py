@@ -61,14 +61,14 @@ class GatewayRouteFactories:
             return {"object": "gateway.daemon", "data": {"enabled": daemon_enabled(), "running": False, "listeners": {}}}
         return {"object": "gateway.daemon", "data": daemon.status()}
 
-    def connector_manager(self, *, include_daemon: bool = False) -> Any:
+    def connector_manager(self) -> Any:
         from .connector_manager import ConnectorManager
 
         return ConnectorManager(
             mcp_aggregator=getattr(self._runtime, "_mcp_aggregator", None),
             plugin_manager=getattr(self._runtime, "_plugin_manager", None),
             gateway_config=GatewayConfigStore(),
-            gateway_daemon=self._daemon_getter() if include_daemon else None,
+            gateway_daemon=self._daemon_getter(),
         )
 
     def webhook_store(self) -> WebhookStore:
