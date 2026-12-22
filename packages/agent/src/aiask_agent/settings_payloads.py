@@ -7,8 +7,8 @@ from collections.abc import Callable
 from typing import Any
 
 from .adapters import quant as quant_adapter
-from .memory_providers import MemoryProviderManager
-from .model_providers import ModelProviderRegistry, ProviderUsageStore
+from .sessions.memory_providers import MemoryProviderManager
+from .models.providers import ModelProviderRegistry, ProviderUsageStore
 from .paths import aiask_agent_home, default_intent_db_path, default_quant_research_db_path
 from .route_auth import control_token_configured
 from .stock_data_sources import list_stock_data_sources

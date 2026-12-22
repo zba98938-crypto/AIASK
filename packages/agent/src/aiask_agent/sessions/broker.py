@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import uuid4
 
-from .session_store_utils import _clean_optional, _dumps, _float_or_none, _loads, now_iso, sanitize_for_audit
+from .utils import _clean_optional, _dumps, _float_or_none, _loads, now_iso, sanitize_for_audit
 
 
 class SessionStoreBrokerMixin:

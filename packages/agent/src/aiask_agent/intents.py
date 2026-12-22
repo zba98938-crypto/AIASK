@@ -16,7 +16,7 @@ from .financial_safety import (
     normalize_financial_confirmed_action_params,
 )
 from .paths import default_intent_db_path
-from .session_store_utils import redact_audit_text, sanitize_for_audit
+from .sessions.utils import redact_audit_text, sanitize_for_audit
 from .tool_risk import CONFIRM_REQUIRED_STRATEGY_ACTIONS
 import logging
 

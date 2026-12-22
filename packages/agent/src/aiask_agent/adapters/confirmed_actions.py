@@ -22,7 +22,7 @@ from ..native_skill_store import SkillStore
 from ..native_utils import _safe_slug
 from ..numeric import bounded_float, bounded_int
 from ..plugin_runtime import NativePluginManager
-from ..session_store_utils import redact_audit_text, sanitize_public_response
+from ..sessions.utils import redact_audit_text, sanitize_public_response
 from ..skill_packs import SkillPackManager
 
 
@@ -1383,7 +1383,7 @@ async def _execute_memory(action: str, params: dict[str, Any]) -> dict[str, Any]
             raise ValueError(f"unsupported memory action: {action}")
         payload = dict(params or {})
         state_path = _state_path_from_payload(payload)
-        from ..memory_providers import MemoryProviderManager
+        from ..sessions.memory_providers import MemoryProviderManager
 
         data = {"memory": MemoryProviderManager(path=state_path).save(payload)}
         return {"success": True, "data": data, "error": None}
@@ -1396,7 +1396,7 @@ async def _execute_learning(action: str, params: dict[str, Any]) -> dict[str, An
         payload = dict(params or {})
         state_path = _state_path_from_payload(payload)
         from ..learning_loop import LearningLoop
-        from ..session_store import AgentSessionStore
+        from ..sessions.store import AgentSessionStore
 
         session_store = AgentSessionStore(state_path)
         learning = LearningLoop(session_store=session_store, state_path=state_path)

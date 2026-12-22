@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from .session_store_utils import _loads, _metadata_archived
+from .utils import _loads, _metadata_archived
 
 
 def _session_row(row: sqlite3.Row | None) -> dict[str, Any] | None:

@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from .action_intents import create_external_action_intent_payload
-from ..session_store_utils import sanitize_for_audit, sanitize_public_response
+from ..sessions.utils import sanitize_for_audit, sanitize_public_response
 
 
 FullToolCall = Callable[[Request, str, dict[str, Any]], Awaitable[dict[str, Any]]]

@@ -10,7 +10,7 @@ from typing import Any
 from uuid import uuid4
 
 from .paths import default_state_db_path
-from .session_store import now_iso
+from .sessions.store import now_iso
 import logging
 
 logger = logging.getLogger(__name__)

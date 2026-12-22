@@ -10,7 +10,7 @@ import asyncio
 import types
 
 from aiask_agent.factory_worker import _outcome, _failure_kind
-from aiask_agent.response_payloads import responses_payload
+from aiask_agent.models.responses import responses_payload
 from aiask_agent.routes.ws import _ws_authorized
 
 

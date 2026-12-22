@@ -3,8 +3,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from .session_store_rows import _session_is_archived
-from .session_store_utils import _dumps, _loads
+from .rows import _session_is_archived
+from .utils import _dumps, _loads
 import logging
 
 logger = logging.getLogger(__name__)

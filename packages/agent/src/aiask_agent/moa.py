@@ -5,7 +5,7 @@ import os
 from typing import Any
 
 from .env_config import load_project_env
-from .model_client import ModelClient
+from .models.client import ModelClient
 
 
 DEFAULT_REFERENCE_MODELS = ("gpt-4.1-mini", "gpt-4.1-mini")

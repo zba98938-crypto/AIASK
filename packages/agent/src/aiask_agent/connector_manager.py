@@ -24,7 +24,7 @@ from typing import Any
 
 from .connector_safety import financial_connector_safety_metadata
 from .paths import aiask_agent_home
-from .session_store import now_iso
+from .sessions.store import now_iso
 import logging
 
 logger = logging.getLogger(__name__)

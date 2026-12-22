@@ -11,7 +11,7 @@ from .financial_skill_templates import FINANCIAL_SKILL_TEMPLATES
 from .native_utils import _limit, _safe_slug
 from .numeric import bounded_int
 from .paths import aiask_agent_home
-from .session_store import now_iso
+from .sessions.store import now_iso
 
 
 class SkillStore:

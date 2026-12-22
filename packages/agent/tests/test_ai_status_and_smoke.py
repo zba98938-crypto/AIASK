@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from aiask_agent.model_client import AnthropicMessagesClient, ModelResponse, MockModelClient
-from aiask_agent.model_providers import ModelProviderRegistry
+from aiask_agent.models.providers import ModelProviderRegistry
 from aiask_agent.runtime import AgentRuntime
 from aiask_agent.server import create_app
 from aiask_agent.session_store import AgentSessionStore

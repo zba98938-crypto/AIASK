@@ -11,8 +11,8 @@ from .control_context import control_context_active
 from .gateway import DeliveryRouter, GatewayChannelDirectoryStore, GatewayConfigStore, GatewayMessageStore, GatewayRuntime
 from .intents import ActionIntentStore, public_intent
 from .mcp_client import MCPAggregator, MCPOAuthRequired
-from .memory_providers import MemoryProviderManager
-from .model_providers import ModelProviderRegistry, ProviderUsageStore
+from .sessions.memory_providers import MemoryProviderManager
+from .models.providers import ModelProviderRegistry, ProviderUsageStore
 from .native_media import media_provider_catalog
 from .native_media_handlers import build_media_handlers
 from .native_message_outbox import MessageOutbox
@@ -26,10 +26,10 @@ from .platform_apis import DiscordServerClient, FeishuClient
 from .plugin_runtime import NativePluginManager
 from .rl_atropos import RLAtroposManager
 from .security import SecurityScanner
-from .session_store import AgentSessionStore, now_iso
+from .sessions.store import AgentSessionStore, now_iso
 from .skill_packs import SkillPackManager
 from .terminal_backends import list_backends, sessions as terminal_backend_sessions
-from .todo import FinancialTodoStore
+from .sessions.todo import FinancialTodoStore
 from .tools.policy import ToolPolicy
 from .tui import status as tui_status_payload
 from .webhooks import WebhookStore

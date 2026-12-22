@@ -536,7 +536,7 @@ def test_memory_learning_and_rl_intents_execute_only_after_confirm(tmp_path, mon
     assert rl_inference_response["success"] is True
     assert rl_inference_response["data"]["execution_result"]["data"]["configured"] is False
 
-    from aiask_agent.memory import FinancialMemoryStore
+    from aiask_agent.sessions.memory import FinancialMemoryStore
     from aiask_agent.rl_atropos import RLAtroposStore
 
     assert FinancialMemoryStore(state_path).search(query="alpha")[0]["symbol"] == "AAPL"

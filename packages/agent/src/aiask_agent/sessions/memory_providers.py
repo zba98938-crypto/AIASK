@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from .memory import FinancialMemoryStore
-from .paths import default_state_db_path
+from ..paths import default_state_db_path
 
 
 HERMES_EXTERNAL_MEMORY_PROVIDERS: tuple[dict[str, Any], ...] = (

@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import uuid4
 
-from .session_store_utils import (
+from .utils import (
     _bounded_text,
     _clean_optional,
     _dumps,

@@ -17,13 +17,13 @@ from .control_context import control_context_active
 from .general_tools import build_general_tool_handlers
 from .intents import ActionIntentStore, public_intent
 from .mcp_client import MCPAggregator, MCPOAuthRequired
-from .memory import FinancialMemoryStore
+from .sessions.memory import FinancialMemoryStore
 from .native_capabilities import build_native_capability_handlers
 from .plugin_runtime import NativePluginManager
 from .quant_research import QuantResearchStore
 from .scheduler import AgentJobStore
-from .session_store import AgentSessionStore
-from .session_store_utils import redact_audit_text, sanitize_public_response
+from .sessions.store import AgentSessionStore
+from .sessions.utils import redact_audit_text, sanitize_public_response
 from .tools.catalog import GENERAL_TOOL_CATALOG, FINANCE_SAFE_TOOL_CATALOG, SAFE_TOOL_CATALOG, tool_descriptions
 from .tools.contracts import enrich_tool_contract
 from .tools.policy import ToolPolicyEngine, assert_safe_catalog_names, build_policy_from_env, ensure_agent_tool_name

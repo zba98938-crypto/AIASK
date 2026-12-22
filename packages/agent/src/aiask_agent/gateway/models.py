@@ -24,7 +24,7 @@ from typing import Any
 from uuid import uuid4
 
 from ..paths import aiask_agent_home, default_state_db_path
-from ..session_store import now_iso
+from ..sessions.store import now_iso
 
 DOMESTIC_PRIORITY_PLATFORMS = (
     "feishu",

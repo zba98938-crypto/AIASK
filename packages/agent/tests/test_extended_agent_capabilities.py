@@ -14,7 +14,7 @@ import pytest
 
 from aiask_agent.context import ContextManager
 from aiask_agent.control_context import internal_control_context
-from aiask_agent.memory_providers import HERMES_EXTERNAL_MEMORY_PROVIDERS, MemoryProviderManager
+from aiask_agent.sessions.memory_providers import HERMES_EXTERNAL_MEMORY_PROVIDERS, MemoryProviderManager
 from aiask_agent.mcp_client import MCPAggregator, MCPTokenStore, MCPOAuthRequired
 from aiask_agent.model_client import ModelResponse, MockModelClient
 from aiask_agent.native_capabilities import media_provider_catalog

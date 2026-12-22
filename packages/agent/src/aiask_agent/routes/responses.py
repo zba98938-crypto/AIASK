@@ -25,7 +25,7 @@ def create_responses_router(
 
     def _attachments(body: dict[str, Any]) -> list[dict[str, Any]]:
         try:
-            from aiask_agent.response_payloads import normalize_response_attachments
+            from ..models.responses import normalize_response_attachments
 
             return normalize_response_attachments(body)
         except Exception:

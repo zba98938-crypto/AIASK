@@ -8,7 +8,7 @@ from typing import Any
 from urllib.request import Request, urlopen
 
 from .paths import default_state_db_path
-from .session_store import now_iso
+from .sessions.store import now_iso
 
 
 class MessageOutbox:

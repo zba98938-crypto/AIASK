@@ -9,8 +9,8 @@ from typing import Any
 from uuid import uuid4
 
 from .paths import default_state_db_path
-from .session_store import now_iso
-from .session_store_utils import redact_audit_text, sanitize_for_audit
+from .sessions.store import now_iso
+from .sessions.utils import redact_audit_text, sanitize_for_audit
 
 
 DANGEROUS_COMMAND_RE = re.compile(

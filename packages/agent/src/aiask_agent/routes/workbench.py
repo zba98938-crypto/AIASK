@@ -15,7 +15,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from ..session_store_utils import redact_audit_text
+from ..sessions.utils import redact_audit_text
 
 
 def create_workbench_router(

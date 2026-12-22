@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from ..session_store_utils import redact_audit_text
+from ..sessions.utils import redact_audit_text
 
 
 def create_run_control_router(

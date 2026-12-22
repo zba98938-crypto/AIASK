@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from ..session_store_utils import redact_audit_text
+from ..sessions.utils import redact_audit_text
 from ..stock_data_sources import list_stock_data_sources, save_stock_data_source, test_stock_data_source
 
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .session_store_utils import redact_audit_text, sanitize_for_audit
+from .sessions.utils import redact_audit_text, sanitize_for_audit
 
 
 def plugin_tools(plugin: dict[str, Any]) -> list[dict[str, Any]]:

@@ -11,7 +11,7 @@ from .api_envelope import REMOVED_PREFIX, removed_route_payload
 from .intents import public_intents
 from .plugin_runtime import _safe_slug
 from .route_auth import token_matches
-from .session_store_utils import redact_audit_text, sanitize_public_response
+from .sessions.utils import redact_audit_text, sanitize_public_response
 
 # The compatibility server used to copy every global from ``server.py`` into
 # this module at runtime. That made dependencies invisible to static analysis

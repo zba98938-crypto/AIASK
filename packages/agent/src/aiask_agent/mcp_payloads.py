@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from .mcp_client import MCPAggregator
-from .session_store_utils import redact_audit_text, sanitize_for_audit
+from .sessions.utils import redact_audit_text, sanitize_for_audit
 
 
 def exception_messages(exc: BaseException) -> list[str]:

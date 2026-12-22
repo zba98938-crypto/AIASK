@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 from uuid import uuid4
 
 from .paths import aiask_agent_home
-from .session_store import AgentSessionStore, now_iso, sanitize_for_audit
+from .sessions.store import AgentSessionStore, now_iso, sanitize_for_audit
 from .tools.policy import build_policy_from_env
 import logging
 

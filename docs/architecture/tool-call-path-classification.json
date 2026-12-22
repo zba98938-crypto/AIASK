@@ -33,7 +33,7 @@
       "reason": "Replays terminal.run only after creator, action, runtime, and ActionIntent state checks, while preserving registry policy and internal control context."
     },
     {
-      "key": "packages/agent/src/aiask_agent/_runtime_code_tools.py::_RuntimeCodeToolsMixin._execute_python_tool.handle_rpc::$name",
+      "key": "packages/agent/src/aiask_agent/runtime/code_tools.py::_RuntimeCodeToolsMixin._execute_python_tool.handle_rpc::$name",
       "classification": "runtime_model_selected",
       "reason": "Executes a model-selected agent_* tool inside the runtime RPC loop after the registry and policy layer have already accepted the tool name and arguments."
     },
@@ -43,7 +43,7 @@
       "reason": "Legacy plugin test endpoint requires native full-mode control authorization and delegates to the registered wrapper, whose stateful policy creates an ActionIntent before execution."
     },
     {
-      "key": "packages/agent/src/aiask_agent/audited_tool_calls.py::audited_runtime_tool_call::$tool_name",
+      "key": "packages/agent/src/aiask_agent/sessions/audit.py::audited_runtime_tool_call::$tool_name",
       "classification": "audited_internal_facade",
       "reason": "Central audited helper for internal runtime calls; it wraps tool execution with caller, purpose, side-effect, and trace metadata instead of bypassing the registry."
     },
@@ -103,7 +103,7 @@
       "reason": "Plugins/skills route uses agent_skill_manage snapshot as the authoritative skill listing facade; mutating skill routes remain separate controlled HTTP endpoints."
     },
     {
-      "key": "packages/agent/src/aiask_agent/runtime.py::AgentRuntime.run.call_tool::$tool_name",
+      "key": "packages/agent/src/aiask_agent/runtime/loop.py::AgentRuntime.run.call_tool::$tool_name",
       "classification": "runtime_model_selected",
       "reason": "Main Agent runtime dispatch for model-selected agent_* tools after policy filtering, schema handling, event recording, and side-effect metadata capture."
     }

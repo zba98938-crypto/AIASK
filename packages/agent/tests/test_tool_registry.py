@@ -9,7 +9,7 @@ from aiask_agent.gateway import DeliveryRouter, GatewayChannelDirectoryStore
 from aiask_agent.intents import ActionIntentStore
 from aiask_agent.mcp_client import MCPAggregator
 from aiask_agent.session_store import AgentSessionStore
-from aiask_agent.session_store_utils import sanitize_public_response
+from aiask_agent.sessions.utils import sanitize_public_response
 from aiask_agent.tool_registry import build_default_tool_registry
 from aiask_agent.tools.policy import ToolPolicy, ToolPolicyEngine
 from aiask_agent.webhooks import WebhookStore

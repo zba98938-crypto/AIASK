@@ -14,7 +14,7 @@ from typing import Any
 
 from .env_config import load_project_env, project_env_status
 from .paths import aiask_agent_home
-from .session_store_utils import redact_audit_text
+from .sessions.utils import redact_audit_text
 
 
 SECRET_KEYS = {"api_key", "token", "password", "secret", "app_secret", "subscription_token"}

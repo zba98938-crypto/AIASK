@@ -2,114 +2,34 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-import json
 import os
-import re
-import socket
-import sys
-import tempfile
 import time
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from .context import ContextManager
-from .context_references import build_context_reference_message
-from .evidence import extract_tool_evidence
-from .env_config import load_project_env
-from .general_tools import WorkspaceGuard, _limit_bytes, _sanitized_env
-from .json_utils import dumps_json
-from .model_client import ModelClient, ModelResponse, build_model_client_from_env
-from .numeric import bounded_float, bounded_int
-from .planner import TaskPlanner
-from .plugin_runtime import NativePluginManager
-from .recovery import retry_async
-from .scheduler import AgentJobStore, BackgroundScheduler
-from .session_store import AgentSessionStore, now_iso
-from .session_store_utils import redact_audit_text
-from .tool_guardrails import ToolLoopGuardrails, attach_guardrail_metadata
-from .tool_registry import AgentToolRegistry, aiask_envelope, build_default_tool_registry
-from .tool_risk import metadata_is_read_only
-from .todo import FinancialTodoStore
-from .tools.policy import FINANCE_SAFE_TOOLSET, GENERAL_FULL_TOOLSET, ToolPolicy, ToolPolicyEngine
-from .tools.schemas import TOOL_SCHEMAS
-from .memory import FinancialMemoryStore
-
-
-DEFAULT_SYSTEM_PROMPT = (
-    "You are AIASK Agent, a financial research and strategy review runtime. "
-    "Use only the tools currently provided by the AIASK Agent runtime and follow the active toolset policy. "
-    "Never request live trading or direct manager access."
-)
-
-HANDOFF_TARGET_ALIASES = {
-    "risk": "risk_specialist",
-    "risk_review": "risk_specialist",
-    "risk_specialist": "risk_specialist",
-    "portfolio_risk": "risk_specialist",
-    "research": "research_specialist",
-    "market_research": "research_specialist",
-    "research_specialist": "research_specialist",
-    "ops": "ops_specialist",
-    "operations": "ops_specialist",
-    "ops_specialist": "ops_specialist",
-}
-
-HANDOFF_SPECIALIST_POLICIES: dict[str, dict[str, Any]] = {
-    "risk_specialist": {
-        "policy_id": "risk_specialist",
-        "role": "Risk specialist",
-        "requested_toolset": FINANCE_SAFE_TOOLSET,
-        "preferred_tools": (
-            "agent_portfolio_risk",
-            "agent_data_validation",
-            "agent_quant_data_gate",
-            "agent_factor_validation",
-            "agent_market_temperature_cache_readiness",
-            "agent_trade_prediction_status",
-            "agent_trade_prediction_matrix",
-        ),
-        "instructions": (
-            "Prioritize exposure, downside risk, data freshness, concentration, and guardrail status. "
-            "Do not propose or execute live trades; stateful actions must remain ActionIntent-gated."
-        ),
-    },
-    "research_specialist": {
-        "policy_id": "research_specialist",
-        "role": "Market research specialist",
-        "requested_toolset": FINANCE_SAFE_TOOLSET,
-        "preferred_tools": (
-            "agent_analyze_stock",
-            "agent_stock_live_quote",
-            "agent_stock_news_digest",
-            "agent_market_temperature_snapshot",
-            "agent_market_temperature_industry_history",
-            "agent_strategy_review_snapshot",
-        ),
-        "instructions": (
-            "Prioritize evidence-backed market context, source quality, timestamp freshness, and uncertainty. "
-            "Separate facts, model inference, and user-facing conclusions."
-        ),
-    },
-    "ops_specialist": {
-        "policy_id": "ops_specialist",
-        "role": "Operations coordination specialist",
-        "requested_toolset": GENERAL_FULL_TOOLSET,
-        "preferred_tools": (
-            "agent_tool_catalog",
-            "agent_factory_status",
-            "agent_gateway_status",
-            "agent_mcp_manage",
-            "agent_session_handoff",
-            "agent_todo",
-        ),
-        "instructions": (
-            "Prioritize system status, queue ownership, failed handoffs, and recovery steps. "
-            "Keep cross-boundary mutations behind control-token and approval guardrails."
-        ),
-    },
-}
+from .code_tools import _RuntimeCodeToolsMixin
+from .handoff import _RuntimeHandoffMixin
+from .jobs import _RuntimeJobsMixin
+from .tool_calling import _RuntimeToolCallingMixin
+from ..context import ContextManager
+from ..context_references import build_context_reference_message
+from ..env_config import load_project_env
+from ..evidence import extract_tool_evidence
+from ..json_utils import dumps_json
+from ..sessions.memory import FinancialMemoryStore
+from ..models.client import ModelClient, ModelResponse, build_model_client_from_env
+from ..numeric import bounded_float, bounded_int
+from ..planner import TaskPlanner
+from ..plugin_runtime import NativePluginManager
+from ..recovery import retry_async
+from ..scheduler import AgentJobStore, BackgroundScheduler
+from ..sessions.store import AgentSessionStore, now_iso
+from ..sessions.utils import redact_audit_text
+from ..sessions.todo import FinancialTodoStore
+from ..tool_guardrails import ToolLoopGuardrails, attach_guardrail_metadata
+from ..tool_registry import AgentToolRegistry, aiask_envelope, build_default_tool_registry
+from ..tool_risk import metadata_is_read_only
 
 
 @dataclass
@@ -131,11 +51,6 @@ class AgentRunResult:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
-
-from ._runtime_handoff import _RuntimeHandoffMixin
-from ._runtime_tool_calling import _RuntimeToolCallingMixin
-from ._runtime_code_tools import _RuntimeCodeToolsMixin
-from ._runtime_jobs import _RuntimeJobsMixin
 
 
 class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeToolsMixin, _RuntimeJobsMixin):
@@ -955,7 +870,7 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
             subruns=list(self.subruns),
         )
         try:
-            from .learning_loop import LearningLoop
+            from ..learning_loop import LearningLoop
 
             learning_events = LearningLoop(session_store=self.session_store, state_path=self.session_store.path).observe_run(result)
             for learning_event in learning_events:

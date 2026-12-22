@@ -24,8 +24,8 @@ from typing import Any
 from uuid import uuid4
 
 from ..paths import aiask_agent_home, default_state_db_path
-from ..session_store import now_iso
-from ..session_store_utils import sanitize_public_response
+from ..sessions.store import now_iso
+from ..sessions.utils import sanitize_public_response
 
 from .models import *  # noqa: F401,F403
 from .models import _CONTROL_SLASH_COMMANDS, _MEDIA_EXTENSIONS, _MEDIA_RE, _PHONE_PLATFORMS, _configured_from_env, _executable_command, _safe_json

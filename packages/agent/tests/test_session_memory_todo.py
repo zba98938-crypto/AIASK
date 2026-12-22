@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from aiask_agent.memory import FinancialMemoryStore
+from aiask_agent.sessions.memory import FinancialMemoryStore
 from aiask_agent.session_store import AgentSessionStore
-from aiask_agent.todo import FinancialTodoStore
+from aiask_agent.sessions.todo import FinancialTodoStore
 
 
 def test_session_store_creates_history_and_responses(tmp_path) -> None:

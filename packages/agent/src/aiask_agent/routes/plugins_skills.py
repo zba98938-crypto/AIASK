@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from .action_intents import create_external_action_intent_payload
 from ..plugin_payloads import public_plugin_test_payload
 from ..plugin_runtime import _safe_slug
-from ..session_store_utils import sanitize_public_response
+from ..sessions.utils import sanitize_public_response
 
 
 FullToolCall = Callable[[Request, str, dict[str, Any]], Awaitable[dict[str, Any]]]

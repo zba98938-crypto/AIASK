@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from ..approvals import public_approval, public_approvals
-from ..session_store_utils import redact_audit_text
+from ..sessions.utils import redact_audit_text
 
 
 def create_approvals_router(

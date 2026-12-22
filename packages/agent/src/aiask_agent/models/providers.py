@@ -11,8 +11,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .env_config import load_project_env, project_env_status
-from .paths import default_state_db_path
+from ..env_config import load_project_env, project_env_status
+from ..paths import default_state_db_path
 
 
 def _now() -> str:

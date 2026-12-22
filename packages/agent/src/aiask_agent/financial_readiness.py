@@ -10,8 +10,8 @@ from .financial_safety import financial_safety_matrix
 from .gateway import ADAPTERS
 from .intents import ActionIntentStore
 from .mcp_client import MCPAggregator
-from .memory_providers import MemoryProviderManager
-from .model_client import MockModelClient
+from .sessions.memory_providers import MemoryProviderManager
+from .models.client import MockModelClient
 from .runtime import AgentRuntime
 from .adapters import quant as quant_adapter
 

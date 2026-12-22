@@ -5,7 +5,7 @@ import random
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, TypeVar
 
-from .session_store_utils import redact_audit_text
+from .sessions.utils import redact_audit_text
 
 
 T = TypeVar("T")

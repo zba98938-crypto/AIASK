@@ -14,8 +14,8 @@ from .financial_readiness import financial_system_readiness
 from .gateway import ADAPTERS, GatewayMessageStore, GatewayRuntime
 from .learning_loop import LearningLoop
 from .mcp_client import MCPAggregator
-from .memory_providers import MemoryProviderManager
-from .model_providers import ModelProviderRegistry, ProviderUsageStore
+from .sessions.memory_providers import MemoryProviderManager
+from .models.providers import ModelProviderRegistry, ProviderUsageStore
 from .native_capabilities import SkillStore
 from .plugin_runtime import NativePluginManager
 from .rl_atropos import RLAtroposManager

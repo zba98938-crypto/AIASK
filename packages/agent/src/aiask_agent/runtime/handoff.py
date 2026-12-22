@@ -1,46 +1,9 @@
 from __future__ import annotations
 
-import asyncio
-import inspect
-import json
-import os
 import re
-import socket
-import sys
-import tempfile
-import time
-from dataclasses import asdict, dataclass, field
-from pathlib import Path
 from typing import Any
-from uuid import uuid4
 
-from .context import ContextManager
-from .context_references import build_context_reference_message
-from .evidence import extract_tool_evidence
-from .env_config import load_project_env
-from .general_tools import WorkspaceGuard, _limit_bytes, _sanitized_env
-from .json_utils import dumps_json
-from .model_client import ModelClient, ModelResponse, build_model_client_from_env
-from .numeric import bounded_float, bounded_int
-from .planner import TaskPlanner
-from .plugin_runtime import NativePluginManager
-from .recovery import retry_async
-from .scheduler import AgentJobStore, BackgroundScheduler
-from .session_store import AgentSessionStore, now_iso
-from .tool_guardrails import ToolLoopGuardrails, attach_guardrail_metadata
-from .tool_registry import AgentToolRegistry, aiask_envelope, build_default_tool_registry
-from .tool_risk import metadata_is_read_only
-from .todo import FinancialTodoStore
-from .tools.policy import FINANCE_SAFE_TOOLSET, GENERAL_FULL_TOOLSET, ToolPolicy, ToolPolicyEngine
-from .tools.schemas import TOOL_SCHEMAS
-from .memory import FinancialMemoryStore
-
-
-DEFAULT_SYSTEM_PROMPT = (
-    "You are AIASK Agent, a financial research and strategy review runtime. "
-    "Use only the tools currently provided by the AIASK Agent runtime and follow the active toolset policy. "
-    "Never request live trading or direct manager access."
-)
+from ..tools.policy import FINANCE_SAFE_TOOLSET, GENERAL_FULL_TOOLSET
 
 HANDOFF_TARGET_ALIASES = {
     "risk": "risk_specialist",
@@ -109,27 +72,6 @@ HANDOFF_SPECIALIST_POLICIES: dict[str, dict[str, Any]] = {
         ),
     },
 }
-
-
-@dataclass
-class AgentRunResult:
-    response_id: str
-    session_id: str
-    run_id: str
-    content: str
-    tool_calls: list[dict[str, Any]] = field(default_factory=list)
-    usage: dict[str, Any] = field(default_factory=dict)
-    audit_events: list[dict[str, Any]] = field(default_factory=list)
-    messages: list[dict[str, Any]] = field(default_factory=list)
-    events: list[dict[str, Any]] = field(default_factory=list)
-    status: str = "completed"
-    context_summary_id: str | None = None
-    context_snapshot_id: str | None = None
-    planner_steps: list[dict[str, Any]] = field(default_factory=list)
-    subruns: list[dict[str, Any]] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
 
 
 class _RuntimeHandoffMixin:
