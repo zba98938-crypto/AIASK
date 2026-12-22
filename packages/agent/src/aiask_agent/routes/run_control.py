@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import time
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -21,14 +20,10 @@ def create_run_control_router(
     @router.post("/v1/runs/{run_id}/cancel")
     async def run_cancel(request: Request, run_id: str) -> dict[str, Any]:
         auth.require_control(request)
-        item = sessions.session_store.get_run(run_id)
-        if item is None:
+        outcome = sessions.session_store.request_run_cancellation(run_id)
+        if outcome is None:
             raise HTTPException(404, detail=f"run not found: {run_id}")
-        payload = dict(item.get("payload") or {})
-        payload["cancelled_at"] = int(time.time())
-        sessions.session_store.update_run(run_id, status="cancelled", payload=payload)
-        event = sessions.session_store.append_run_event(run_id, "run.cancelled", {"reason": "api_request"})
-        return {"object": "run", "run_id": run_id, "status": "cancelled", "event": event}
+        return {"object": "run", **outcome}
 
     @router.post("/v1/runs/{run_id}/stop")
     async def run_stop(request: Request, run_id: str) -> dict[str, Any]:

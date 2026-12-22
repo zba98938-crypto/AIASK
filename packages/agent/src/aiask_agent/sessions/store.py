@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -423,26 +424,31 @@ class AgentSessionStore(SessionStoreBrokerMixin, SessionStoreEvidenceMixin, Sess
         }
 
     def save_response(self, response_id: str, session_id: str, payload: dict[str, Any]) -> None:
-        ts = now_iso()
         with self._connection() as conn:
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO responses
-                    (response_id, session_id, payload_json, created_at, accessed_at)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (response_id, session_id, _dumps(payload), ts, ts),
-            )
-            self._index_search_row(
-                conn,
-                kind="response",
-                object_id=response_id,
-                session_id=session_id,
-                user_id=self._session_user_id(conn, session_id),
-                content=str(payload.get("content") or payload.get("output_text") or ""),
-                payload=payload,
-            )
+            self._write_response(conn, response_id, session_id, payload)
             conn.commit()
+
+    def _write_response(
+        self, conn: sqlite3.Connection, response_id: str, session_id: str, payload: dict[str, Any]
+    ) -> None:
+        ts = now_iso()
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO responses
+                (response_id, session_id, payload_json, created_at, accessed_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (response_id, session_id, _dumps(payload), ts, ts),
+        )
+        self._index_search_row(
+            conn,
+            kind="response",
+            object_id=response_id,
+            session_id=session_id,
+            user_id=self._session_user_id(conn, session_id),
+            content=str(payload.get("content") or payload.get("output_text") or ""),
+            payload=payload,
+        )
 
     def get_response(self, response_id: str) -> dict[str, Any] | None:
         with self._connection() as conn:
@@ -464,7 +470,9 @@ class AgentSessionStore(SessionStoreBrokerMixin, SessionStoreEvidenceMixin, Sess
             conn.commit()
             return cur.rowcount > 0
 
-    def create_run(self, session_id: str, payload: dict[str, Any] | None = None) -> str:
+    def create_run(
+        self, session_id: str, payload: dict[str, Any] | None = None, *, running: bool = False,
+    ) -> str:
         run_id = f"run_{uuid4().hex}"
         ts = now_iso()
         with self._connection() as conn:
@@ -473,7 +481,7 @@ class AgentSessionStore(SessionStoreBrokerMixin, SessionStoreEvidenceMixin, Sess
                 INSERT INTO runs (run_id, session_id, status, payload_json, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                (run_id, session_id, "queued", _dumps(dict(payload or {})), ts, ts),
+                (run_id, session_id, "running" if running else "queued", _dumps(dict(payload or {})), ts, ts),
             )
             conn.commit()
         return run_id
@@ -533,25 +541,104 @@ class AgentSessionStore(SessionStoreBrokerMixin, SessionStoreEvidenceMixin, Sess
             items.append(item)
         return items
 
-    def append_run_event(self, run_id: str, event_type: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    @staticmethod
+    def _insert_run_event(
+        conn: sqlite3.Connection, run_id: str, event_type: str, payload: dict[str, Any] | None,
+    ) -> dict[str, Any]:
         ts = now_iso()
         safe_payload = sanitize_for_audit(dict(payload or {}))
-        with self._connection() as conn:
-            conn.execute(
-                """
-                INSERT INTO run_events (run_id, event_type, payload_json, created_at)
-                VALUES (?, ?, ?, ?)
-                """,
-                (run_id, event_type, _dumps(safe_payload), ts),
-            )
-            event_id = int(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
-            conn.commit()
+        cursor = conn.execute(
+            "INSERT INTO run_events (run_id, event_type, payload_json, created_at) VALUES (?, ?, ?, ?)",
+            (run_id, event_type, _dumps(safe_payload), ts),
+        )
         return {
-            "id": str(event_id),
+            "id": str(cursor.lastrowid),
             "event": event_type,
             "run_id": run_id,
             "created_at": ts,
             "data": safe_payload,
+        }
+
+    def append_run_event(self, run_id: str, event_type: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        with self._connection() as conn:
+            event = self._insert_run_event(conn, run_id, event_type, payload)
+            conn.commit()
+            return event
+
+    def request_run_cancellation(self, run_id: str) -> dict[str, Any] | None:
+        """Cancel an unstarted run immediately. Active runs publish their terminal event after hooks."""
+        with self._connection() as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT status, payload_json FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+            if row is None:
+                return None
+            status = row["status"]
+            if status in {"queued", "running"}:
+                payload = _loads(row["payload_json"], {})
+                payload["cancelled_at"] = int(time.time())
+                status = "cancelled" if status == "queued" else "cancelling"
+                event_type = "run.cancelled" if status == "cancelled" else "run.cancel_requested"
+                event = self._insert_run_event(conn, run_id, event_type, {"reason": "api_request"})
+                conn.execute(
+                    "UPDATE runs SET status = ?, payload_json = ?, updated_at = ? WHERE run_id = ?",
+                    (status, _dumps(payload), now_iso(), run_id),
+                )
+            else:
+                # Late and repeated requests return the original outcome without changing it.
+                previous = conn.execute(
+                    """SELECT * FROM run_events WHERE run_id = ?
+                       AND event_type IN ('run.cancel_requested', 'run.cancelled', 'run.completed', 'run.failed')
+                       ORDER BY event_id DESC LIMIT 1""",
+                    (run_id,),
+                ).fetchone()
+                event = self._run_event_row(previous) if previous else None
+            return {"run_id": run_id, "status": status, "event": event}
+
+    def finalize_run(self, payload: dict[str, Any], *, error: str | None = None) -> dict[str, Any]:
+        """Commit the outcome, response and terminal event under one SQLite writer lock."""
+        run_id = payload["run_id"]
+        with self._connection() as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT status, payload_json FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+            if row is None:
+                raise ValueError(f"run not found: {run_id}")
+            previous = _loads(row["payload_json"], {})
+            if previous.get("response_id") == payload["response_id"]:
+                return previous
+            payload = {
+                **payload,
+                "events": list(payload["events"]),
+                "audit_events": list(payload["audit_events"]),
+            }
+            if row["status"] in {"cancelling", "cancelled"}:
+                payload["status"] = "cancelled"
+                payload["cancelled_at"] = previous.get("cancelled_at", int(time.time()))
+            status = payload["status"]
+            if status == "cancelled":
+                event = self._insert_run_event(conn, run_id, "run.cancelled", {"reason": "cancel_requested"})
+            elif status == "failed":
+                event = self._insert_run_event(conn, run_id, "run.failed", {"error": error})
+            else:
+                event = self._insert_run_event(conn, run_id, "run.completed", {"status": status})
+            payload["events"].append(event)
+            payload["audit_events"].append({
+                **event["data"], "event": event["event"], "run_id": run_id, "created_at": event["created_at"],
+            })
+            self._write_response(conn, payload["response_id"], payload["session_id"], payload)
+            conn.execute(
+                "UPDATE runs SET status = ?, payload_json = ?, updated_at = ? WHERE run_id = ?",
+                (status, _dumps(payload), now_iso(), run_id),
+            )
+            return payload
+
+    @staticmethod
+    def _run_event_row(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": str(row["event_id"]),
+            "event": row["event_type"],
+            "run_id": row["run_id"],
+            "created_at": row["created_at"],
+            "data": _loads(row["payload_json"], {}),
         }
 
     def list_run_events(self, run_id: str, *, after_event_id: int = 0, limit: int = 500) -> list[dict[str, Any]]:
@@ -566,16 +653,7 @@ class AgentSessionStore(SessionStoreBrokerMixin, SessionStoreEvidenceMixin, Sess
                 """,
                 (str(run_id or "").strip(), int(after_event_id or 0), max(1, min(int(limit or 500), 5000))),
             ).fetchall()
-        return [
-            {
-                "id": str(row["event_id"]),
-                "event": row["event_type"],
-                "run_id": row["run_id"],
-                "created_at": row["created_at"],
-                "data": _loads(row["payload_json"], {}),
-            }
-            for row in rows
-        ]
+        return [self._run_event_row(row) for row in rows]
 
     def count_run_events(self, run_id: str) -> int:
         with self._connection() as conn:

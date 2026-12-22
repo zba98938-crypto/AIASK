@@ -152,12 +152,7 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
         await self.aclose()
 
     def _run_cancel_requested(self, run_id: str) -> bool:
-        """Whether a cancel request has been recorded for this run.
-
-        The cancel route writes ``status="cancelled"`` to the run row; this reads
-        it back so the in-flight loop can stop and the finaliser can refuse to
-        overwrite it.
-        """
+        """Check for API cancellation or an external cancellation recorded directly on a run."""
         getter = getattr(self.session_store, "get_run", None)
         if not callable(getter):
             return False
@@ -167,7 +162,7 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
             return False
         if not isinstance(item, dict):
             return False
-        return str(item.get("status") or "").strip().lower() == "cancelled"
+        return str(item.get("status") or "").strip().lower() in {"cancelling", "cancelled"}
 
     async def run(
         self,
@@ -189,6 +184,7 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
                 "started_at": now_iso(),
                 "stream": bool(stream),
             },
+            running=True,
         )
         audit_events: list[dict[str, Any]] = []
         persisted_events: list[dict[str, Any]] = []
@@ -414,6 +410,7 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
         total_usage: dict[str, Any] = {}
         final_content = ""
         status = "completed"
+        failure: str | None = None
         explicit_tool_directive_used = False
         tool_guardrails = ToolLoopGuardrails()
         guardrail_halt: dict[str, Any] | None = None
@@ -426,7 +423,6 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
                 if self._run_cancel_requested(run_id):
                     status = "cancelled"
                     final_content = final_content or "Agent run cancelled."
-                    emit("run.cancelled", {"reason": "cancel_requested"})
                     break
                 model_started = time.perf_counter()
                 emit("model.started", {"iteration": iteration, "model": self.model})
@@ -495,7 +491,6 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
                 if self._run_cancel_requested(run_id):
                     status = "cancelled"
                     final_content = final_content or "Agent run cancelled."
-                    emit("run.cancelled", {"reason": "cancel_requested"})
                     break
                 if model_response.content:
                     emit("model.delta", {"iteration": iteration, "content": model_response.content})
@@ -854,8 +849,8 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
                 emit("run.max_iterations_reached", {"max_iterations": self.max_iterations})
         except Exception as exc:
             status = "failed"
-            final_content = f"Agent run failed: {redact_audit_text(exc)}"
-            emit("run.failed", {"error": str(exc)})
+            failure = redact_audit_text(exc)
+            final_content = f"Agent run failed: {failure}"
 
         if status != "failed" and not final_content:
             if all_tool_calls:
@@ -866,13 +861,13 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
                 final_content = "AIASK model returned an empty response."
                 emit("response.fallback", {"reason": "empty_model_response"})
 
-        if status not in {"failed", "cancelled"}:
-            emit("run.completed", {"status": status})
         try:
             for plugin_event in await self.plugin_manager.on_session_end(session_id=sid, run_id=run_id, status=status):
                 emit("plugin.hook", plugin_event)
         except Exception as exc:
             emit("plugin.hook_failed", {"hook": "on_session_end", "error": str(exc)})
+        if self._run_cancel_requested(run_id):
+            status = "cancelled"
         response_id = f"resp_{uuid4().hex}"
         result = AgentRunResult(
             response_id=response_id,
@@ -896,12 +891,9 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
             learning_events = LearningLoop(session_store=self.session_store, state_path=self.session_store.path).observe_run(result)
             for learning_event in learning_events:
                 emit("learning.observed", learning_event)
-            result.audit_events = audit_events
-            result.events = persisted_events
         except Exception as exc:
             emit("learning.failed", {"error": str(exc)})
-            result.audit_events = audit_events
-            result.events = persisted_events
+
         def final_payload() -> dict[str, Any]:
             payload = result.to_dict()
             payload.setdefault("user_id", user_id)
@@ -910,27 +902,19 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
             payload.setdefault("stream", bool(stream))
             return payload
 
-        payload = final_payload()
         try:
             for plugin_event in await self.plugin_manager.on_session_finalize(
                 session_id=sid,
                 run_id=run_id,
                 status=status,
-                response=payload,
+                response=final_payload(),
             ):
                 emit("plugin.hook", plugin_event)
-            result.audit_events = audit_events
-            result.events = persisted_events
-            payload = final_payload()
         except Exception as exc:
             emit("plugin.hook_failed", {"hook": "on_session_finalize", "error": str(exc)})
-            result.audit_events = audit_events
-            result.events = persisted_events
-            payload = final_payload()
-        # Finalization hooks may also yield to a pending cancellation request.
-        if status != "cancelled" and self._run_cancel_requested(run_id):
-            result.status = "cancelled"
-            payload = final_payload()
-        self.session_store.save_response(response_id, sid, payload)
-        self.session_store.update_run(run_id, status=result.status, payload=payload)
+
+        payload = self.session_store.finalize_run(final_payload(), error=failure)
+        result.status = payload["status"]
+        result.events = payload["events"]
+        result.audit_events = payload["audit_events"]
         return result
