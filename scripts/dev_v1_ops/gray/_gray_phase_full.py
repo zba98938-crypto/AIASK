@@ -34,32 +34,18 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-def _aiask_root() -> Path:
-    override = os.getenv("AIASK_PROJECT_ROOT")
-    if override:
-        return Path(override).expanduser().resolve()
-    current = Path(__file__).resolve()
-    for parent in (current.parent, *current.parents):
-        if (parent / "packages").is_dir() and (parent / "scripts").is_dir():
-            return parent
-    return Path.cwd()
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from _integration_paths import aiask_root, default_sqlite_path, runtime_home
 
-
-def _aiask_db_path() -> str:
-    override = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if override:
-        return str(Path(override).expanduser().resolve())
-    return str(_aiask_root() / "data" / "db" / "akshare_mcp.sqlite3")
-
-ROOT = _aiask_root()
-DB = _aiask_db_path()
+ROOT = aiask_root()
+DB = str(default_sqlite_path())
 
 MAX_CYCLES = 5  # 最多跑 5 个 cycle
 CYCLE_TIMEOUT_SEC = 15 * 60  # 单 cycle 超时 15 分钟
 RED_LINE_R2 = 200  # paper 账户增量上限
 
-LOG_DIR = ROOT / "_gray_full_logs"
-LOG_DIR.mkdir(exist_ok=True)
+LOG_DIR = runtime_home() / "logs" / "dev_v1_ops" / "_gray_full_logs"
+LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def db_snapshot() -> dict:

@@ -42,7 +42,7 @@ def main() -> None:
         if _get_extractor(p) is not None:
             code_files.append(p)
 
-    result = extract(code_files, cache_root=corpus, parallel=False)
+    result = extract(code_files, cache_root=graph_out, parallel=False)
     raw_graph = {
         "nodes": result.get("nodes", []),
         "edges": result.get("edges", []),

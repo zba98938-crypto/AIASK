@@ -173,9 +173,6 @@ METRIC_DEFINITIONS: list[dict[str, Any]] = [
 
 
 def _load_db_path() -> Path:
-    env_path = os.getenv("AKSHARE_MCP_SQLITE_PATH") or os.getenv("AIASK_SQLITE_PATH")
-    if env_path:
-        return Path(os.path.expanduser(env_path)).resolve()
     return default_sqlite_path()
 
 
@@ -525,7 +522,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="Specific factory run_id; defaults to the latest one.")
     parser.add_argument("--db", type=str, default=None,
                         help="Path to akshare_mcp.sqlite3; defaults to the env var "
-                             "AKSHARE_MCP_SQLITE_PATH, AIASK_SQLITE_PATH, or AIASK_RUNTIME_HOME.")
+                             "AIASK_SQLITE_PATH, AKSHARE_MCP_SQLITE_PATH, or AIASK_RUNTIME_HOME.")
     parser.add_argument("--lookback", type=int, default=64,
                         help="Number of recent strategy_quality_reports to inspect.")
     parser.add_argument("--output", type=str, default=None,

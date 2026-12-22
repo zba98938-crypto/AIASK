@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -70,8 +69,7 @@ async def seed(db_path: str | None = None):
     """Run the seed against the SQLite database."""
     import sqlite3
 
-    resolved_path = db_path or os.getenv("AKSHARE_MCP_SQLITE_PATH") or os.getenv("AIASK_SQLITE_PATH") or str(default_sqlite_path())
-    resolved_path = str(Path(resolved_path).expanduser())
+    resolved_path = Path(db_path).expanduser() if db_path else default_sqlite_path()
 
     print(f"[seed] Connecting to: {resolved_path}")
 

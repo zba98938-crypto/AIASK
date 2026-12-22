@@ -9,7 +9,6 @@ import time
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
-import os
 import sys
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
@@ -18,29 +17,8 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from _integration_paths import default_sqlite_path, ensure_runtime_dirs, runtime_home
 
-def _aiask_root() -> Path:
-    override = os.getenv("AIASK_PROJECT_ROOT")
-    if override:
-        return Path(override).expanduser().resolve()
-    current = Path(__file__).resolve()
-    for parent in (current.parent, *current.parents):
-        if (parent / "packages").is_dir() and (parent / "scripts").is_dir():
-            return parent
-    return Path.cwd()
-
-
-def _aiask_db_path() -> str:
-    override = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if override:
-        return str(Path(override).expanduser().resolve())
-    return str(default_sqlite_path())
-
-# 配置
-DB_PATH = _aiask_db_path()
-REPORT_PATH = str((runtime_home() / "reports" / "strategy_factory_rounds_v10_20260613.md").resolve())
-REPORT_PATH = "策略工厂实时运行记录-v10-20260613.md"
-CHECK_INTERVAL = 60  # 每60秒检查一次
-
+DB_PATH = str(default_sqlite_path())
+CHECK_INTERVAL = 60
 REPORT_PATH = str((runtime_home() / "reports" / "strategy_factory_rounds_v10_20260613.md").resolve())
 
 

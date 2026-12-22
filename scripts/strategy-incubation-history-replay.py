@@ -121,13 +121,13 @@ def _parse_date(value: str | None) -> date | None:
 
 
 def _resolve_default_source_db(repo: Path, explicit: str | None = None) -> Path:
-    raw = (
-        explicit
-        or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-        or os.getenv("AIASK_SQLITE_PATH")
-        or str(repo / "data" / "db" / "akshare_mcp.sqlite3")
-    )
-    return Path(raw).expanduser().resolve()
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    if str(repo / "scripts") not in sys.path:
+        sys.path.insert(0, str(repo / "scripts"))
+    from _integration_paths import default_sqlite_path
+
+    return default_sqlite_path()
 
 
 def _copy_sqlite_database(source_db: Path, shadow_db: Path, *, overwrite: bool = False) -> dict[str, Any]:
@@ -148,7 +148,7 @@ def _copy_sqlite_database(source_db: Path, shadow_db: Path, *, overwrite: bool =
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         target.unlink()
-    source_uri = f"file:{source.as_posix()}?mode=ro"
+    source_uri = f"{source.as_uri()}?mode=ro"
     with closing(sqlite3.connect(source_uri, uri=True, timeout=30)) as src:
         with closing(sqlite3.connect(str(target), timeout=60)) as dst:
             src.backup(dst)

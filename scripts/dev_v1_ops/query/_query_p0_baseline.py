@@ -9,30 +9,16 @@
   - submission_lane != 'observe_incubation' (老逻辑下应该是 'rejected')
 """
 from __future__ import annotations
-import os
+import sys
 import sqlite3
 import json
 from collections import Counter
 from pathlib import Path
 
-def _aiask_root() -> Path:
-    override = os.getenv("AIASK_PROJECT_ROOT")
-    if override:
-        return Path(override).expanduser().resolve()
-    current = Path(__file__).resolve()
-    for parent in (current.parent, *current.parents):
-        if (parent / "packages").is_dir() and (parent / "scripts").is_dir():
-            return parent
-    return Path.cwd()
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from _integration_paths import default_sqlite_path
 
-
-def _aiask_db_path() -> str:
-    override = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if override:
-        return str(Path(override).expanduser().resolve())
-    return str(_aiask_root() / "data" / "db" / "akshare_mcp.sqlite3")
-
-DB = _aiask_db_path()
+DB = str(default_sqlite_path())
 con = sqlite3.connect(DB)
 cur = con.cursor()
 

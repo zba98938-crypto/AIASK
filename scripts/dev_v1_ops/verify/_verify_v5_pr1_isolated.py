@@ -15,26 +15,12 @@ from __future__ import annotations
 import json
 import sys
 import os
+from pathlib import Path
 
-def _aiask_root() -> Path:
-    override = os.getenv("AIASK_PROJECT_ROOT")
-    if override:
-        return Path(override).expanduser().resolve()
-    current = Path(__file__).resolve()
-    for parent in (current.parent, *current.parents):
-        if (parent / "packages").is_dir() and (parent / "scripts").is_dir():
-            return parent
-    return Path.cwd()
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from _integration_paths import aiask_root
 
-
-def _aiask_db_path() -> str:
-    override = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if override:
-        return str(Path(override).expanduser().resolve())
-    return str(_aiask_root() / "data" / "db" / "akshare_mcp.sqlite3")
-
-# 调整 PYTHONPATH 让 strategy_factory 包可 import
-ROOT = _aiask_root()
+ROOT = aiask_root()
 sys.path.insert(0, os.path.join(ROOT, "packages", "strategy-factory", "src"))
 sys.path.insert(0, os.path.join(ROOT, "packages", "akshare-mcp", "src"))
 sys.path.insert(0, os.path.join(ROOT, "packages", "aiask-quant-core", "src"))
@@ -46,7 +32,6 @@ for p in sys.path[:3]:
 # 触发 fragment loader 让 _inject_run_correction_metrics 装入 globals
 print("[verify] 加载 submission_gate.runner ...", flush=True)
 from strategy_factory.application.submission_gate import runner as sg_runner
-from pathlib import Path
 print(f"[verify] runner 已加载,有 _inject_run_correction_metrics? {hasattr(sg_runner, '_inject_run_correction_metrics')}", flush=True)
 print(f"[verify] runner 有 _estimate_run_correction_metrics? {hasattr(sg_runner, '_estimate_run_correction_metrics')}", flush=True)
 

@@ -25,26 +25,14 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-def _aiask_root() -> Path:
-    override = os.getenv("AIASK_PROJECT_ROOT")
-    if override:
-        return Path(override).expanduser().resolve()
-    current = Path(__file__).resolve()
-    for parent in (current.parent, *current.parents):
-        if (parent / "packages").is_dir() and (parent / "scripts").is_dir():
-            return parent
-    return Path.cwd()
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from _integration_paths import aiask_root, default_sqlite_path, runtime_home
 
-
-def _aiask_db_path() -> str:
-    override = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if override:
-        return str(Path(override).expanduser().resolve())
-    return str(_aiask_root() / "data" / "db" / "akshare_mcp.sqlite3")
-
-ROOT = _aiask_root()
-LOG_FILE = ROOT / "_gray_phase1.log"
-ERR_FILE = ROOT / "_gray_phase1.err.log"
+ROOT = aiask_root()
+LOG_DIR = runtime_home() / "logs" / "dev_v1_ops"
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+LOG_FILE = LOG_DIR / "_gray_phase1.log"
+ERR_FILE = LOG_DIR / "_gray_phase1.err.log"
 
 # === 步骤 1:设置 toggle ===
 env = os.environ.copy()
@@ -62,7 +50,7 @@ print(f"[gray] 其他 toggle: 默认 OFF (P3 / P1 / V5-PR-1 helper 已是代码�
 # === 步骤 2:记录启动前 DB 状态 ===
 import sqlite3
 
-DB = _aiask_db_path()
+DB = str(default_sqlite_path())
 con = sqlite3.connect(DB)
 cur = con.cursor()
 

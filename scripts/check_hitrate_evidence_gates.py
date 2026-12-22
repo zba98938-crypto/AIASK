@@ -22,7 +22,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
 import sqlite3
 import sys
 from dataclasses import dataclass, field
@@ -34,8 +33,10 @@ from typing import Any, Iterable, Optional
 import numpy as np
 import pandas as pd
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_DB = Path(os.path.expanduser("~/.aiask/data/db/akshare_mcp.sqlite3"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _integration_paths import default_sqlite_path
+
+DEFAULT_DB = default_sqlite_path()
 
 ROUND_TRIP_COST = 0.0021
 FLAT_BAND = 0.0020
@@ -51,7 +52,7 @@ SECTION_NAMES = ("data", "predictions", "baseline", "confidence", "selectivity",
 def _connect(path: Path) -> sqlite3.Connection:
     if not path.exists():
         raise SystemExit(f"database not found: {path}")
-    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     return conn
 

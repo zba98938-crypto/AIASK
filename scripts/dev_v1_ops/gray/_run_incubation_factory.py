@@ -23,25 +23,11 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-def _aiask_root() -> Path:
-    override = os.getenv("AIASK_PROJECT_ROOT")
-    if override:
-        return Path(override).expanduser().resolve()
-    current = Path(__file__).resolve()
-    for parent in (current.parent, *current.parents):
-        if (parent / "packages").is_dir() and (parent / "scripts").is_dir():
-            return parent
-    return Path.cwd()
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from _integration_paths import aiask_root, default_sqlite_path
 
-
-def _aiask_db_path() -> str:
-    override = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if override:
-        return str(Path(override).expanduser().resolve())
-    return str(_aiask_root() / "data" / "db" / "akshare_mcp.sqlite3")
-
-ROOT = _aiask_root()
-DB = _aiask_db_path()
+ROOT = aiask_root()
+DB = str(default_sqlite_path())
 
 # === 加载 .env ===
 env_path = ROOT / ".env"

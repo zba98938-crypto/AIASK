@@ -16,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC_PATHS = [
+    ROOT / "packages" / "aiask-quant-core" / "src",
     ROOT / "packages" / "akshare-mcp" / "src",
     ROOT / "packages" / "strategy-factory" / "src",
 ]
@@ -27,10 +28,6 @@ os.environ["STRATEGY_FACTORY_BULK_ENABLED"] = "1"
 os.environ["STRATEGY_FACTORY_BULK_STOCK_MATRIX_ENABLED"] = "1"
 os.environ["STRATEGY_FACTORY_BULK_STOCK_MATRIX_UNIVERSE_LIMIT"] = "6000"
 os.environ["STRATEGY_FACTORY_BULK_STOCK_MATRIX_RUN_WINDOW"] = "always"
-os.environ.setdefault(
-    "AKSHARE_MCP_SQLITE_PATH",
-    str(ROOT / "data" / "db" / "akshare_mcp.sqlite3"),
-)
 
 
 async def main() -> int:

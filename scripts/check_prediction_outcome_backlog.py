@@ -25,14 +25,16 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sqlite3
 import sys
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-DEFAULT_DB = Path(os.path.expanduser("~/.aiask/data/db/akshare_mcp.sqlite3"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _integration_paths import default_sqlite_path
+
+DEFAULT_DB = default_sqlite_path()
 DAILY_SCORE_VERSION = "trade_prediction_score_daily_v1"
 MAX_ATTEMPTS = 5
 
@@ -41,7 +43,7 @@ def _connect(path: Path, *, readonly: bool) -> sqlite3.Connection:
     if not path.exists():
         raise SystemExit(f"database not found: {path}")
     mode = "mode=ro" if readonly else "mode=rw"
-    conn = sqlite3.connect(f"file:{path}?{mode}", uri=True)
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?{mode}", uri=True)
     conn.row_factory = sqlite3.Row
     return conn
 

@@ -255,12 +255,12 @@ def cmd_status(args: argparse.Namespace) -> int:
         else:
             print(f"  ⚠️ {bak}  (不存在)")
 
-    db_bak = ROOT / "data" / "db" / "akshare_mcp.pre_dev_v1.bak"
+    db_bak = runtime_home() / "data" / "db" / "akshare_mcp.pre_dev_v1.bak"
     if db_bak.exists():
         size_gb = db_bak.stat().st_size / 1024 / 1024 / 1024
-        print(f"  ✅ data/db/akshare_mcp.pre_dev_v1.bak  ({size_gb:.2f} GB)")
+        print(f"  ✅ {db_bak}  ({size_gb:.2f} GB)")
     else:
-        print(f"  ⚠️ data/db/akshare_mcp.pre_dev_v1.bak  (不存在)")
+        print(f"  ⚠️ {db_bak}  (不存在)")
 
     con.close()
     print("\n" + "═" * 70)
@@ -384,7 +384,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 def cmd_cycle(args: argparse.Namespace) -> int:
     _box(f"运行 strategy_factory cycle (timeout {args.timeout}s)")
-    log_dir = ROOT / "data" / "logs" / "dev_v1_ops"
+    log_dir = runtime_home() / "logs" / "dev_v1_ops"
     log_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     log_file = log_dir / f"cycle_{ts}.log"

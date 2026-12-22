@@ -11,32 +11,18 @@ import asyncio
 import json
 import sys
 import os
+from pathlib import Path
 
-def _aiask_root() -> Path:
-    override = os.getenv("AIASK_PROJECT_ROOT")
-    if override:
-        return Path(override).expanduser().resolve()
-    current = Path(__file__).resolve()
-    for parent in (current.parent, *current.parents):
-        if (parent / "packages").is_dir() and (parent / "scripts").is_dir():
-            return parent
-    return Path.cwd()
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from _integration_paths import aiask_root
 
-
-def _aiask_db_path() -> str:
-    override = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if override:
-        return str(Path(override).expanduser().resolve())
-    return str(_aiask_root() / "data" / "db" / "akshare_mcp.sqlite3")
-
-ROOT = _aiask_root()
+ROOT = aiask_root()
 sys.path.insert(0, os.path.join(ROOT, "packages", "strategy-factory", "src"))
 sys.path.insert(0, os.path.join(ROOT, "packages", "akshare-mcp", "src"))
 sys.path.insert(0, os.path.join(ROOT, "packages", "aiask-quant-core", "src"))
 
 print("[e2e] 加载 submission_gate.runner ...", flush=True)
 from strategy_factory.application.submission_gate import runner as sg_runner
-from pathlib import Path
 
 # 检查 helper 是否在 globals
 print(f"[e2e] _inject_run_correction_metrics 在 globals: {hasattr(sg_runner, '_inject_run_correction_metrics')}")

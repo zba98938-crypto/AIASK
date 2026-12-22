@@ -13,23 +13,10 @@ import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FTimeout
 from datetime import datetime, timedelta
+from pathlib import Path
 
-def _aiask_root() -> Path:
-    override = os.getenv("AIASK_PROJECT_ROOT")
-    if override:
-        return Path(override).expanduser().resolve()
-    current = Path(__file__).resolve()
-    for parent in (current.parent, *current.parents):
-        if (parent / "packages").is_dir() and (parent / "scripts").is_dir():
-            return parent
-    return Path.cwd()
-
-
-def _aiask_db_path() -> str:
-    override = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if override:
-        return str(Path(override).expanduser().resolve())
-    return str(_aiask_root() / "data" / "db" / "akshare_mcp.sqlite3")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _integration_paths import aiask_root
 
 if sys.platform == "win32":
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
@@ -196,6 +183,6 @@ print(f"OK: {ok}  FAIL: {fail}  TOTAL: {len(results)}")
 
 # 写到文件
 out = "scripts/tdx_probe/datasource_probe.json"
-with open(str(_aiask_root() / out), "w", encoding="utf-8") as f:
+with open(str(aiask_root() / out), "w", encoding="utf-8") as f:
     json.dump(results, f, ensure_ascii=False, indent=2, default=str)
 print(f"\n详细结果: {out}")
