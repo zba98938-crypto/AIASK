@@ -198,3 +198,66 @@ async def test_replay_retains_partial_validation_errors_and_does_not_persist(mon
     assert result.error is None
     assert result.data["outcomes"][0]["grade"] == "A"
     assert result.data["outcomes"][1]["error"] == "insufficient history"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [None, "validation_unavailable"])
+async def test_nested_scheduler_wire_retains_generation_metadata(monkeypatch, error):
+    from akshare_mcp.services import factor_scheduler
+    from akshare_mcp.services.factors.research import ResearchResult
+    from akshare_mcp.tools.managers import quant_mgr_scheduler as adapter
+
+    item = ResearchResult({"candidates": []} if error is None else None, ["services.factor_prompt_builder"], error)
+    raw = {"run_id": "fixture", "llm_mining": item.report()}
+    class Fake:
+        async def run_once(self):
+            return raw
+        def status(self):
+            return {"last_result": raw}
+
+    monkeypatch.setattr(factor_scheduler, "get_factor_scheduler", Fake)
+    monkeypatch.setattr(adapter, "_RUN_NOW_TASK", None)
+    monkeypatch.setattr(adapter, "_RUN_NOW_THREAD", None)
+    ok = lambda data: data
+    status = await adapter.handle_scheduler_status(ok=ok)
+    dry = await adapter.handle_scheduler_run_now(ok=ok, kw={"dry_run": True})
+    sync = await adapter.handle_scheduler_run_now(ok=ok, kw={"run_async": False})
+    for result in (status["last_result"], dry["scheduler_status"]["last_result"], sync["result"]):
+        response = result["llm_mining"]
+        assert response["success"] is (error is None)
+        assert response["error"] == error and response["data"] == item.data
+        assert response["cached"] is False and response["source"] and response["timestamp"]
+        assert response["meta"]["tool_version"] == "v1.2"
+        assert response["meta"]["source_chain"] == item.source_chain
+        assert response["meta"]["trace_id"].startswith("quant_manager:llm_factor_mining:")
+    assert "meta" not in raw["llm_mining"]
+
+
+@pytest.mark.asyncio
+async def test_execute_retrain_dry_run_never_mutates_any_artifact(monkeypatch):
+    from akshare_mcp.services.factors.research import FactorResearch, retraining
+    from akshare_mcp.tools.managers import quant_manager as manager
+
+    async def lookup(key):
+        return {"strategy": "quant_model_retrain_plan", "payload": {
+            "target_models": [{"source_generation_artifact_id": "gen"}], "run_count": 9,
+        }}
+    async def forbidden(*args, **kwargs):
+        pytest.fail("dry-run must not start a retrain or write to storage")
+
+    monkeypatch.setattr(manager, "get_db", object)
+    monkeypatch.setattr(retraining, "get_artifact_async", lookup)
+    monkeypatch.setattr(retraining, "register_artifact_async", forbidden)
+    monkeypatch.setattr(retraining, "_persist_model_registry_entry", forbidden)
+    monkeypatch.setattr(FactorResearch, "validate", forbidden)
+    monkeypatch.setattr(FactorResearch, "replay", forbidden)
+    options = {"op": "execute_retrain", "artifact_id": "plan", "dry_run": True,
+               "persist_artifact": True, "write_memory": True, "update_registry": True}
+    wire = await manager.quant_manager("model_registry", kwargs=options)
+    direct = (await FactorResearch(object()).retrain(options)).require_data()
+    assert wire["success"] is True
+    assert wire["data"] == direct
+    assert direct["plan"]["run_count"] == 9 and direct["artifact_id"] is None
+    assert direct["run"]["status"] == "dry_run"
+    assert direct["run"]["execution_summary"]["target_model_count"] == 1
+    assert direct["run"]["execution_summary"]["registry_update_count"] == 0

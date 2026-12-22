@@ -27,7 +27,6 @@ from ...services.factors.research.candidates import research_memory
 from ...services.factors.research.options import _coerce_bool, _filter_market_codes
 from ...storage import get_db
 from ...utils import fail, ok
-from ..manager_protocol import build_manager_meta
 from ..quant import run_factor_oos_validation
 
 # Re-exported helpers from sub-modules
@@ -39,7 +38,7 @@ from .quant_mgr_automl import (
     _fit_automl_model,
     _select_anchor_factor,
 )
-from .quant_research import research_response
+from .quant_research import quant_metadata, research_response
 from .quant_mgr_model_registry import handle_champion_challenger, handle_model_registry
 from .quant_mgr_replay import handle_factor_ic_history, handle_feature_store, handle_replay_experiment
 from .quant_mgr_scheduler import handle_scheduler_run_now, handle_scheduler_status
@@ -72,7 +71,6 @@ def register_quant_manager(mcp):
         """Quant manager with unified action + kwargs protocol."""
         try:
             start_time = time.perf_counter()
-            tool_version = "v1.2"
             db = get_db()
 
             tool_kwargs = {}
@@ -108,10 +106,6 @@ def register_quant_manager(mcp):
             _kw = tool_kwargs
 
             as_of = _kw.get("as_of", "")
-            adjust = _kw.get("adjust", "")
-            price_source_policy = _kw.get("price_source_policy", "auto")
-            explain = _kw.get("explain", True)
-            strict_mode = _kw.get("strict_mode", False)
             code = code or _kw.get("code") or _kw.get("Code") or _kw.get("stock_code") or _kw.get("symbol")
 
             # P0-4b / P1-1b: dry_run and as_of propagation
@@ -130,22 +124,9 @@ def register_quant_manager(mcp):
             def _with_meta(resp: dict, source_chain=None, data_timestamp: Optional[str] = None):
                 if not isinstance(resp, dict):
                     return resp
-                resp["meta"] = build_manager_meta(
-                    tool_name="quant_manager",
-                    action=action,
-                    started_at=start_time,
-                    source_chain=source_chain or ["quant_manager"],
-                    data_timestamp=data_timestamp,
-                    tool_version=tool_version,
-                    extra={
-                        "as_of": as_of,
-                        "adjust": adjust,
-                        "price_source_policy": price_source_policy,
-                        "explain": explain,
-                        "strict_mode": strict_mode,
-                        "dry_run": _dry_run,
-                        "pit": {"as_of": as_of or None, "pit_passed": bool(as_of)},
-                    },
+                resp["meta"] = quant_metadata(
+                    action, started_at=start_time, source_chain=source_chain,
+                    data_timestamp=data_timestamp, options={**_kw, "_dry_run": _dry_run},
                 )
                 return resp
 

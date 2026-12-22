@@ -46,6 +46,20 @@ async def execute_retrain(kw: dict, *, replay: Callable, validate: Callable) -> 
     validation_run_count = 0
     registry_update_count = 0
     target_models = [dict(item or {}) for item in list(plan_payload.get("target_models") or []) if isinstance(item, dict)]
+    if _coerce_bool(kw.get("dry_run"), False) or _coerce_bool(kw.get("_dry_run"), False):
+        return ResearchResult({
+            "op": "execute_retrain", "dry_run": True, "artifact_id": None, "plan": plan_payload,
+            "run": {
+                "status": "dry_run", "plan_id": plan_artifact_id, "execution_mode": execution_mode,
+                "codes": list(codes), "replay_artifact_ids": [], "validation_artifact_ids": [],
+                "registry_artifact_ids": [], "failures": [],
+                "execution_summary": {
+                    "target_model_count": len(target_models), "replay_run_count": 0,
+                    "validation_run_count": 0, "registry_update_count": 0, "failed_target_count": 0,
+                },
+            },
+        }, source_chain=["services.artifact_registry"])
+
     failures: list[dict[str, Any]] = []
 
     for target_model in target_models:

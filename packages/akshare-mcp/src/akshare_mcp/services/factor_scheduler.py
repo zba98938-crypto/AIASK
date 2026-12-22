@@ -752,12 +752,18 @@ class FactorScheduler:
             else:
                 try:
                     research = FactorResearch(db)
+                    generation_start = datetime.now().astimezone()
                     outcome = await research.generate({
                         "codes": self.universe,
                         "allow_fallback": bool(llm_provider_gate.get("allow_local_rule_fallback")),
                         "dedup_mode": "penalty",
                     })
+                    finished = datetime.now().astimezone()
                     llm_mining_result = outcome.report()
+                    llm_mining_result.update(
+                        timestamp=finished.isoformat(),
+                        latency_ms=max(0, int((finished - generation_start).total_seconds() * 1000)),
+                    )
                     llm_validation_result = await self._run_llm_validation_cycle(research, llm_mining_result)
                     logger.info("FactorScheduler: LLM mining completed")
                 except Exception as e:

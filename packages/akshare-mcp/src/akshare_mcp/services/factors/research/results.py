@@ -17,7 +17,7 @@ class ResearchResult:
 
     def report(self) -> dict:
         """Scheduler reports retain failure details and partial validation results."""
-        response = {"success": self.error is None, "data": self.data}
+        response = {"success": self.error is None, "data": self.data, "source_chain": list(self.source_chain)}
         if self.error is not None:
             response["error"] = self.error
         return response

@@ -16,7 +16,7 @@ from akshare_mcp.services.factor_mining_factory.pool.active_pool import ActiveFa
 from akshare_mcp.services.factor_mining_factory.pool.storage import save_factor_to_pool, save_mining_run
 from akshare_mcp.services.factor_mining_factory.reappraise import reappraise_quarantine_factors, _load_factor_ic_rows
 from akshare_mcp.services.factor_mining_factory.feedback.decay_monitor import DecayMonitor
-from strategy_factory.application.factor_mining.quality_summary import build_quality_summary
+from strategy_factory.api.factor_mining import build_quality_summary
 
 
 def identity_for(payload, **kwargs):

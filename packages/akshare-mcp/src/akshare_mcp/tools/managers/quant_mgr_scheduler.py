@@ -10,6 +10,8 @@ from typing import Any, Callable
 from uuid import uuid4
 import logging
 
+from .quant_research import scheduler_result, scheduler_status
+
 logger = logging.getLogger(__name__)
 
 
@@ -186,7 +188,7 @@ async def handle_scheduler_status(*, ok: Callable[..., dict]) -> dict:
     from ...services.factor_scheduler import get_factor_scheduler
 
     scheduler = get_factor_scheduler()
-    status = dict(scheduler.status() or {})
+    status = scheduler_status(scheduler)
     status["run_now_job"] = _job_snapshot()
     return ok(status)
 
@@ -206,7 +208,7 @@ async def handle_scheduler_run_now(*, kw: dict[str, Any] | None = None, ok: Call
                 "status": "dry_run",
                 "would_schedule": True,
                 "run_async_default": True,
-                "scheduler_status": scheduler.status(),
+                "scheduler_status": scheduler_status(scheduler),
                 "run_now_job": _job_snapshot(),
             }
         )
@@ -220,7 +222,7 @@ async def handle_scheduler_run_now(*, kw: dict[str, Any] | None = None, ok: Call
                 "status": "already_running",
                 "job_id": (_RUN_NOW_JOB or {}).get("job_id"),
                 "run_now_job": _job_snapshot(),
-                "scheduler_status": scheduler.status(),
+                "scheduler_status": scheduler_status(scheduler),
             }
         )
 
@@ -235,7 +237,7 @@ async def handle_scheduler_run_now(*, kw: dict[str, Any] | None = None, ok: Call
                 "job_id": job_id,
                 "elapsed_seconds": round(time.perf_counter() - perf_start, 3),
                 "result_summary": _result_summary(result),
-                "result": result or {"message": "run completed"},
+                "result": scheduler_result(result) or {"message": "run completed"},
             }
         )
 
@@ -269,7 +271,7 @@ async def handle_scheduler_run_now(*, kw: dict[str, Any] | None = None, ok: Call
                     "job_id": job_id,
                     "wait_timeout_sec": timeout_sec,
                     "run_now_job": _job_snapshot(),
-                    "scheduler_status": scheduler.status(),
+                    "scheduler_status": scheduler_status(scheduler),
                 }
             )
 
@@ -282,6 +284,6 @@ async def handle_scheduler_run_now(*, kw: dict[str, Any] | None = None, ok: Call
             ),
             "job_id": job_id,
             "run_now_job": _job_snapshot(),
-            "scheduler_status": scheduler.status(),
+            "scheduler_status": scheduler_status(scheduler),
         }
     )

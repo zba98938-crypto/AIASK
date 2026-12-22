@@ -102,7 +102,7 @@ async def handle_champion_challenger(
         review_status = "tight_race" if score_gap is not None and score_gap <= tight_race_gap else "clear_leader"
 
     registered_models: list[dict[str, Any]] = []
-    if update_registry:
+    if update_registry and not kw.get("_dry_run"):
         champion_entry = await _persist_model_registry_entry(
             validation_item=champion,
             deployment_stage="champion",
@@ -208,6 +208,10 @@ async def handle_model_registry(
 
     if op in {"lineage", "graph"}:
         return research_response(await model_lineage(kw, filter_market_codes=filter_market_codes), ok, fail)
+
+    if kw.get("_dry_run") and op in {"feedback_sync", "sync_feedback", "retrain_scheduler_run_now"}:
+        return ok({"op": op, "status": "dry_run", "dry_run": True, "would_execute": True},
+                  source_chain=["quant_manager.model_registry"])
 
     if op in {"feedback_sync", "sync_feedback"}:
         if db is None:
@@ -428,6 +432,10 @@ async def handle_model_registry(
             "created_at": created_at,
             "updated_at": created_at,
         }
+        if kw.get("_dry_run"):
+            preview = {**plan_payload, "artifact_id": None, "plan_id": None, "status": "dry_run"}
+            return ok({"op": "schedule_retrain", "dry_run": True, "artifact_id": None, "plan": preview},
+                      source_chain=["services.artifact_registry", "quant_manager.model_registry"])
         await register_artifact_async(
             {
                 "artifact_id": plan_id,
