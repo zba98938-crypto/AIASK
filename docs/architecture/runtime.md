@@ -1,0 +1,65 @@
+# 八包、宿主与运行边界
+
+[返回文档导航](../README.md) · [依赖版本](../ops/dependencies.md) · [脚本影响清单](../ops/scripts.md)
+
+## 包之间如何依赖
+
+下表按根 [pyproject.toml](../../pyproject.toml) 的安装顺序排列。第三列只列同仓库直接依赖，使用第一列的目录简称。第四列是安装后生成的 11 个控制台入口。可选功能、外部数据源、运行时注入以及系统客户端需要另外准备。
+
+| 包目录 | 发行名 | 直接依赖 | 控制台入口 |
+|---|---|---|---|
+| [aiask-quant-core](../../packages/aiask-quant-core/pyproject.toml) | `aiask-quant-core` | 无 | 无 |
+| [strategy-factory](../../packages/strategy-factory/pyproject.toml) | `strategy-factory` | aiask-quant-core | `aiask-factories` |
+| [akshare-mcp](../../packages/akshare-mcp/pyproject.toml) | `akshare-mcp` | aiask-quant-core、strategy-factory | `akshare-mcp` |
+| [data-mcp](../../packages/data-mcp/pyproject.toml) | `aiask-data-mcp` | aiask-quant-core、strategy-factory、akshare-mcp | `aiask-data-mcp` |
+| [finance-mcp-servers](../../packages/finance-mcp-servers/pyproject.toml) | `aiask-finance-mcp-servers` | 无 | `aiask-finance-tdx`、`aiask-finance-ths`、`aiask-finance-em`、`aiask-finance-qmt` |
+| [aiask-skills](../../packages/aiask-skills/pyproject.toml) | `aiask-skills` | 无 | `aiask-skills` |
+| [reference-host](../../packages/reference-host/pyproject.toml) | `aiask-agent-reference` | aiask-quant-core、strategy-factory、aiask-skills | `aiask-reference-host` |
+| [agent](../../packages/agent/pyproject.toml) | `aiask-agent` | aiask-quant-core、akshare-mcp、strategy-factory、reference-host | `aiask`、`aiask-agent` |
+
+- `aiask` 提供 Agent CLI，`aiask-agent` 启动 HTTP 服务。对模型暴露的能力经过 `agent_*` 门面，内部 manager 由适配层调用。金融 MCP 服务受各自客户端、凭据和写入授权约束。保留默认关闭的实盘开关。
+- `akshare_mcp.server` 与 `strategy_factory.mcp_server` 是两个独立的 MCP 入口。`aiask-factories` 启动后者。连接 MCP、启动四工厂、启动伴随服务是三项独立操作。[stdio 配置示例](../../.claude/mcp-servers-recommended.json)使用源码兼容启动器，示例中的工具数不作为当前验收基准。
+- [金融技能正文](../../skills/finance/)由 [Hatch 构建钩子](../../packages/aiask-skills/hatch_build.py)打包并记录摘要。安装后可用 `aiask-skills --json` 检查发现结果。[ReferenceHost](../../packages/reference-host/src/aiask_reference_host/host.py)由 reference-host 包维护，可独立引用。Agent 依赖该实现。
+
+## 宿主如何绑定工厂
+
+外部调用工厂只通过 `strategy_factory.api` 与 `strategy_factory.runtime`。内部契约归 [contracts](../../packages/strategy-factory/src/strategy_factory/contracts/)，公共类型从 API 导入。quant-core 不导入工厂或宿主。AKShare 的 [业务服务](../../packages/akshare-mcp/src/akshare_mcp/services/)负责计算、执行、数据同步和查询，工具层保留 MCP 注册、参数和结果封装。调度器直接使用服务。
+
+1. 宿主构造 `RuntimeProviders`。可参考 [AKShare 装配](../../packages/akshare-mcp/src/akshare_mcp/adapters/strategy_factory_runtime.py) 的 `build_strategy_factory_providers()`。数据、因子池、执行、事件、向量、研究查询与生命周期能力作为依赖传入。
+2. [公共运行 API](../../packages/strategy-factory/src/strategy_factory/api/runtime.py) 的 `compose_runtime(providers, ...)` 绑定数据库、适配器、时钟、取消检查和资源关闭回调，返回当前实例的 `RuntimeDependencies`。使用 `build_scheduler_runtime_kwargs(dependencies=...)` 交给调度器。传递已有实例时不要再同时传 `providers` 或 `db`。每个宿主分别装配，不能靠替换进程全局变量切换正在运行的任务。
+3. 因子、孵化、市场事件与 SignalTracker 的构造器可显式接收 `providers`。只登记本实例拥有的清理回调，退出时等待调度器关闭或依赖对象的 `aclose()`。旧宿主可通过兼容注册入口提供默认值，装配时读取快照。行为示例见[双宿主隔离测试](../../packages/strategy-factory/tests/test_runtime_dependency_isolation.py)。
+4. [默认引导](../../packages/strategy-factory/src/strategy_factory/runtime/default_bootstrap.py)支持环境变量 `AIASK_STRATEGY_FACTORY_RUNTIME_CONFIGURATOR`，格式为 `模块:函数`。显式指定无法加载的提供方应报错。独立模式可使用本地 SQLite，缺少行情、研究或执行能力时应保留失败、跳过或降级原因。看到 `standalone_no_data_provider` 时不能推断真实数据任务已完成，也不能据此认定数据库只读。
+
+## 四个运行体和伴随服务
+
+以下模块可通过所选解释器的 `-m` 入口调用。表内的单轮参数可能写入数据库、联网或使用付费模型。只需核对命令计划时，使用[快速开始](../../README.md)给出的 supervisor 预演。
+
+| 职责 | 包内模块 | 运行方式 |
+|---|---|---|
+| 监管四个子进程 | `strategy_factory.cli.supervisor` | `--dry-run` 输出计划，正常运行负责并发监管与重启 |
+| 策略研究和提交 | `strategy_factory.cli.run_strategy_factory` | `--once` 单轮，`--dry-run` 校验配置 |
+| 因子挖掘 | `strategy_factory.cli.run_factor_mining_factory` | `--once` 单轮 |
+| 孵化 | `strategy_factory.cli.run_incubation_factory` | 默认单轮，`--daemon` 常驻 |
+| 市场事件摄取 | `strategy_factory.cli.run_market_event_ingest` | `--once` 单轮，`--no-network` 限制网络获取 |
+| SignalTracker | `strategy_factory.cli.run_signal_tracker` | 默认常驻，`--once` 单轮 |
+| 因子定时计算 | `akshare_mcp.cli.run_factor_scheduler` | 默认按日运行，`--once` 单轮 |
+| 每日市场同步 | `akshare_mcp.cli.run_daily_market_sync` | 默认单轮，`--daemon` 常驻 |
+| 质量验证会话 | `strategy_factory.cli.run_strategy_factory_quality_session` | 连续采集并输出报告，可能实际执行工厂任务 |
+
+[运行体清单](../../packages/strategy-factory/src/strategy_factory/api/runner_commands.py)固定为策略、因子挖掘、孵化、市场事件摄取。旧 `scripts/factories/run_three_factories.py` 和 `run_all_factories.py` 均转发到同一个 supervisor。[伴随服务脚本](../../scripts/ops/run_sidecars.py)另管 SignalTracker、因子定时计算、每日市场同步与 Agent HTTP。避免在同一库上重复启动同一角色。根目录的 `start_four_factories_24h.sh` 会启动质量会话和轮次监控，名称容易与四进程主管混淆。
+
+数据刷新入口还有 `akshare_mcp.cli.free_data_daily_sync`、`akshare_mcp.cli.audit_sync_core_market_data` 和 `akshare_mcp.cli.audit_sync_factor_context_data`。名称带 audit 的后两项也能刷新数据。只核对结构时选择下方的只读审计。
+
+**判读结果**　先核实当前进程、最近心跳、任务时间和数据日期，再查看业务状态。Agent worker 通过[单轮结果文件](../../packages/strategy-factory/src/strategy_factory/api/runner_result.py)接收版本为 `aiask.factory_result.v1` 的结果。控制面的[运行结果契约](../../packages/strategy-factory/src/strategy_factory/contracts/run_envelope.py)单独定义 `success`、`partial`、`degraded`、`failed`、`blocked` 和 `skipped`。进程退出码、旧状态文件和日志尾部不能代替业务结果。观察状态不授予交易资格。
+
+## SQLite 归属
+
+| 领域 | 维护入口 | 责任 |
+|---|---|---|
+| 核心、市场、因子、纸上账本与向量基础存储 | [quant-core SQLite](../../packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/) | 连接、事务、版本化迁移、市场与向量结构、账本读写 |
+| 工厂域 `strategy_runtime` | [schema 注册](../../packages/strategy-factory/src/strategy_factory/infrastructure/factory_schema.py) · [工厂 DDL](../../packages/strategy-factory/src/strategy_factory/infrastructure/factory_schema_ddl.py) · [工厂仓储](../../packages/strategy-factory/src/strategy_factory/infrastructure/storage/) | 策略、孵化、预测、信号、调度、任务和证据的结构与 SQL |
+| 执行规则 | [AKShare 纸上执行](../../packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py) | 价格、费用、可卖数量与风控判断，借用调用者的账本连接 |
+
+各仓储可以共享同一个 SQLite 文件、连接和事务。结构归属的拆分不要求搬迁历史数据。独立 quant-core 可以只初始化自身领域，集成宿主通过工厂公共 API 注册工厂结构和仓储。市场库与 Agent 会话库分开管理，路径见[项目内存储](../ops/project-local-state.md)。
+
+使用[只读审计](../ops/schema-audit.md)核对受支持的版本、校验值与结构对象。已执行的 SQL 保持原文，变更需增加迁移版本。遇到历史校验漂移时保留原库、事务日志与证据，在离线副本上调查。仅有命名空间登记、表数量相同或对象结构一致，都不足以证明业务数据已经迁移完成。

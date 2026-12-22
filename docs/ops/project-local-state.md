@@ -15,7 +15,7 @@
 
 ## 启动
 
-从准备使用的源码检出根目录启动。以下命令只显示进程计划。
+从准备使用的源码检出根目录启动。以下命令准备运行临时目录并显示进程计划，不启动工厂子进程。
 
 ```bash
 export AIASK_PROJECT_ROOT="$PWD"
@@ -24,11 +24,11 @@ source "$AIASK_PROJECT_ROOT/scripts/project_runtime.sh"
 "$AIASK_FACTORY_PYTHON" -B -m strategy_factory.cli.supervisor --dry-run
 ```
 
-在安装模式下使用项目内独立 Conda prefix 的 Python，清除源码 `PYTHONPATH`。如需覆盖，`AIASK_RUNTIME_HOME`、`AIASK_AGENT_HOME`、`AIASK_SQLITE_PATH`、`AKSHARE_MCP_SQLITE_PATH` 和 `STRATEGY_FACTORY_TASK_BOARD_PATH` 使用项目内绝对路径或相对项目的路径。路径解析会拒绝指向项目外的软链接或父目录。不要将旧部署中的机器路径复制到新配置。
+安装模式使用[项目内独立 Conda prefix](dependencies.md) 的 Python。验证安装产物时清除源码 `PYTHONPATH`，同时取消指向源码检出的 `AIASK_PROJECT_ROOT`，以免子进程重新选择源码。见[运行边界](../architecture/runtime.md)。如需覆盖，`AIASK_RUNTIME_HOME`、`AIASK_AGENT_HOME`、`AIASK_SQLITE_PATH`、`AKSHARE_MCP_SQLITE_PATH` 和 `STRATEGY_FACTORY_TASK_BOARD_PATH` 使用项目内绝对路径或相对项目的路径。路径解析会拒绝指向项目外的软链接或父目录。不要将旧部署中的机器路径复制到新配置。
 
 ## 迁移与检查
 
 1. 先确认相关进程、数据库连接和写入任务都已退出。完整保留数据库以及同名 WAL、SHM、附件和配置，逐文件核对内容与目录清单。
 2. 行情库和 Agent 会话库用途不同。发现旧路径缺失时先确认来源，不要把验收库、样例或旧快照当成生产数据。
-3. `scripts/diagnostics/` 中的位置与信号监控以只读方式开库。缺库时先核实路径和数据来源。历史部署的命令及测量结果见 [数据源记录](../DATA_SOURCES.md)。
+3. `scripts/diagnostics/` 中的持仓与信号监控以只读方式开库。缺库时先核实路径和数据来源。历史部署的命令及测量结果见 [数据源记录](../DATA_SOURCES.md)。
 4. 使用新检出或已验收产物启动。同机旧副本和旧版命令可能仍使用旧路径。此目录策略覆盖项目管理的文件，调用者提供的外部工具和任意终端命令仍需单独约束。

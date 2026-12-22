@@ -1,30 +1,33 @@
 # AIASK 开发规则
 
-## Python 环境
+[文档导航](docs/README.md) · [依赖与平台约束](docs/ops/dependencies.md) · [项目内存储](docs/ops/project-local-state.md)
 
-统一使用 conda 环境 `aiask`（Python 3.13），**不使用项目内 `.venv`，不使用 `uv run`**。
+## Python 环境和检查
 
-conda 未加入 PATH，用全路径调用：
-
-```bash
-/opt/miniconda3/envs/aiask/bin/python -m pytest -q
-```
-
-各包的测试从该包目录执行（`pytest.ini` 的 `pythonpath` 是相对路径）：
+开发使用已有 Conda 解释器 `/opt/miniconda3/envs/aiask/bin/python`，禁止向共享环境安装、创建项目 `.venv` 或使用 `uv run`。在仓库根目录选择当前检出。以下命令先做离线检查，再运行一个隔离测试文件。
 
 ```bash
-cd packages/akshare-mcp && /opt/miniconda3/envs/aiask/bin/python -m pytest -q
+export AIASK_PROJECT_ROOT="$PWD"
+export AIASK_FACTORY_PYTHON=/opt/miniconda3/envs/aiask/bin/python
+export AIASK_LOAD_PROJECT_ENV=0 AIASK_AGENT_LOAD_PROJECT_ENV=0
+. ./scripts/project_runtime.sh
+PY="$AIASK_FACTORY_PYTHON"
+make check PY="$PY"
+"$PY" -B -m pytest -p no:cacheprovider -q packages/strategy-factory/tests/test_factory_runner_topology.py
 ```
 
-当前工作区只读取现有 Conda 解释器和第三方依赖。使用源码时先设置 `AIASK_PROJECT_ROOT="$PWD"` 并加载 `scripts/project_runtime.sh`。验收用的 Conda prefix、wheel、测试临时目录、日志、缓存和运行数据均放在项目的 `.aiask-local/` 内，不向共享环境安装本项目。各包依赖以 `pyproject.toml` 为准。详见 [项目内存储](docs/ops/project-local-state.md)。
+八包的直接依赖由各包 `pyproject.toml` 声明。根清单维护本地包顺序，`requirements/` 下有生成的运行、构建和测试输入与三个目标平台的约束。更新依赖要复核导出、目标约束和安装结果。不可从共享环境直接 freeze 充当发布清单。需要安装时使用项目内的独立 Conda prefix，安装态验收须清除源码路径，核实模块来源和资源。
 
-`reference-host` 曾长期漏装，它唯一的测试正是验证「能否独立导入」，未装时该测试以 `ModuleNotFoundError` 失败。装包后再改测试断言真实隔离属性（导入图不拉入 agent/provider），而不是断言解释器里没装。
+所有新增的运行资料、安装产物、缓存、日志和临时文件都限定在项目内。默认状态目录是 `.aiask-local/`，`.worktrees/` 下的工作树共享外层项目的资料。禁止清理、覆盖或重算真实库、持仓、快照、备份与证据。测试使用项目隔离目录和临时数据库，保留根和包级 conftest 的前置隔离。排查脚本先读[运维清单](docs/ops/scripts.md)，普通 SQLite 连接和自动初始化可能写库。
 
-背景：此前 `.venv` 未安装 pytest，`uv run pytest` 会静默回落到 `/opt/miniconda3/bin/pytest`（base 环境），导致「全量测试通过」实际是在未锁定的解释器上验证的，`uv.lock` 形同虚设。统一到一个显式环境后不再有这种隐式回落。
+## 交付与包边界
 
-## 交付形态
+本树提供 Agent HTTP、MCP 服务和金融技能。当前八包依赖、命令与进程划分见[运行边界](docs/architecture/runtime.md)。历史方案与运行记录按对应日期解释，不沿用旧环境的安装、启停或数据修复命令。
 
-本项目最终形态是 **MCP 服务 + skills 能力**，不是面向固定用户行为的应用。无前端：`desktop/` 已随本树抽取移除，客户端直接用 Agent HTTP / MCP 接口。
+- `skills/finance/` 维护正文，由构建钩子生成资源。ReferenceHost 的实现在 reference-host，Agent 使用该包。
+- 跨包使用 `strategy_factory.api` 与 `strategy_factory.runtime`。契约与协议放在工厂包内部的 contracts，通过公共 API 导出。宿主按实例装配 `RuntimeProviders` 与 `RuntimeDependencies`，新业务代码不读取全局 provider 注册表。AKShare 的 services、adapters 与 integration 不反向导入 MCP 工具实现。
+- quant-core 负责连接、事务、基础市场与向量存储和纸上账本。工厂域 DDL 和策略、孵化、调度、预测及证据 SQL 归 strategy-factory。共享连接与事务，不复制表定义或拆出第二份物理库。已应用的 SQL 不原地修改，校验漂移先做[只读审计](docs/ops/schema-audit.md)。
+- 四运行体为策略、因子挖掘、孵化和市场事件摄取。SignalTracker、因子定时计算、每日行情同步和 Agent HTTP 另行管理。不要用质量会话替代 supervisor。预演、模板或历史成绩不能证明服务在运行。
 
 ## 用户体系裁决
 
