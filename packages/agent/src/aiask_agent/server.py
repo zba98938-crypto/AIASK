@@ -273,7 +273,7 @@ def create_app(
         factor_factory_status=factor_factory_status,
     )
 
-    lifecycle = AgentAppLifecycle(runtime=runtime, full_runtime_getter=full_runtime_manager.current)
+    lifecycle = AgentAppLifecycle(runtime=runtime, full_runtime_manager=full_runtime_manager)
     app = FastAPI(title="AIASK Agent", version="0.1.0", lifespan=lifecycle.lifespan)
 
     @app.exception_handler(HTTPException)

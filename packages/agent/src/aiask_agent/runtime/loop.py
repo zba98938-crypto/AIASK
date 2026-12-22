@@ -67,8 +67,10 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
         model_timeout_seconds: float | None = None,
         tool_timeout_seconds: float | None = None,
         retry_attempts: int | None = None,
+        owns_resources: bool = True,
     ) -> None:
         load_project_env()
+        self._owns_resources = owns_resources
         self.model_client = model_client or build_model_client_from_env()
         self.session_store = session_store or AgentSessionStore()
         self.session_store.ensure_ready()
@@ -106,26 +108,38 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
         self.plugin_manager = NativePluginManager()
         self.subruns: list[dict[str, Any]] = []
         self._register_runtime_bound_tools()
-        if os.getenv("AIASK_AGENT_ENABLE_CRON", "").strip().lower() in {"1", "true", "yes", "on"}:
+        if owns_resources and os.getenv("AIASK_AGENT_ENABLE_CRON", "").strip().lower() in {"1", "true", "yes", "on"}:
             self.scheduler.start()
         self._closed = False
+
+    def _stop_scheduler(self) -> None:
+        if not self._closed:
+            self._closed = True
+            self.scheduler.stop()
 
     async def aclose(self) -> None:
         if self._closed:
             return
-        self._closed = True
-        self.scheduler.stop()
-        closer = getattr(self.model_client, "aclose", None) or getattr(self.model_client, "close", None)
-        if callable(closer):
-            result = closer()
-            if inspect.isawaitable(result):
-                await result
-        store_closer = getattr(self.session_store, "close", None)
-        if callable(store_closer):
-            store_closer()
+        self._stop_scheduler()
+        if not self._owns_resources:
+            return
+        try:
+            closer = getattr(self.model_client, "aclose", None) or getattr(self.model_client, "close", None)
+            if callable(closer):
+                result = closer()
+                if inspect.isawaitable(result):
+                    await result
+        finally:
+            store_closer = getattr(self.session_store, "close", None)
+            if callable(store_closer):
+                store_closer()
 
     def close(self) -> None:
-        asyncio.run(self.aclose())
+        # Registry refresh can discard a borrowed runtime inside an active event loop.
+        if not self._owns_resources:
+            self._stop_scheduler()
+        elif not self._closed:
+            asyncio.run(self.aclose())
 
     def refresh_tool_registry(self) -> None:
         self.tool_registry = build_default_tool_registry(session_store=self.session_store)

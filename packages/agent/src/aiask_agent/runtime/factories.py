@@ -15,6 +15,8 @@ def build_runtime_and_executor() -> tuple[AgentRuntime, IntentExecutor]:
 
 
 class FullRuntimeManager:
+    """Full mode borrows the base runtime’s model, session store and cron owner."""
+
     def __init__(self, runtime: AgentRuntime, intent_store: ActionIntentStore | None = None) -> None:
         self._runtime = runtime
         self._intent_store = intent_store
@@ -28,13 +30,17 @@ class FullRuntimeManager:
 
     def build(self) -> AgentRuntime:
         if self._full_runtime is not None:
-            return self._full_runtime
+            if self._full_runtime.model_client is self._runtime.model_client:
+                return self._full_runtime
+            # A settings update replaced and closed the previous model client.
+            self.reset()
         policy = ToolPolicy(
             toolset=GENERAL_FULL_TOOLSET,
             general_tools_enabled=True,
             workspace_roots=self._runtime.tool_registry.policy_engine.policy.workspace_roots,
         )
         self._full_runtime = AgentRuntime(
+            owns_resources=False,
             model_client=self._runtime.model_client,
             session_store=self._runtime.session_store,
             tool_registry=build_default_tool_registry(
@@ -51,12 +57,14 @@ class FullRuntimeManager:
         return self._full_runtime
 
     def reset(self) -> None:
-        self._full_runtime = None
+        self.close()
 
     def close(self) -> None:
-        if self._full_runtime is not None:
-            self._full_runtime.close()
+        full, self._full_runtime = self._full_runtime, None
+        if full is not None:
+            full.close()
 
     async def aclose(self) -> None:
-        if self._full_runtime is not None:
-            await self._full_runtime.aclose()
+        full, self._full_runtime = self._full_runtime, None
+        if full is not None:
+            await full.aclose()

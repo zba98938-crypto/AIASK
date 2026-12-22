@@ -131,6 +131,7 @@ class _RuntimeJobsMixin:
         from .loop import AgentRuntime
 
         child = AgentRuntime(
+            owns_resources=False,
             model_client=self.model_client,
             tool_registry=child_registry,
             session_store=self.session_store,
@@ -145,8 +146,7 @@ class _RuntimeJobsMixin:
             tool_timeout_seconds=self.tool_timeout_seconds,
             retry_attempts=self.retry_attempts,
         )
-        child.scheduler.stop()
-        
+
         system_prompt = arguments.get("system_prompt")
         role = arguments.get("role")
         messages = []
@@ -158,7 +158,8 @@ class _RuntimeJobsMixin:
         messages.append({"role": "user", "content": task})
         
         child_user_id = requested_user_id or runtime_user_id or None
-        result = await child.run(messages, user_id=child_user_id)
+        async with child:
+            result = await child.run(messages, user_id=child_user_id)
         record = {
             "run_id": result.run_id,
             "response_id": result.response_id,
