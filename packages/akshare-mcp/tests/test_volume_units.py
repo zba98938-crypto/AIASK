@@ -108,7 +108,11 @@ class TestFetchersApplyIt:
             rows = daily_sync._fetch_tencent_kline("688079", datalen=1)
 
         assert rows[0]["volume"] == 10_653_233
-        assert rows[0]["amount"] == pytest.approx(12.63 * 10_653_233)
+        # Tencent's daily row reports volume, not actual turnover. Close ×
+        # shares would be a fabricated price for every trade of the day.
+        assert rows[0]["close"] == pytest.approx(12.63)
+        assert rows[0]["amount"] is None
+        assert rows[0]["amount_unavailable_reason"] == "source_does_not_publish_amount"
 
     def test_tencent_daily_still_scales_other_markets(self, daily_sync):
         payload = {"data": {"sh600519": {"day": [["2026-10-15", "1300", "1312.97", "1320", "1295", "57677"]]}}}

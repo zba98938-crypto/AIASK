@@ -345,7 +345,9 @@ def test_archive_preserves_nonfinite_measurements_explicitly(archive_dir):
     assert read_candidate_archive(reference)["candidates"][0]["metric"] == {"$nonfinite_float": "nan"}
 
 
-def test_real_backtest_filter_preserves_raw_tail_evidence_for_cycle_archive(archive_dir, monkeypatch):
+def test_real_backtest_filter_preserves_raw_tail_evidence_for_cycle_archive(
+    archive_dir, monkeypatch, maintained_holdout_clock,
+):
     from strategy_factory.application.backtest_filter import BacktestFilter
 
     candidates = _candidates()

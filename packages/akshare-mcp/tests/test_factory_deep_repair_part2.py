@@ -1108,41 +1108,55 @@ def test_factory_loads_persistent_strict_pattern_memory_from_mining_runs():
 def _seed_pool_for_admission():
     from akshare_mcp.services.factor_mining_factory.pool.active_pool import ActiveFactorPool
 
+    from akshare_mcp.services.factor_candidate_compiler import compile_factor_candidate
+    from akshare_mcp.services.factor_evidence_identity import build_factor_evidence_identity
+
     pool = ActiveFactorPool()
-    pool.hydrate(
-        [
-            {
-                "factor_id": "f_active_null_qs",
-                "name": "rl_factor_1",
-                "family": "custom",
-                "expression_dsl": "ts_rank(open, 5)",
-                "status": "active",
-                "fitness": 2.0,
-                "current_ic": 0.091,
-                "validation_summary": {},  # quality_status 缺失
-            },
-            {
-                "factor_id": "f_active_promoted",
-                "name": "gp_factor_1",
-                "family": "momentum",
-                "expression_dsl": "log1p(abs(volume))",
-                "status": "active",
-                "fitness": 3.0,
-                "current_ic": 0.089,
-                "validation_summary": {"quality_status": "promoted"},
-            },
-            {
-                "factor_id": "f_active_quarantine",
-                "name": "gp_factor_q",
-                "family": "momentum",
-                "expression_dsl": "ts_mean(close, 5)",
-                "status": "active",
-                "fitness": 1.0,
-                "current_ic": 0.05,
-                "validation_summary": {"quality_status": "quarantine"},
-            },
-        ]
-    )
+    rows = [
+        {
+            "factor_id": "f_active_null_qs",
+            "name": "rl_factor_1",
+            "family": "custom",
+            "expression_dsl": "ts_rank(open, 5)",
+            "status": "active",
+            "fitness": 2.0,
+            "current_ic": 0.091,
+            "validation_summary": {},  # quality_status 缺失
+        },
+        {
+            "factor_id": "f_active_promoted",
+            "name": "gp_factor_1",
+            "family": "momentum",
+            "expression_dsl": "log1p(abs(volume))",
+            "status": "active",
+            "fitness": 3.0,
+            "current_ic": 0.089,
+            "validation_summary": {"quality_status": "promoted"},
+        },
+        {
+            "factor_id": "f_active_quarantine",
+            "name": "gp_factor_q",
+            "family": "momentum",
+            "expression_dsl": "ts_mean(close, 5)",
+            "status": "active",
+            "fitness": 1.0,
+            "current_ic": 0.05,
+            "validation_summary": {"quality_status": "quarantine"},
+        },
+    ]
+    # Bind each actual formula before testing the independent promotion gate.
+    for row, field in zip(rows, ("open", "volume", "close"), strict=True):
+        row.update(inputs=[field], hypothesis="promotion gate fixture")
+        identity = build_factor_evidence_identity(
+            compile_factor_candidate(row),
+            codes=["000001", "000002", "000003"],
+            horizon_days=5, lookback_bars=220, max_dates=60, min_cross_section=3,
+        )
+        row["validation_summary"]["persisted_outputs"] = {
+            "factor_key": identity["factor_key"], "evidence_identity": identity,
+        }
+    pool.hydrate(rows)
+    assert pool.size == len(rows)
     return pool
 
 
