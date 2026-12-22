@@ -328,6 +328,7 @@ class PaperSettlementService:
         self,
         db: Any,
         *,
+        as_of: date,
         strategies: Optional[list[dict[str, Any]]] = None,
         limit: int = 200,
     ) -> tuple[list[dict[str, Any]], int]:
@@ -353,25 +354,41 @@ class PaperSettlementService:
             async with db.acquire() as conn:
                 rows = await conn.fetch(
                     """
-                    SELECT p.position_id, p.code, signals.exit_count
-                    FROM strategy_trade_positions p
-                    JOIN (
-                        SELECT strategy_id, COUNT(*) AS exit_count
-                        FROM strategy_signals
-                        WHERE strategy_id = $1 AND signal = -1
-                        GROUP BY strategy_id
-                    ) AS signals ON signals.strategy_id = p.strategy_id
-                    WHERE p.status = 'open' AND NOT EXISTS (
-                        SELECT 1 FROM paper_orders o
-                        WHERE o.strategy_id = p.strategy_id
-                          AND o.direction IN ('sell', 'exit', 'short')
+                    WITH decisions AS (
+                        SELECT p.position_id, p.strategy_id, p.account_id, p.code, p.opened_at,
+                               s.signal, s.signal_date,
+                               ROW_NUMBER() OVER (
+                                   PARTITION BY p.position_id ORDER BY s.signal_date DESC, s.id DESC
+                               ) AS recency
+                        FROM strategy_trade_positions p
+                        JOIN strategy_signals s ON s.strategy_id = p.strategy_id AND s.code = p.code
+                        WHERE p.strategy_id = $1 AND p.status = 'open'
+                          AND date(s.signal_date) BETWEEN date(substr(p.opened_at, 1, 10)) AND date($2)
                     )
-                    ORDER BY p.position_id
+                    SELECT d.position_id, d.code
+                    FROM decisions d
+                    WHERE d.recency = 1 AND d.signal = -1 AND NOT EXISTS (
+                        SELECT 1 FROM paper_orders o
+                        WHERE o.strategy_id = d.strategy_id AND o.account_id = d.account_id
+                          AND o.code = d.code AND o.direction IN ('sell', 'exit', 'short')
+                          AND (o.signal_date IS NULL OR date(o.signal_date) <= date($2))
+                          AND (
+                              o.status IN ('pending', 'submitted', 'partially_filled')
+                              OR (
+                                  o.status = 'filled' AND (
+                                      o.position_id = d.position_id
+                                      OR (o.position_id IS NULL AND date(o.signal_date) >= date(substr(d.opened_at, 1, 10)))
+                                  )
+                              )
+                          )
+                    )
+                    ORDER BY d.position_id
                     """,
                     sid,
+                    as_of,
                 )
             if rows:
-                strategy["_exit_signal_count"] = rows[0]["exit_count"]
+                strategy["_exit_signal_count"] = len({row["code"] for row in rows})
                 strategy["_open_positions"] = [
                     {"id": row["position_id"], "code": row["code"]} for row in rows
                 ]
@@ -418,6 +435,7 @@ class PaperSettlementService:
         try:
             selected, total_count = await self._select_exit_signal_candidates(
                 db,
+                as_of=as_of_date,
                 strategies=strategies,
                 limit=limit,
             )
@@ -454,7 +472,7 @@ class PaperSettlementService:
             if not open_positions:
                 continue
 
-            codes = [str(p.get("code") or "").strip() for p in open_positions if p.get("code")]
+            codes = sorted({str(p.get("code") or "").strip() for p in open_positions if p.get("code")})
             if not codes:
                 continue
 
@@ -466,6 +484,7 @@ class PaperSettlementService:
                     reason="exit_signal_driven_close",
                     source="incubation_factory_exit_signal",
                     codes=codes,
+                    position_ids=[p["id"] for p in open_positions],
                 )
 
                 if close_result is None:

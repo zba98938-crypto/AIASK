@@ -2178,6 +2178,7 @@ class StrategyIncubationService:
         reason: str = 'replay_window_end_forced_exit',
         source: str = 'history_replay',
         codes=None,
+        position_ids=None,
     ) -> dict:
         ensure = await self.ensure_account(db, strategy)
         account = ensure['account']
@@ -2196,7 +2197,19 @@ class StrategyIncubationService:
                     strategy['id'], signal_date,
                 )
             existing_orders = [dict(row) for row in rows]
-        existing_keys = {(row.get('code'), row.get('direction')) for row in existing_orders}
+        # An exit-signal decision names concrete positions. A cancelled
+        # order, or a sale in another account, cannot fulfill that decision.
+        selected_positions = None if position_ids is None else {str(item) for item in position_ids}
+        existing_keys = {
+            (row.get('code'), row.get('direction'))
+            for row in existing_orders
+            if selected_positions is None or (
+                row.get('account_id') in (None, account_id)
+                and row.get('status') not in {'cancelled', 'canceled', 'rejected', 'expired', 'failed'}
+                and (row.get('status') != 'filled' or not row.get('position_id')
+                     or str(row['position_id']) in selected_positions)
+            )
+        }
         existing_keys |= await self._carried_pending_keys(
             db, strategy_id=strategy['id'], account_id=account_id, signal_date=signal_date,
         )
@@ -2250,6 +2263,10 @@ class StrategyIncubationService:
             item = dict(row or {})
             code = str(item.get("code") or "").strip()
             status = str(item.get("status") or "").strip().lower()
+            if selected_positions is not None and (
+                status != "open" or str(item.get("position_id")) not in selected_positions
+            ):
+                continue
             if code and status in {"pending_entry", "open"}:
                 open_trade_positions[code] = item
 
@@ -2264,6 +2281,10 @@ class StrategyIncubationService:
         save_order_method = _get_async_db_method(db, 'save_paper_order')
 
         for code, position in list(positions.items()):
+            if selected_positions is not None and code not in open_trade_positions:
+                # The holding may have changed since the candidate query.
+                skipped += 1
+                continue
             if (code, 'sell') in existing_keys:
                 skipped += 1
                 continue

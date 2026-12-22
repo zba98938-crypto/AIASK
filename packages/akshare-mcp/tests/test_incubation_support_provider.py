@@ -375,8 +375,8 @@ async def test_exit_signal_uses_real_position_keys_and_reports_failed_lookup(mon
         async with db.acquire() as conn:
             await conn.execute("""INSERT INTO strategy_signals(strategy_id,signal_date,code,signal)
                 VALUES ('s1','2026-12-21','000001',-1)""")
-            await conn.execute("""INSERT INTO strategy_trade_positions(position_id,strategy_id,account_id,code,status)
-                VALUES ('p1','s1','a1','000001','open')""")
+            await conn.execute("""INSERT INTO strategy_trade_positions(position_id,strategy_id,account_id,code,status,opened_at)
+                VALUES ('p1','s1','a1','000001','open','2026-12-18')""")
         close = AsyncMock(return_value={"orders_created": 1, "positions_closed": 1, "orders_filled": 1})
         monkeypatch.setattr(toggles, "paper_execution_backlog_enabled", lambda: True)
         monkeypatch.setattr(
