@@ -11,7 +11,7 @@ from typing import Any
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-from .numeric import bounded_float, bounded_int
+from ..numeric import bounded_float, bounded_int
 import logging
 
 logger = logging.getLogger(__name__)

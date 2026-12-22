@@ -18,8 +18,8 @@ from ..intents import ALLOWED_ACTIONS
 from ..acp import ACPManager
 from ..mcp_client import MCPAggregator
 from ..mcp_payloads import classify_mcp_error
-from ..native_skill_store import SkillStore
-from ..native_utils import _safe_slug
+from ..capabilities.skill_store import SkillStore
+from ..capabilities.utils import _safe_slug
 from ..numeric import bounded_float, bounded_int
 from ..plugin_runtime import NativePluginManager
 from ..sessions.utils import redact_audit_text, sanitize_public_response

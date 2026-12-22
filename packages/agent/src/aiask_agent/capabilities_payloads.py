@@ -16,7 +16,7 @@ from .gateway import ADAPTERS
 from .mcp_client import MCPAggregator
 from .sessions.memory_providers import MemoryProviderManager
 from .models.providers import ModelProviderRegistry, ProviderUsageStore
-from .native_capabilities import SkillStore
+from .capabilities.skill_store import SkillStore
 from .plugin_runtime import NativePluginManager
 from .quant_research import QuantResearchStore
 from .runtime import AgentRuntime

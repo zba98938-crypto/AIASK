@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from ..control_context import control_context_active
 from ..evidence import extract_tool_evidence
-from ..general_tools import WorkspaceGuard, _limit_bytes, _sanitized_env
+from ..capabilities.workspace import WorkspaceGuard, _limit_bytes, _sanitized_env
 from ..intents import ActionIntentStore, public_intent
 from ..json_utils import dumps_json
 from ..numeric import bounded_float, bounded_int

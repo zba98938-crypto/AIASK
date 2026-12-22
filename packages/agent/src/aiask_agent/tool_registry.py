@@ -18,7 +18,7 @@ from .general_tools import build_general_tool_handlers
 from .intents import ActionIntentStore, public_intent
 from .mcp_client import MCPAggregator, MCPOAuthRequired
 from .sessions.memory import FinancialMemoryStore
-from .native_capabilities import build_native_capability_handlers
+from .capabilities.native import build_native_capability_handlers
 from .plugin_runtime import NativePluginManager
 from .quant_research import QuantResearchStore
 from .scheduler import AgentJobStore

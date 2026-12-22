@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from .general_tools import WorkspaceGuard, _sanitized_env
+from .capabilities.workspace import WorkspaceGuard, _sanitized_env
 from .paths import default_state_db_path
 from .sessions.store import now_iso
 from .paths import aiask_agent_home

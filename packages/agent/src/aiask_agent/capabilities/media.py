@@ -8,10 +8,10 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from .env_config import load_project_env
-from .native_web_utils import _fetch_binary_url
-from .numeric import bounded_float, bounded_int
-from .paths import aiask_agent_home
+from ..env_config import load_project_env
+from .web_utils import _fetch_binary_url
+from ..numeric import bounded_float, bounded_int
+from ..paths import aiask_agent_home
 
 
 def media_provider_catalog(env: dict[str, str] | None = None) -> dict[str, Any]:

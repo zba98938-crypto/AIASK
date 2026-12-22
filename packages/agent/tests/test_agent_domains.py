@@ -25,3 +25,59 @@ def test_public_imports_share_one_runtime_client_and_store(tmp_path) -> None:
         assert store.get_run(result.run_id)["status"] == result.status == "completed"
     finally:
         runtime.close()
+
+
+def test_full_capability_builders_share_intents_and_keep_optional_clients_lazy(tmp_path, monkeypatch) -> None:
+    import sys
+
+    from aiask_agent.general_tools import build_general_tool_handlers
+    from aiask_agent.intents import ActionIntentStore
+    from aiask_agent.native_capabilities import build_native_capability_handlers
+    from aiask_agent.sessions import AgentSessionStore
+    from aiask_agent.tools.policy import GENERAL_FULL_TOOLSET, ToolPolicy
+
+    monkeypatch.setitem(sys.modules, "playwright.async_api", None)
+    policy = ToolPolicy(GENERAL_FULL_TOOLSET, True, (str(tmp_path),))
+    intents = ActionIntentStore(tmp_path / "intents.sqlite3")
+    store = AgentSessionStore(tmp_path / "state.sqlite3")
+    tools = build_general_tool_handlers(policy, state_path=store.path, intent_store=intents)
+    native = build_native_capability_handlers(policy=policy, session_store=store, intent_store=intents)
+    for handlers, name, params, action, level in (
+        (tools, "agent_terminal", {"command": "pwd", "cwd": str(tmp_path)}, "terminal.run", "process_execution"),
+        (tools, "agent_browser_navigate", {"url": "https://example.invalid"}, "browser.navigate", "browser_state"),
+        (native, "agent_learning_apply", {"proposal_id": "test"}, "learning.apply", "filesystem_write"),
+        (native, "agent_ha_call_service", {"domain": "light", "service": "turn_on"}, "homeassistant.call_service", "physical_state_change"),
+        (native, "agent_message_send", {"target": "self", "message": "test"}, "gateway.send_message", "external_message"),
+    ):
+        result = asyncio.run(handlers[name](params))
+        assert result["error_code"] == "ACTION_INTENT_REQUIRED"
+        assert result["data"]["executed"] is False
+        assert result["meta"]["side_effect"]["level"] == level
+        assert result["meta"]["side_effect"]["confirmation_required"] is True
+        intent_id = result["data"]["intent"]["intent_id"]
+        assert intents.get(intent_id)["action"] == action
+    snapshot = asyncio.run(tools["agent_browser_snapshot"]({}))
+    assert snapshot["success"] is False
+    assert "optional dependency: playwright" in snapshot["error"]
+    assert asyncio.run(native["agent_vision_analyze"]({}))["error"] == "image_path or image_url is required"
+    store.close()
+
+
+def test_message_outbox_distinguishes_local_queue_and_failed_delivery(tmp_path, monkeypatch) -> None:
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from aiask_agent.capabilities import message_outbox
+    from aiask_agent.native_capabilities import MessageOutbox
+
+    monkeypatch.delenv("AIASK_AGENT_MESSAGE_WEBHOOK_URL", raising=False)
+    outbox = MessageOutbox(tmp_path / "outbox.sqlite3")
+    queued = outbox.send(platform="local", target="local", message="test")
+    assert queued["status"] == "queued"
+    assert queued["result"] == {"delivered": False, "transport": "outbox"}
+
+    monkeypatch.setenv("AIASK_AGENT_MESSAGE_WEBHOOK_URL", "https://example.invalid/")
+    monkeypatch.setattr(message_outbox, "urlopen", lambda *a, **kw: nullcontext(SimpleNamespace(status=503)))
+    failed = outbox.send(platform="local", target="local", message="test")
+    assert failed["status"] == "failed"
+    assert failed["result"] == {"delivered": False, "transport": "webhook", "status": 503}

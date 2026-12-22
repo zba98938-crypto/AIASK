@@ -396,7 +396,7 @@ def test_agent_web_search_uses_configured_search_source(tmp_path, monkeypatch) -
             },
         }
 
-    monkeypatch.setattr("aiask_agent.native_capabilities._json_request", fake_json_request)
+    monkeypatch.setattr("aiask_agent.capabilities.web_handlers._json_request", fake_json_request)
     result = client.post(
         "/v1/tools/agent_web_search",
         headers={"Authorization": "Bearer secret"},
@@ -913,9 +913,9 @@ def test_skill_plugin_management_routes_create_intents_without_mutation(tmp_path
     def blocked_plugin_write(*args, **kwargs):
         raise AssertionError("plugin management must wait for ActionIntent confirmation")
 
-    monkeypatch.setattr("aiask_agent.native_skill_store.SkillStore.save", blocked_skill_write)
-    monkeypatch.setattr("aiask_agent.native_skill_store.SkillStore.set_enabled", blocked_skill_write)
-    monkeypatch.setattr("aiask_agent.native_skill_store.SkillStore.archive", blocked_skill_write)
+    monkeypatch.setattr("aiask_agent.capabilities.skill_store.SkillStore.save", blocked_skill_write)
+    monkeypatch.setattr("aiask_agent.capabilities.skill_store.SkillStore.set_enabled", blocked_skill_write)
+    monkeypatch.setattr("aiask_agent.capabilities.skill_store.SkillStore.archive", blocked_skill_write)
     monkeypatch.setattr("aiask_agent.plugin_runtime.NativePluginManager.update", blocked_plugin_write)
     monkeypatch.setattr("aiask_agent.plugin_runtime.NativePluginManager.set_enabled", blocked_plugin_write)
     client = _client(tmp_path, monkeypatch)

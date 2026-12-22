@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from uuid import uuid4
 
-from .numeric import bounded_int
+from ..numeric import bounded_int
 
 
 def _safe_slug(value: str) -> str:

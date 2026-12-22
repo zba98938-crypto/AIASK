@@ -9,10 +9,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote_plus
 
-from .env_config import load_project_env
-from .native_media import _generate_image, _text_to_speech, _transcribe_audio, media_provider_catalog
-from .native_web_utils import _json_request, _response_text, _validate_public_url
-from .numeric import bounded_int
+from ..env_config import load_project_env
+from .media import _generate_image, _text_to_speech, _transcribe_audio, media_provider_catalog
+from .web_utils import _json_request, _response_text, _validate_public_url
+from ..numeric import bounded_int
 
 
 def build_media_handlers(_envelope: Callable[..., dict[str, Any]]) -> dict[str, Any]:

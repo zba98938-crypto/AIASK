@@ -16,7 +16,7 @@ from .learning_loop import LearningLoop
 from .mcp_client import MCPAggregator
 from .sessions.memory_providers import MemoryProviderManager
 from .models.providers import ModelProviderRegistry, ProviderUsageStore
-from .native_capabilities import SkillStore
+from .capabilities.skill_store import SkillStore
 from .plugin_runtime import NativePluginManager
 from .rl_atropos import RLAtroposManager
 from .runtime import AgentRuntime

@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from .approvals import ApprovalStore, public_approval
 from .sessions.memory import FinancialMemoryStore
-from .native_capabilities import SkillStore
+from .capabilities.skill_store import SkillStore
 from .sessions.store import AgentSessionStore, now_iso
 
 

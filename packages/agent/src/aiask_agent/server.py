@@ -125,7 +125,7 @@ from .models.streaming import (
     response_sse_stream as _response_sse_stream,
     sse_events_stream as _sse_events_stream,
 )
-from .native_capabilities import SkillStore
+from .capabilities.skill_store import SkillStore
 from .terminal_backends import list_backends, sessions as terminal_backend_sessions
 from .tui import status as tui_status_payload
 from .tool_registry import SAFE_TOOL_CATALOG

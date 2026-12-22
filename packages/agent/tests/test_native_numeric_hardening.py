@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from aiask_agent import native_capabilities as native
+from aiask_agent.capabilities import web_handlers
 from aiask_agent.native_capabilities import SkillStore, build_native_capability_handlers
 from aiask_agent.session_store import AgentSessionStore
 from aiask_agent.tools.policy import GENERAL_FULL_TOOLSET, ToolPolicy
@@ -44,7 +44,7 @@ def test_native_web_extract_bounds_invalid_numeric_inputs(tmp_path, monkeypatch)
         captured.update({"url": url, "max_bytes": max_bytes, "timeout": timeout})
         return "<html><body><p>Hello</p></body></html>", "text/html", 200
 
-    monkeypatch.setattr(native, "_fetch_url", fake_fetch_url)
+    monkeypatch.setattr(web_handlers, "_fetch_url", fake_fetch_url)
     handlers = _handlers(tmp_path)
 
     result = asyncio.run(

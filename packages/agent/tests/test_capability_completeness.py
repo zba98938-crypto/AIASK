@@ -21,7 +21,8 @@ import os
 from pathlib import Path
 
 from aiask_agent import capabilities as cap
-from aiask_agent.general_tools import _write_diagnostics, build_general_tool_handlers
+from aiask_agent.capabilities.workspace import _write_diagnostics
+from aiask_agent.general_tools import build_general_tool_handlers
 from aiask_agent.plugin_runtime import NativePluginManager
 from aiask_agent.security import SecurityScanner
 from aiask_agent.tools.policy import (
