@@ -51,6 +51,11 @@ class ScheduleTimer:
                     await state.restore(db, now=policy.local(self.now()))
                 now = policy.local(self.now())
                 state.rollover(now)
+                # A half-open probe also executes a full cycle.
+                if state.daily_run_count >= policy.daily_limit:
+                    midnight = datetime.combine(now.date() + timedelta(days=1), time.min, tzinfo=policy.timezone)
+                    await self.sleep((midnight - now).total_seconds() + 1)
+                    continue
                 if state.circuit_state == "open":
                     until = state.circuit_open_until
                     if until is not None and until > now:
@@ -60,10 +65,6 @@ class ScheduleTimer:
                     metrics.record_half_open_probe()
                 probe = state.circuit_state == "half_open"
                 if not probe:
-                    if state.daily_run_count >= policy.daily_limit:
-                        midnight = datetime.combine(now.date() + timedelta(days=1), time.min, tzinfo=policy.timezone)
-                        await self.sleep((midnight - now).total_seconds() + 1)
-                        continue
                     wait = policy.next_wait(
                         now,
                         cycle_count=state.cycle_count,
@@ -77,17 +78,18 @@ class ScheduleTimer:
                 metrics.record_cycle_start()
                 if not probe and not read_only:
                     await maintenance(db)
-                result = await cycle(db)
+                try:
+                    result = await cycle(db)
+                finally:
+                    completed = policy.local(self.now())
+                    state.rollover(completed)
+                    state.daily_run_count += 1
                 if read_only:
                     state.cycle_count += 1
-                completed = policy.local(self.now())
-                state.rollover(completed)
                 # A read-only observation cannot formally submit a strategy.
                 # Keep primary runs on the existing product-success criterion.
                 status = normalize_run_status(result.get("status"))
                 success = status.value.startswith("success") if read_only else is_product_success_status(status)
-                if success or not probe:
-                    state.daily_run_count += 1
                 if not success:
                     raise RuntimeError(
                         f"factory cycle returned non-success status: {result.get('status') or 'missing'}"

@@ -146,3 +146,25 @@ async def test_read_only_timer_respects_interval_without_running_maintenance_or_
     maintenance.assert_not_called()
     assert timer.metrics.successful_cycles == 2 and timer.metrics.failed_cycles == 0
     assert timer.state.cycle_count == timer.state.daily_run_count == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("first", [{"status": "partial_infra"}, RuntimeError("cycle failed")])
+async def test_half_open_probes_obey_the_daily_budget_even_when_previous_probe_failed(first):
+    clock = Clock()
+    timer = make_timer(clock, daily_limit=1, max_failures=1, circuit_backoff=30, failure_backoff=30)
+    db = SimpleNamespace(save_scheduler_state=AsyncMock())
+    dates = []
+    outcomes = iter([first, {"status": "partial_infra"}, {"status": "success"}])
+
+    async def run_once(db):
+        dates.append(clock.now().date().isoformat())
+        result = next(outcomes)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    await timer.run(db_provider=lambda: db, cycle=run_once, maintenance=AsyncMock(), running=lambda: len(dates) < 3)
+    assert dates == ["2026-12-21", "2026-12-22", "2026-12-23"]
+    assert [call.args[0]["daily_run_count"] for call in db.save_scheduler_state.await_args_list] == [1, 1, 1]
+    assert timer.metrics.circuit_breaker_half_open_probes == 2

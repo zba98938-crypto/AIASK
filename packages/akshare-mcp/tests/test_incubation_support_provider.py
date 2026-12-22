@@ -357,3 +357,47 @@ async def test_diagnostic_only_signal_does_not_implicitly_create_an_account_or_o
     assert result["orders_created"] == result["signals_generated"] == 0
     assert result["reason"] == "diagnostic_observation_only"
     sync.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lookup_failure", [False, True])
+async def test_exit_signal_uses_real_position_keys_and_reports_failed_lookup(monkeypatch, tmp_path, lookup_failure):
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+    from akshare_mcp.config import _strategy_factory_toggles as toggles
+    from akshare_mcp.services import incubation
+
+    from strategy_factory.api.runtime import register_factory_schema
+
+    register_factory_schema()
+    db = SQLiteAdapter(path=tmp_path / "exit_signal.sqlite3")
+    await db.initialize()
+    try:
+        async with db.acquire() as conn:
+            await conn.execute("""INSERT INTO strategy_signals(strategy_id,signal_date,code,signal)
+                VALUES ('s1','2026-12-21','000001',-1)""")
+            await conn.execute("""INSERT INTO strategy_trade_positions(position_id,strategy_id,account_id,code,status)
+                VALUES ('p1','s1','a1','000001','open')""")
+        close = AsyncMock(return_value={"orders_created": 1, "positions_closed": 1, "orders_filled": 1})
+        monkeypatch.setattr(toggles, "paper_execution_backlog_enabled", lambda: True)
+        monkeypatch.setattr(
+            incubation, "get_strategy_incubation_service", lambda: SimpleNamespace(force_close_open_positions=close)
+        )
+        if lookup_failure:
+            async with db.acquire() as conn:
+                await conn.execute("ALTER TABLE strategy_trade_positions RENAME TO positions_in_migration")
+        result = await IncubationFactoryRunner()._run_exit_signal_paper_execution(
+            db, strategies=[{"id": "s1"}, {"id": "s1"}], as_of=date(2026, 12, 21)
+        )
+        if lookup_failure:
+            assert result["status"] == "error"
+            assert result["reason"] == "candidate_selection_failed"
+            assert "strategy_trade_positions" in result["error"]
+            close.assert_not_awaited()
+        else:
+            assert result["status"] == "ok", result
+            assert result["exit_orders_created"] == 1
+            close.assert_awaited_once()
+            assert close.await_args.kwargs["codes"] == ["000001"]
+            assert close.await_args.args[1]["_open_positions"] == [{"id": "p1", "code": "000001"}]
+    finally:
+        await db.close()

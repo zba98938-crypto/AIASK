@@ -17,7 +17,7 @@ from .contracts import (
     IncubationRunSummary,
 )
 from .provider import IncubationRuntimeSupport
-from .progress import SettlementProgress, WriteCount, failed, select_cohorts
+from .progress import SettlementProgress, WriteCount, failed, normalize_settlement, select_cohorts
 from ..hitrate_toggles import (
     calibration_enabled,
     daily_prediction_writing_enabled,
@@ -395,6 +395,7 @@ class IncubationOrchestrator:
                                 ),
                                 timeout=STRATEGY_TIMEOUT_SEC,
                             )
+                            settlement = normalize_settlement(settlement)
                             require_success("settlement", settlement)
                         except Exception as exc:
                             settlements.errors += 1

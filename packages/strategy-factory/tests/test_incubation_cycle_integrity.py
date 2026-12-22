@@ -234,7 +234,9 @@ async def test_failed_phases_distinguish_unreported_totals_from_skipped_work(sup
     assert result["paper_orders_rejected"] is None
     assert result["paper_orders_rejected_reason"] == "rejected_count_not_reported"
     assert result["signals_generated"] is None and result["signals_generated_reason"] == "signals_generated_not_reported"
-    assert result["status"] == "partial"
+    # This strategy cannot be processed without an acknowledged rejected count.
+    assert result["status"] == "failed"
+    assert support.run_pipeline.await_args.args[1] == []
     support.write_feedback.assert_not_awaited()
 
 
@@ -259,3 +261,36 @@ async def test_uncertain_metric_and_settlement_counts_do_not_promote_without_a_s
     assert result["paper_orders_filled"] is None and result["paper_orders_rejected"] == 0
     assert result["verification"]["metrics_recorded"] is None
     assert support.run_pipeline.await_args.args[1] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "ack",
+    [
+        {},
+        {"status": "ok"},
+        {"filled_count": 1},
+        {"rejected_count": 0},
+        {"filled_count": "bad", "rejected_count": 0},
+        {"filled_count": -1, "rejected_count": 0},
+    ],
+)
+async def test_incomplete_settlement_is_unknown_and_excluded_from_promotion(support, ack):
+    support.settle_strategy_orders.return_value = ack
+    result = await build_incubation_runtime(support=support).run_once()
+    assert result["status"] == "failed"
+    assert result["settlement"]["errors"] == 1
+    assert result["paper_orders_filled"] is None or result["paper_orders_rejected"] is None
+    assert support.run_pipeline.await_args.args[1] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "ack", [{"filled_count": 0, "rejected_count": 0}, {"status": "skipped", "reason": "no_orders"}]
+)
+async def test_explicit_zero_and_skipped_settlement_still_allow_processing(support, ack):
+    support.settle_strategy_orders.return_value = ack
+    result = await build_incubation_runtime(support=support).run_once()
+    assert result["status"] == "completed"
+    assert result["paper_orders_filled"] == result["paper_orders_rejected"] == 0
+    assert [item["id"] for item in support.run_pipeline.await_args.args[1]] == ["s1"]

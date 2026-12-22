@@ -85,6 +85,29 @@ class WriteCount:
         return result
 
 
+def normalize_settlement(result: Any) -> dict[str, Any] | None:
+    """Only confirmed deltas and explicit skips can unlock the next cohort."""
+    if not isinstance(result, dict):
+        return None
+    row = dict(result)
+    for key in ("filled_count", "rejected_count"):
+        if key not in row:
+            if row.get("status") == "skipped":
+                continue
+            row[key] = None
+            row.setdefault(key + "_reason", key + "_not_reported")
+        elif row[key] is not None:
+            count = row[key]
+            if isinstance(count, str) and count.strip().isdecimal():
+                count = int(count.strip())
+            if type(count) is not int or count < 0:
+                row[key] = None
+                row.setdefault(key + "_reason", key + "_invalid")
+            else:
+                row[key] = count
+    return row
+
+
 @dataclass
 class SettlementProgress:
     filled: WriteCount = field(default_factory=WriteCount)

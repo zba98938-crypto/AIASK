@@ -348,43 +348,34 @@ class PaperSettlementService:
             if not sid:
                 continue
 
-            try:
-                # Check for exit signals
-                cursor = db.connection.execute(
-                    "SELECT COUNT(*) FROM strategy_signals WHERE strategy_id = ? AND signal = -1",
-                    (sid,)
+            # Read a consistent snapshot through the adapter. A failed query
+            # must reach process_exit_signals as candidate_selection_failed.
+            async with db.acquire() as conn:
+                rows = await conn.fetch(
+                    """
+                    SELECT p.position_id, p.code, signals.exit_count
+                    FROM strategy_trade_positions p
+                    JOIN (
+                        SELECT strategy_id, COUNT(*) AS exit_count
+                        FROM strategy_signals
+                        WHERE strategy_id = $1 AND signal = -1
+                        GROUP BY strategy_id
+                    ) AS signals ON signals.strategy_id = p.strategy_id
+                    WHERE p.status = 'open' AND NOT EXISTS (
+                        SELECT 1 FROM paper_orders o
+                        WHERE o.strategy_id = p.strategy_id
+                          AND o.direction IN ('sell', 'exit', 'short')
+                    )
+                    ORDER BY p.position_id
+                    """,
+                    sid,
                 )
-                exit_signal_count = cursor.fetchone()[0] if cursor else 0
-
-                if exit_signal_count == 0:
-                    continue
-
-                # Check for open positions
-                cursor = db.connection.execute(
-                    "SELECT id, code FROM strategy_trade_positions WHERE strategy_id = ? AND status = 'open'",
-                    (sid,)
-                )
-                open_positions = [{"id": row[0], "code": row[1]} for row in cursor.fetchall()] if cursor else []
-
-                if not open_positions:
-                    continue
-
-                # Check if already has exit orders
-                cursor = db.connection.execute(
-                    "SELECT COUNT(*) FROM paper_orders WHERE strategy_id = ? AND direction IN ('sell', 'exit', 'short')",
-                    (sid,)
-                )
-                exit_order_count = cursor.fetchone()[0] if cursor else 0
-
-                if exit_order_count > 0:
-                    continue
-
-                strategy["_exit_signal_count"] = exit_signal_count
-                strategy["_open_positions"] = open_positions
+            if rows:
+                strategy["_exit_signal_count"] = rows[0]["exit_count"]
+                strategy["_open_positions"] = [
+                    {"id": row["position_id"], "code": row["code"]} for row in rows
+                ]
                 candidates.append(strategy)
-            except Exception as _swallowed:
-                logger.warning("select_exit_signal_candidates failed: %s: %s", type(_swallowed).__name__, _swallowed)
-                continue
 
         return candidates[:limit], len(candidates)
 
