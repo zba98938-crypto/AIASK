@@ -651,6 +651,16 @@ class FactorScheduler:
                 logger.error("FactorScheduler loop error (#%d, backoff %.0fs): %s", self._consecutive_errors, backoff, e, exc_info=True)
                 await asyncio.sleep(backoff)
 
+    async def _compute_factor_batch(self, db, codes: list[str]) -> dict:
+        """Use the factor service directly; transport envelopes stay in tools."""
+        from .factors.batch import BatchFactorRequest, compute_batch_factors
+
+        request = BatchFactorRequest(
+            codes=tuple(codes), factors=tuple(self.factors),
+            max_codes=max(self.batch_size, len(codes)),
+        )
+        return (await compute_batch_factors(request, db=db)).data
+
     async def run_once(self):
         """Execute a single batch factor computation run."""
         from ..storage import get_db
@@ -688,25 +698,9 @@ class FactorScheduler:
             batch = self.universe[i:i + self.batch_size]
             processed_batches += 1
             try:
-                # Import and call the quant_manager batch action directly
-                from ..tools.managers.quant_manager import quant_manager
-                result = await quant_manager(
-                    action="batch_compute_factors",
-                    kwargs=json.dumps({
-                        "codes": batch,
-                        "factors": self.factors,
-                        "persist": True,
-                        "compute_ic": True,
-                        # PR-F1: 显式传 max_codes 上限 = batch 长度，避免被默认 1000 截断
-                        "max_codes": max(self.batch_size, len(batch)),
-                    }, ensure_ascii=False),
-                )
-                if isinstance(result, dict):
-                    if result.get("success") is False:
-                        raise RuntimeError(result.get("error") or "batch_compute_factors failed")
-                    data = result.get("data") or {}
-                    total_computed += data.get("computed_count", 0)
-                    total_errors += data.get("error_count", 0)
+                result = await self._compute_factor_batch(db, batch)
+                total_computed += result["computed_count"]
+                total_errors += result["error_count"]
             except Exception as e:
                 logger.error("FactorScheduler batch %d-%d error: %s", i, i + len(batch), e)
                 total_errors += len(batch)

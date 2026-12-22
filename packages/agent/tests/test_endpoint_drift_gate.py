@@ -34,31 +34,22 @@ def _load_checker():
     return module
 
 
-def _ensure_live_routes() -> bool:
-    """Export the live route set when the committed export is missing."""
-    if LIVE_ROUTES.exists() and EXPORTER.exists():
-        return True
-    if not EXPORTER.exists():
-        return False
-    try:
-        subprocess.run(
-            [sys.executable, str(EXPORTER), "--out", str(LIVE_ROUTES)],
-            check=True,
-            capture_output=True,
-            timeout=120,
-        )
-    except Exception:
-        return False
-    return LIVE_ROUTES.exists()
+def _export_live_routes(destination: Path) -> None:
+    """Always measure this revision; never overwrite the committed snapshot."""
+    subprocess.run(
+        [sys.executable, str(EXPORTER), "--out", str(destination)],
+        check=True, capture_output=True, text=True, timeout=120,
+    )
+    assert destination.is_file(), "current application did not export routes"
 
 
 @pytest.mark.skipif(not CHECKER.exists(), reason="drift checker missing")
-def test_endpoint_drift_is_fully_explained() -> None:
+def test_endpoint_drift_is_fully_explained(tmp_path) -> None:
     checker = _load_checker()
-    if not _ensure_live_routes():
-        pytest.skip("live route export unavailable")
+    live_routes = tmp_path / "current-routes.json"
+    _export_live_routes(live_routes)
     rc = checker.main([
-        "--live-routes", str(LIVE_ROUTES),
+        "--live-routes", str(live_routes),
         "--allowlist", str(ALLOWLIST),
     ])
     assert rc == 0, "live endpoint drift gate failed; run check_endpoint_drift.py --live-routes for details"
