@@ -159,3 +159,26 @@ async def test_mining_respects_explicit_db_and_preserves_legacy_factory_signatur
         assert bound.providers.factor_pool_gateway() == "pool"
     finally:
         await bound.aclose()
+
+
+def test_interleaved_dispatch_lookups_keep_live_owners_without_pinning_replaced_hosts(registry):
+    import gc
+    import weakref
+
+    from strategy_factory.api import get_strategy_factory_scheduler
+    from strategy_factory.api.runtime import build_scheduler_runtime_kwargs
+
+    db_a, db_b = object(), object()
+
+    def owner(database):
+        return get_strategy_factory_scheduler(**build_scheduler_runtime_kwargs(db=database))
+
+    a, b = owner(db_a), owner(db_b)
+    assert owner(db_a) is a
+    assert owner(db_b) is b
+    standby = weakref.ref(a)
+    del a
+    gc.collect()
+    assert standby() is None
+    registry.clear_runtime_services()
+    assert owner(db_b) is not b

@@ -9,11 +9,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from types import SimpleNamespace
+from typing import Any
+from weakref import WeakKeyDictionary
 
 from ..contracts.dependencies import RuntimeDependencies
 from ..contracts.quality_queries import QualityQueries
 from ..contracts.factor_queries import FactorResearchQueries
-from typing import Any
 
 from .analytics import (
     get_backtest_engine_class, get_strategy_registry, get_normalize_klines,
@@ -36,23 +37,31 @@ _RUNTIME_PROVIDER_ERROR = (
 )
 
 _PROVIDERS: dict[str, Any] = {}
-# Only the registration API has a shared dispatch owner. Reconfiguration
-# detaches it without closing a scheduler that may still belong to a caller.
-_scheduler_binding: tuple[Any, dict[str, Any], RuntimeDependencies] | None = None
+# Keep the current compatibility dispatcher between commands. Older dispatchers
+# can still own live work, but the registry must not keep those hosts alive.
+_active_scheduler: RuntimeDependencies | None = None
+_live_schedulers: WeakKeyDictionary[RuntimeDependencies, tuple[Any, dict[str, Any]]] = WeakKeyDictionary()
+
+
+def _detach_schedulers() -> None:
+    global _active_scheduler
+    _active_scheduler = None
+    _live_schedulers.clear()
 
 
 def registered_scheduler_dependencies(
     database: Any, options: dict[str, Any], create: Callable[[], RuntimeDependencies],
 ) -> RuntimeDependencies:
-    global _scheduler_binding
-    if _scheduler_binding is not None:
-        previous_db, previous_options, dependencies = _scheduler_binding
+    global _active_scheduler
+    for dependencies, (previous_db, previous_options) in _live_schedulers.items():
         if (not dependencies.closed and database is previous_db
                 and previous_options.keys() == options.keys()
                 and all(previous_options[key] is value for key, value in options.items())):
+            _active_scheduler = dependencies
             return dependencies
     dependencies = create()
-    _scheduler_binding = database, options, dependencies
+    _live_schedulers[dependencies] = database, options
+    _active_scheduler = dependencies
     return dependencies
 
 
@@ -63,10 +72,9 @@ def configure_runtime_services(**providers: Any) -> None:
     opaque callables/objects so the package does not depend on host modules.
     """
 
-    global _scheduler_binding
+    if any(_PROVIDERS.get(name) is not provider for name, provider in providers.items()):
+        _detach_schedulers()
     for name, provider in providers.items():
-        if _PROVIDERS.get(name) is not provider:
-            _scheduler_binding = None
         if provider is None:
             _PROVIDERS.pop(name, None)
         else:
@@ -79,8 +87,7 @@ def registered_runtime_providers() -> dict[str, Any]:
 
 
 def clear_runtime_services() -> None:
-    global _scheduler_binding
-    _scheduler_binding = None
+    _detach_schedulers()
     _PROVIDERS.clear()
 
 
