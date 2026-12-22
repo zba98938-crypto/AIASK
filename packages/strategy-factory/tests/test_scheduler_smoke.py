@@ -153,11 +153,9 @@ def test_scheduler_engine_version():
     assert sched.engine_version == resolve_factory_engine_version(sched.execution_mode)
 
 
-def test_facade_scheduler_applies_explicit_runtime_providers(monkeypatch):
-    import strategy_factory.application.runtime as runtime_module
+def test_facade_scheduler_applies_explicit_runtime_providers():
     from strategy_factory import get_strategy_factory_scheduler
 
-    monkeypatch.setattr(runtime_module, "_local_factory_scheduler", None)
     db = object()
     db_2 = object()
 
@@ -195,7 +193,11 @@ def test_facade_scheduler_applies_explicit_runtime_providers(monkeypatch):
 
     cached = get_strategy_factory_scheduler(db_provider=db_provider_2, runtime_adapters=adapters_2)
 
-    assert cached is sched
+    assert cached is not sched
+    assert sched._load_db() is db
+    assert sched._runtime_adapters is adapters
+    assert sched._vector_gateway is adapters.vector_search
+    assert sched._autonomy_gateway is adapters.autonomy
     assert cached._db_provider is db_provider_2
     assert cached._runtime_adapters is adapters_2
     assert cached._vector_gateway is adapters_2.vector_search

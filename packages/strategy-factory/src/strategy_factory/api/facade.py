@@ -6,7 +6,6 @@ import inspect
 from importlib import import_module
 from typing import Any
 
-from ..application.runtime import get_strategy_factory_package as _runtime_get_strategy_factory_package
 from ..domain.constants import (
     AUTONOMY_CANDIDATES_PER_TASK,
     AUTONOMY_MAX_RESEARCH_TASKS,
@@ -85,7 +84,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "MarketOpportunityScanner": ("..application.research.opportunity", "MarketOpportunityScanner"),
     "ResearchPlaneRunner": ("..application.research.runner", "ResearchPlaneRunner"),
     "StockStrategyMatrixPlanner": ("..application.research.matrix", "StockStrategyMatrixPlanner"),
-    "StrategyFactoryScheduler": ("..application.factory_scheduler", "StrategyFactoryScheduler"),
+    "StrategyFactoryScheduler": (".runtime_components", "StrategyFactoryScheduler"),
     "StrategySpawner": ("..application.research.spawner", "StrategySpawner"),
     "StrategySubmitter": (".runtime_components", "StrategySubmitter"),
     # Theme-graph / event-driven research public exports (so akshare-mcp does not
@@ -187,22 +186,6 @@ def _resolve_export(name: str) -> Any:
     return getattr(module, attr_name)
 
 
-def _get_local_scheduler_target() -> Any:
-    try:
-        package = _runtime_get_strategy_factory_package()
-    except Exception:
-        package = None
-    target = getattr(package, "get_strategy_factory_scheduler", None) if package is not None else None
-    if callable(target):
-        return target
-    return _resolve_export("StrategyFactoryScheduler")
-
-
-def _build_scheduler(target: Any, kwargs: dict[str, Any]):
-    filtered_kwargs = _filter_supported_kwargs(target, kwargs)
-    return target(**filtered_kwargs) if filtered_kwargs else target()
-
-
 def _reject_removed_legacy_scheduler_kwargs(kwargs: dict[str, Any]) -> None:
     if "prefer_legacy" in kwargs:
         raise TypeError(
@@ -212,11 +195,15 @@ def _reject_removed_legacy_scheduler_kwargs(kwargs: dict[str, Any]) -> None:
 
 def get_strategy_factory_scheduler(**kwargs):
     _reject_removed_legacy_scheduler_kwargs(kwargs)
-    if not kwargs:
-        from ..runtime.composition import compatibility_providers, build_scheduler_runtime_kwargs
-        if compatibility_providers().db_provider is not None:
-            kwargs = build_scheduler_runtime_kwargs()
-    return _build_scheduler(_get_local_scheduler_target(), kwargs)
+    from ..runtime.composition import legacy_scheduler_dependencies
+
+    scheduler = _resolve_export("StrategyFactoryScheduler")
+    options = _filter_supported_kwargs(scheduler, kwargs)
+    dependencies = options.get("dependencies")
+    if dependencies is None:
+        dependencies = legacy_scheduler_dependencies(options)
+        options["dependencies"] = dependencies
+    return dependencies.scheduler(lambda: scheduler(**options))
 
 
 async def run_submission_quality_gate(*args, **kwargs):

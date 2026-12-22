@@ -16,6 +16,9 @@ from ..application.quality_reporting import (
     safe_metric_value,
 )
 
+from ..application.report_runners import _run_risk_report, _run_validation_report
+
+
 _QUALITY_GATE_EXPORTS = {
     "GateResult",
     "build_completed_gate_3_report",
@@ -70,8 +73,12 @@ async def run_gated_filter(*args, **kwargs):
 
 async def run_gated_submission_pipeline(*args, **kwargs):
     from ..runtime.composition import compatibility_providers
-    if "dsl_compiler" not in kwargs:
-        kwargs["dsl_compiler"] = compatibility_providers().strategy_dsl_compiler
+    from .runtime_components import StrategySubmitter
+
+    providers = compatibility_providers()
+    kwargs.setdefault("dsl_compiler", providers.strategy_dsl_compiler)
+    if kwargs.get("submitter") is None:
+        kwargs["submitter"] = StrategySubmitter(providers=providers)
     return await _quality_gate_export("run_gated_submission_pipeline")(*args, **kwargs)
 
 
@@ -83,11 +90,6 @@ async def _build_strategy_panels(*args, **kwargs):
 
 async def build_strategy_panels(*args, **kwargs):
     return await _build_strategy_panels(*args, **kwargs)
-
-
-from ..application.report_runners import (
-    _run_validation_report, _run_risk_report,
-)
 
 
 async def run_validation_report(*args, **kwargs):

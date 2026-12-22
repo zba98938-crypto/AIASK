@@ -1,9 +1,12 @@
 """Bind registered defaults at public construction time for older integrations."""
 from __future__ import annotations
 
+from functools import wraps
+
 from ..application.collect import DataCollector as _Collector
+from ..application.factory_scheduler import StrategyFactoryScheduler as _Scheduler
 from ..application.submitter import StrategySubmitter as _Submitter
-from ..runtime.composition import compatibility_providers
+from ..runtime.composition import compatibility_providers, legacy_scheduler_dependencies
 
 
 class DataCollector(_Collector):
@@ -30,3 +33,13 @@ class StrategySubmitter(_Submitter):
             incubation_gateway=incubation_gateway,
             factor_pool_gateway=factor_pool_gateway,
         )
+
+
+class StrategyFactoryScheduler(_Scheduler):
+    """A direct constructor takes its own snapshot, independent of the shared getter."""
+
+    @wraps(_Scheduler.__init__)
+    def __init__(self, *args, **kwargs):
+        if kwargs.get("dependencies") is None:
+            kwargs["dependencies"] = legacy_scheduler_dependencies(kwargs, shared=False)
+        super().__init__(*args, **kwargs)

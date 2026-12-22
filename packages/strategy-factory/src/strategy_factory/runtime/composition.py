@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
 from ..contracts.dependencies import Clock, CloseCallback, RuntimeDependencies, RuntimeProviders, require_provider
 from ..infrastructure.runtime_adapters import build_runtime_adapters
-from ..infrastructure.runtime_services import registered_runtime_providers
+from ..infrastructure.runtime_services import registered_runtime_providers, registered_scheduler_dependencies
 
 
 def compatibility_providers() -> RuntimeProviders:
@@ -18,19 +19,9 @@ def _resolve(factory):
     return factory() if callable(factory) else factory
 
 
-def compose_runtime(
-    providers: RuntimeProviders,
-    *,
-    db: Any = None,
-    clock: Clock = datetime.now,
-    cancelled: Callable[[], bool] | None = None,
-    close_callbacks: tuple[CloseCallback, ...] = (),
-) -> RuntimeDependencies:
+def _adapters_for(providers: RuntimeProviders, database: Any):
     from ..application.research.factor_research_builder import FactorResearchBuilder
 
-    database = require_provider(providers.db_provider, "db_provider")() if db is None else db
-    if database is None:
-        raise RuntimeError("strategy-factory requires a database; missing_provider=db_provider")
     scheduler = _resolve(providers.factor_scheduler)
     builder = FactorResearchBuilder(
         scheduler=scheduler,
@@ -38,7 +29,7 @@ def compose_runtime(
         queries=providers.factor_research_queries,
         lifecycle=providers.strategy_lifecycle_shared_runtime,
     )
-    adapters = build_runtime_adapters(
+    return build_runtime_adapters(
         database,
         vector_engine=_resolve(providers.strategy_vector_search_engine_builder),
         autonomy_service=_resolve(providers.strategy_autonomy_service_factory),
@@ -49,29 +40,55 @@ def compose_runtime(
         validation_runner=providers.validation_runner,
         risk_runner=providers.risk_runner,
     )
+
+
+def compose_runtime(
+    providers: RuntimeProviders,
+    *,
+    db: Any = None,
+    clock: Clock = datetime.now,
+    cancelled: Callable[[], bool] | None = None,
+    close_callbacks: tuple[CloseCallback, ...] = (),
+) -> RuntimeDependencies:
+    database = require_provider(providers.db_provider, "db_provider")() if db is None else db
+    if database is None:
+        raise RuntimeError("strategy-factory requires a database; missing_provider=db_provider")
     return RuntimeDependencies(
-        providers=providers, db_provider=lambda: database, adapters=adapters, clock=clock,
+        providers=providers, db_provider=lambda: database, adapters=_adapters_for(providers, database), clock=clock,
         cancelled=cancelled if cancelled is not None else lambda: False,
         close_callbacks=close_callbacks,
     )
 
 
-# The public registration API predates explicit runtimes. Reuse its one active
-# dispatch owner across commands only while the database and bindings match.
-_legacy_scheduler: RuntimeDependencies | None = None
+def _missing_database():
+    raise RuntimeError("strategy-factory requires runtime providers for full cycle execution; missing_provider=db_provider")
 
 
-def _legacy_dependencies(providers: RuntimeProviders, db: Any) -> RuntimeDependencies:
-    global _legacy_scheduler
-    database = require_provider(providers.db_provider, "db_provider")() if db is None else db
-    previous = _legacy_scheduler
-    if previous is not None and not previous.closed and previous.db_provider() is database:
-        earlier = previous.providers.as_kwargs()
-        current = providers.as_kwargs()
-        if current.keys() == earlier.keys() and all(value is earlier[name] for name, value in current.items()):
-            return previous
-    _legacy_scheduler = compose_runtime(providers, db=database)
-    return _legacy_scheduler
+def legacy_scheduler_dependencies(
+    options: dict[str, Any], *, db: Any = None, shared: bool = True, require_database: bool = False,
+) -> RuntimeDependencies:
+    """Snapshot direct constructor arguments and registered defaults at the public boundary."""
+    providers = compatibility_providers()
+    explicit = {name: value for name, value in options.items() if value is not None}
+    source = explicit.get("db_provider", providers.db_provider)
+    if source is None and db is None and require_database:
+        _missing_database()
+    database = db if db is not None else source() if source is not None else None
+    if database is None and source is not None:
+        raise RuntimeError("strategy-factory requires a database; missing_provider=db_provider")
+
+    def create():
+        def bound_database():
+            return database
+
+        selected = explicit.get("db_provider", bound_database if database is not None else _missing_database)
+        host = replace(providers, db_provider=selected)
+        adapters = explicit.get("runtime_adapters")
+        if adapters is None:
+            adapters = _adapters_for(host, database)
+        return RuntimeDependencies(providers=host, db_provider=selected, adapters=adapters)
+
+    return registered_scheduler_dependencies(database, explicit, create) if shared else create()
 
 
 def build_scheduler_runtime_kwargs(
@@ -84,5 +101,6 @@ def build_scheduler_runtime_kwargs(
     if dependencies is not None and (providers is not None or db is not None):
         raise ValueError("pass dependencies alone or provide providers and db")
     if dependencies is None:
-        dependencies = compose_runtime(providers, db=db) if providers is not None else _legacy_dependencies(compatibility_providers(), db)
+        dependencies = (compose_runtime(providers, db=db) if providers is not None
+                        else legacy_scheduler_dependencies({}, db=db, require_database=True))
     return {"db_provider": dependencies.db_provider, "runtime_adapters": dependencies.adapters, "dependencies": dependencies}
