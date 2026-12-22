@@ -281,7 +281,20 @@ async def test_structural_rejection_cannot_consume_the_only_diagnostic_slot_or_e
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", ["failed", "unconfirmed", "unsupported", "persisted", "read_only"])
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "failed",
+        "unconfirmed",
+        "unsupported",
+        "persisted",
+        "read_only",
+        "negative_ack",
+        "error",
+        "no_id",
+        "zero_id",
+    ],
+)
 async def test_record_only_reports_evidence_outcome_separately_from_qualification(monkeypatch, mode):
     from unittest.mock import AsyncMock
 
@@ -291,6 +304,17 @@ async def test_record_only_reports_evidence_outcome_separately_from_qualificatio
     monkeypatch.setenv("STRATEGY_FACTORY_GATE3_RECORD_ONLY_ENABLED", "1")
     monkeypatch.setenv("STRATEGY_FACTORY_MIN_VALIDATION_GRADE", "S")
     writer = AsyncMock(return_value={"id": 123} if mode == "persisted" else None)
+    status = {"negative_ack": "failed", "error": "failed", "no_id": "unconfirmed", "zero_id": "persisted"}.get(
+        mode, mode
+    )
+    if mode == "negative_ack":
+        writer.return_value = {"ok": False, "id": 111}
+    if mode == "error":
+        writer.return_value = {"error": "rejected"}
+    if mode == "no_id":
+        writer.return_value = {"detail": "unspecified"}
+    if mode == "zero_id":
+        writer.return_value = {"id": 0}
     if mode == "failed":
         writer.side_effect = OSError("unavailable")
     db = SimpleNamespace()
@@ -301,12 +325,12 @@ async def test_record_only_reports_evidence_outcome_separately_from_qualificatio
     monkeypatch.setattr(subject.quality, "assess", AsyncMock(return_value=(gate, {}, {})))
     result = await subject.submit([_runtime_ready_candidate("audit")], {}, db, read_only=mode == "read_only")
     (record,) = result["strategies"]
-    assert record["gate3_audit_evidence_status"] == mode
-    assert record["gate3_audit_evidence_persisted"] is (mode == "persisted")
+    assert record["gate3_audit_evidence_status"] == status
+    assert record["gate3_audit_evidence_persisted"] is (status == "persisted")
     assert result["gate3_record_quality_qualified_count"] == int(mode != "read_only")
     assert result["gate3_audit_failed_count"] == 0
     for report in (result, result["gate_report"]["gate_3"], result["gate_report"]["final_decision"]):
-        assert report["gate3_audit_evidence_counts"] == {mode: 1}
+        assert report["gate3_audit_evidence_counts"] == {status: 1}
     if mode == "failed":
         assert record["gate3_audit_evidence_error_type"] == "OSError"
     if mode in {"read_only", "unsupported"}:

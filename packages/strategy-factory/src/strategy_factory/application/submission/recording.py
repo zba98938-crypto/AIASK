@@ -557,7 +557,17 @@ class ExperimentRecorder:
                 "gate3_audit_evidence_status": "failed",
                 "gate3_audit_evidence_error_type": type(exc).__name__,
             }
-        if not isinstance(result, dict) or not result:
+        # The built-in repository returns the inserted row. A custom provider
+        # may also report a refusal or an explicit persistence acknowledgement.
+        if not isinstance(result, dict):
+            return {"gate3_audit_evidence_status": "unconfirmed"}
+        if (
+            result.get("error")
+            or any(result.get(key) is False for key in ("success", "ok", "persisted"))
+            or str(result.get("status") or "").strip().lower() in {"failed", "error", "rejected"}
+        ):
+            return {"gate3_audit_evidence_status": "failed"}
+        if result.get("id") in (None, "") and result.get("persisted") is not True:
             return {"gate3_audit_evidence_status": "unconfirmed"}
         return {
             "gate3_audit_evidence_id": result.get("id"),
