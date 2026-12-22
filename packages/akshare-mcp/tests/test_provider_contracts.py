@@ -17,11 +17,11 @@ from akshare_mcp.provider_contracts.generate_reference import build_reference_bu
 from akshare_mcp.provider_contracts.models import EquityHistoricalQuery, EquityQuoteQuery, StockInfoQuery, TradingCalendarQuery
 from akshare_mcp.provider_contracts.result import AIASKFinancialResult
 from akshare_mcp.tools import basic_data as basic_data_module
-from akshare_mcp.tools import finance as finance_module
-from akshare_mcp.tools import fund_flow as fund_flow_module
-from akshare_mcp.tools import fund_flow_market as fund_flow_market_module
-from akshare_mcp.tools import fund_flow_north as fund_flow_north_module
-from akshare_mcp.tools import fund_flow_sector as fund_flow_sector_module
+from akshare_mcp.services.market import finance as finance_module
+from akshare_mcp.services.market import fund_flow as fund_flow_module
+from akshare_mcp.services.market import fund_flow_market as fund_flow_market_module
+from akshare_mcp.services.market import fund_flow_north as fund_flow_north_module
+from akshare_mcp.services.market import fund_flow_sector as fund_flow_sector_module
 from akshare_mcp.tools import macro as macro_module
 from akshare_mcp.tools import market_blocks as market_blocks_module
 from akshare_mcp.tools import options as options_module
@@ -825,7 +825,7 @@ def test_p3_5_17_user_profile_string_created_at_does_not_raise():
 
 def test_p3_5_13_industry_chain_not_found_emits_quality_flags():
     """诊断报告 §5.13:未匹配 keyword 时返回 matched=False + quality_flags。"""
-    from akshare_mcp.tools.semantic.industry_chain import get_industry_chain
+    from akshare_mcp.services.analysis.industry_chain import get_industry_chain
 
     out = get_industry_chain(keyword="一个绝对不存在的关键词xyz9999")
     data = out.get("data") or {}

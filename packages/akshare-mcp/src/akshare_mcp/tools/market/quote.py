@@ -4,7 +4,7 @@ import asyncio
 import requests
 from datetime import datetime
 from typing import Optional
-from ..market.helpers import (
+from akshare_mcp.services.market.spot import (
     normalize_code, safe_float, safe_int, pick_value, parse_numeric,
     get_spot_indexed as _get_spot_indexed,
     get_index_spot_indexed as _get_index_spot_indexed,
@@ -32,7 +32,7 @@ from ...utils import (
     resolve_existing_security_code_sync,
     safe_stderr_print,
 )
-from ..data_quality import build_quality_meta, infer_missing_fields, normalize_reason_list
+from akshare_mcp.services.market.data_quality import build_quality_meta, infer_missing_fields, normalize_reason_list
 import pandas as pd
 
 from ._quote_support import *
@@ -569,7 +569,7 @@ def get_batch_quotes(stock_codes: list[str]) -> dict:
     Examples:
         get_batch_quotes(["600519", "000001", "000858"])
     """
-    from ..market.helpers import _MINUTE_BATCH_LIMIT, _BATCH_FALLBACK_LIMIT
+    from akshare_mcp.services.market.spot import _MINUTE_BATCH_LIMIT, _BATCH_FALLBACK_LIMIT
 
     try:
         codes = [normalize_code(c) for c in stock_codes or []]

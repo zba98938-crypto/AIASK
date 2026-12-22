@@ -8,7 +8,7 @@ from typing import Any
 from ..services.market_data_access import FALLBACK_DB_ONLY, get_quote_snapshot_response
 from ..services.stock_profile_pipeline import build_stock_profile_payload
 from ..storage import get_db
-from ..tools.finance import get_stock_info
+from akshare_mcp.services.market.finance import get_stock_info
 from ..utils import normalize_code
 import logging
 

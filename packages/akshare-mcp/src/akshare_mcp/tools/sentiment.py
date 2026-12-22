@@ -280,7 +280,7 @@ def register(mcp):
     ):
         """获取市场级情绪上下文，聚合恐贪、北向资金、融资余额与板块热度。"""
         try:
-            from .fund_flow import get_margin_data, get_north_fund, get_sector_fund_flow
+            from akshare_mcp.services.market.fund_flow import get_margin_data, get_north_fund, get_sector_fund_flow
 
             db = get_db()
             warnings: list[str] = []
@@ -464,9 +464,9 @@ def register(mcp):
         """聚合个股新闻/公告/研报原文，输出文本信号与事件标签。"""
         try:
             from ..services.llm_alpha import TextSignalPipeline
-            from .news.news_feed import get_stock_news
-            from .news.notices import get_stock_notices
-            from .news.research import get_research_reports
+            from akshare_mcp.services.news.news_feed import get_stock_news
+            from akshare_mcp.services.news.notices import get_stock_notices
+            from akshare_mcp.services.news.research import get_research_reports
 
             normalized_code = resolve_security_code(
                 code,

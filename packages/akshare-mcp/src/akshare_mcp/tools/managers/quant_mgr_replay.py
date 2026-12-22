@@ -12,7 +12,7 @@ import numpy as np
 from ...services import get_artifact_async, list_artifacts_async, register_artifact
 from ...storage import get_db
 from .quant_mgr_artifact_common import QuantManagerCall, _payload_from_artifact_row
-from .quant_mgr_helpers import _as_code_list, _filter_quant_artifacts, _safe_float
+from akshare_mcp.services.factors.alternatives import _as_code_list, _filter_quant_artifacts, _safe_float
 
 
 def _normalize_episode_item(artifact: dict, payload: dict) -> dict:

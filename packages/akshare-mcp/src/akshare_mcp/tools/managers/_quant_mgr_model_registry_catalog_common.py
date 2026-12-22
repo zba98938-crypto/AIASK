@@ -10,7 +10,7 @@ import numpy as np
 from ...services import get_artifact_async, list_artifacts_async, register_artifact_async
 from ...services.rolling_model_registry import default_rolling_registry
 from .quant_mgr_artifact_common import _payload_from_artifact_row
-from .quant_mgr_helpers import _as_code_list, _safe_float
+from akshare_mcp.services.factors.alternatives import _as_code_list, _safe_float
 import logging
 
 logger = logging.getLogger(__name__)

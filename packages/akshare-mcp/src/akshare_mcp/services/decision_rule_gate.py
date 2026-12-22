@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..tools.managers.compliance_manager import evaluate_order_compliance
+from akshare_mcp.services.execution.compliance import evaluate_order_compliance
 from .decision_pipeline_shared import clamp, safe_float
 
 

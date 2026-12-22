@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from ...services import get_artifact_async, get_factor_research_memory_service, register_artifact_async
 from .quant_mgr_artifact_common import _payload_from_artifact_row
-from .quant_mgr_helpers import _as_code_list
+from akshare_mcp.services.factors.alternatives import _as_code_list
 
 
 async def _resolve_candidate_for_validation(

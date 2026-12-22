@@ -14,12 +14,12 @@ from ..services.lineage_tracker import LineageContext
 from ..services.stock_deep_analysis import run_stock_deep_analysis
 from ..utils import normalize_code, resolve_existing_security_code_async
 from ._decision_unified import get_unified_decision_summary
-from .data_quality import build_quality_meta, infer_missing_fields
-from .finance import get_financials
+from akshare_mcp.services.market.data_quality import build_quality_meta, infer_missing_fields
+from akshare_mcp.services.market.finance import get_financials
 from .manager_protocol import fail_with_meta, ok_with_meta
 from .managers.quant_manager import quant_manager
 from .managers.strategy_manager import strategy_manager
-from .market.kline import get_kline
+from akshare_mcp.services.market.kline import get_kline
 from .pit_middleware import build_pit_meta_simple
 from .skills_strategy_workflows import build_strategy_review_workflow_payload
 from .tool_catalog import build_tool_meta

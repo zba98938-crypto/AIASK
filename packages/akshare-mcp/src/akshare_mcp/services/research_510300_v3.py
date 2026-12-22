@@ -368,7 +368,7 @@ def _load_legacy_module():
 @lru_cache(maxsize=1)
 def _load_fund_universe() -> pd.DataFrame:
     """加载基金列表（Tushare Pro fund_basic）。"""
-    from ...data_source import data_source
+    from ..data_source import data_source
     pro = data_source.get_tushare_pro()
     if pro is None:
         return pd.DataFrame(columns=["基金代码", "基金简称", "基金类型"])
@@ -448,7 +448,7 @@ def _normalize_dividend_frame(frame: pd.DataFrame, *, end_date: str) -> pd.DataF
 
 def _fetch_etf_history(code: str, *, end_date: str) -> pd.DataFrame:
     """获取 ETF 历史数据（Tushare Pro fund_daily）。"""
-    from ...data_source import data_source
+    from ..data_source import data_source
     pro = data_source.get_tushare_pro()
     if pro is None:
         return pd.DataFrame(columns=["date", "open", "high", "low", "close", "volume", "amount"])
@@ -479,7 +479,7 @@ def _fetch_etf_history(code: str, *, end_date: str) -> pd.DataFrame:
 
 def _fetch_etf_dividends(code: str, *, end_date: str) -> pd.DataFrame:
     """获取 ETF 分红数据（Tushare Pro fund_div）。"""
-    from ...data_source import data_source
+    from ..data_source import data_source
     pro = data_source.get_tushare_pro()
     if pro is None:
         return pd.DataFrame(columns=["ex_date", "per_share_dividend"])
@@ -498,7 +498,7 @@ def _fetch_etf_dividends(code: str, *, end_date: str) -> pd.DataFrame:
 
 def _fetch_futures_history(symbol: str, *, end_date: str) -> pd.DataFrame:
     """获取期货主力合约历史数据（Tushare Pro fut_daily）。"""
-    from ...data_source import data_source
+    from ..data_source import data_source
     pro = data_source.get_tushare_pro()
     if pro is None:
         return pd.DataFrame(columns=["date", "open", "high", "low", "close", "volume", "amount"])
@@ -2120,4 +2120,3 @@ def run_510300_research_v3(protocol: ResearchProtocol, *, timestamp: str | None 
         ),
     )
     return bundle
-

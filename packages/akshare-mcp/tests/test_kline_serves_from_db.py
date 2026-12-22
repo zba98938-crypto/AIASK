@@ -146,7 +146,7 @@ class TestTheKlineGate:
         not require a column that no channel publishes. A live-database test would
         verify the same thing while also depending on the runtime database.
         """
-        text = (REPO_ROOT / "packages/akshare-mcp/src/akshare_mcp/tools/market/kline/__init__.py").read_text()
+        text = (REPO_ROOT / "packages/akshare-mcp/src/akshare_mcp/services/market/kline/__init__.py").read_text()
         assert "db_is_fresh and _kline_rows_usable(validated_results)" in text
         assert "db_is_fresh and (has_turnover" not in text
         assert "not_published_by_any_kline_channel" in text

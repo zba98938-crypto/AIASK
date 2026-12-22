@@ -17,7 +17,7 @@ from datetime import datetime
 import pandas as pd
 import requests
 
-from ..market.helpers import (
+from akshare_mcp.services.market.spot import (
     normalize_code, parse_numeric, pick_value, parse_date_input,
     ok, fail
 )

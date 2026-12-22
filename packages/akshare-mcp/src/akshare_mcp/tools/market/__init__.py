@@ -1,9 +1,9 @@
 """市场数据工具模块 - 统一导出"""
 
 from .quote import get_realtime_quote, get_batch_quotes, get_batch_quotes_compat, get_index_quote
-from .kline import get_kline, get_minute_kline, get_kline_data
+from akshare_mcp.services.market.kline import get_kline, get_minute_kline, get_kline_data
 from .stock_list import get_stock_list
-from .order_book import get_order_book, get_trade_details
+from akshare_mcp.services.market.order_book import get_order_book, get_trade_details
 from .limit_up import get_limit_up_stocks, get_limit_up_statistics
 
 __all__ = [

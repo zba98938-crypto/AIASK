@@ -13,11 +13,11 @@ from .db_first_market_context import (
     load_db_first_document_context,
     load_db_first_stock_fund_flow,
 )
-from ..tools.fund_flow import get_stock_fund_flow
-from ..tools.news.news_feed import get_stock_news
-from ..tools.news.notices import get_stock_notices
-from ..tools.news.research import get_research_reports
-from ..tools.managers.quant_mgr_helpers import (
+from akshare_mcp.services.market.fund_flow import get_stock_fund_flow
+from akshare_mcp.services.news.news_feed import get_stock_news
+from akshare_mcp.services.news.notices import get_stock_notices
+from akshare_mcp.services.news.research import get_research_reports
+from akshare_mcp.services.factors.alternatives import (
     _compute_alternative_factors_for_code,
     _extract_news_items,
     _load_valuation_snapshot,

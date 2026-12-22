@@ -126,11 +126,11 @@ class FactorMiningFactory:
         from .pool.storage import load_factor_pool_from_db, save_factor_to_pool
 
         try:
-            from ...tools.quant_analysis import (
+            from akshare_mcp.services.factors.analysis import (
                 run_factor_group_backtest,
                 run_factor_oos_validation,
             )
-            from ...tools._quant_analysis_support import run_factor_robustness_check
+            from akshare_mcp.services.factors.robustness import run_factor_robustness_check
         except Exception as exc:  # noqa: BLE001
             logger.warning("qc_pipeline: tool import failed: %s", exc)
             return {"enabled": True, "skipped": True, "reason": f"tool_import_failed:{exc}"}

@@ -8,8 +8,8 @@
 """
 
 from .query_parser import parse_selection_query
-from .industry_chain import get_industry_chain
-from .diagnosis import smart_stock_diagnosis
+from akshare_mcp.services.analysis.industry_chain import get_industry_chain
+from akshare_mcp.services.analysis.diagnosis import smart_stock_diagnosis
 from .daily_report import generate_daily_report
 
 

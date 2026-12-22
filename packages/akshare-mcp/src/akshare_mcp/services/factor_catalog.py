@@ -10,7 +10,7 @@ import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional, TypedDict
 
-from ..tools.quant_definitions import SUPPORTED_FACTORS
+from akshare_mcp.services.factors.definitions import SUPPORTED_FACTORS
 from .factor_candidate_compiler import (
     SUPPORTED_FACTOR_FIELDS,
     SUPPORTED_FACTOR_FUNCTIONS,

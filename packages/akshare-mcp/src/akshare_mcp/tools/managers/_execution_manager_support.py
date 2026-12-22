@@ -21,7 +21,7 @@ from ...services.artifact_registry import (
 )
 from ...services.market_data_access import FALLBACK_DB_ONLY, get_quote_snapshot_sync
 from ...utils import fail, ok, normalize_code
-from .compliance_manager import evaluate_order_compliance
+from akshare_mcp.services.execution.compliance import evaluate_order_compliance
 from ..manager_protocol import normalize_manager_payload
 from ..risk_guard import audit_event
 

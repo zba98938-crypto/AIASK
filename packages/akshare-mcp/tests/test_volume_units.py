@@ -115,7 +115,7 @@ class TestFetchersApplyIt:
     def test_tencent_minute_does_not_scale_kechuang(self):
         """The same rule on the minute path, which had the same blanket ×100."""
 
-        from akshare_mcp.tools.market.kline.kline_minute import _get_minute_kline_from_tencent
+        from akshare_mcp.services.market.kline.kline_minute import _get_minute_kline_from_tencent
 
         payload = {
             "code": 0,
@@ -127,7 +127,7 @@ class TestFetchersApplyIt:
         assert rows and rows[0]["volume"] == 177_698
 
     def test_tencent_minute_still_scales_other_markets(self):
-        from akshare_mcp.tools.market.kline.kline_minute import _get_minute_kline_from_tencent
+        from akshare_mcp.services.market.kline.kline_minute import _get_minute_kline_from_tencent
 
         payload = {
             "code": 0,

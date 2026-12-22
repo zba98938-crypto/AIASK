@@ -389,7 +389,7 @@ def test_stock_list_degrades_to_db_when_live_list_unavailable(monkeypatch):
 
 
 def test_stock_info_uses_db_degraded_when_akshare_profile_missing(monkeypatch):
-    from akshare_mcp.tools import finance
+    from akshare_mcp.services.market import finance
 
     class Db:
         async def get_stock_info(self, _code):
@@ -438,7 +438,8 @@ def test_cb_info_returns_successful_degraded_empty_when_provider_fails(monkeypat
 
 
 def test_stock_capital_returns_degraded_empty_when_provider_unavailable(monkeypatch):
-    from akshare_mcp.tools import basic_data, finance
+    from akshare_mcp.tools import basic_data
+    from akshare_mcp.services.market import finance
 
     mcp = FakeMcp()
     basic_data.register(mcp)
@@ -512,7 +513,7 @@ def test_generate_daily_report_marks_zero_index_summary_degraded(monkeypatch):
 
 
 def test_dragon_tiger_returns_degraded_empty_when_akshare_missing(monkeypatch):
-    from akshare_mcp.tools import fund_flow_market
+    from akshare_mcp.services.market import fund_flow_market
 
     class Db:
         def acquire(self):
@@ -745,7 +746,7 @@ def test_parse_selection_query_extracts_liquor_and_rsi_threshold():
 
 
 def test_research_empty_results_are_degraded_success(monkeypatch):
-    from akshare_mcp.tools.news import research
+    from akshare_mcp.services.news import research
 
     monkeypatch.setattr(research.data_source, "get_tushare_pro", lambda: None)
     monkeypatch.setattr(research, "_fetch_eastmoney_research", lambda *_args, **_kwargs: [])

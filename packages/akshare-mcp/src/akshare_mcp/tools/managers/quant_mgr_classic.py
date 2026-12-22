@@ -11,9 +11,9 @@ import numpy as np
 
 from ...storage import get_db
 from ..quant import SUPPORTED_FACTORS, run_factor_group_backtest, run_factor_ic_analysis
-from ..quant_definitions import _normalize_factor_name
-from ..quant_engine import _extract_style_exposures
-from .quant_mgr_helpers import (
+from akshare_mcp.services.factors.definitions import _normalize_factor_name
+from akshare_mcp.services.factors.engine import _extract_style_exposures
+from akshare_mcp.services.factors.alternatives import (
     _as_code_list,
     _compute_alternative_factors_for_code,
     _compute_scalar_factor_bundle,

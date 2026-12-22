@@ -266,7 +266,7 @@ def register(mcp):
                 # DB 无数据时回退到 finance API
                 try:
                     source_chain.append('finance.get_financials')
-                    from .finance import get_financials as _api_get_financials
+                    from akshare_mcp.services.market.finance import get_financials as _api_get_financials
                     fin_res = await _api_get_financials(code)
                     if fin_res and fin_res.get('success') and fin_res.get('data'):
                         api_data = fin_res['data']
@@ -542,8 +542,8 @@ def register(mcp):
 
                 if not dividend or dividend <= 0:
                     source_chain.append('finance.get_financials')
-                    from .finance import get_financials as _api_get_financials
-                    from .finance import normalize_financial_payload as _normalize_financial_payload
+                    from akshare_mcp.services.market.finance import get_financials as _api_get_financials
+                    from akshare_mcp.services.market.finance import normalize_financial_payload as _normalize_financial_payload
 
                     fin_res = await _api_get_financials(code)
                     if fin_res and fin_res.get('success') and fin_res.get('data'):
@@ -762,7 +762,7 @@ def register(mcp):
                 if not financials:
                     try:
                         source_chain.append('finance.get_financials')
-                        from .finance import get_financials as _api_get_financials
+                        from akshare_mcp.services.market.finance import get_financials as _api_get_financials
                         fin_res = await _api_get_financials(code)
                         if fin_res and fin_res.get('success') and fin_res.get('data'):
                             api_data = fin_res['data']

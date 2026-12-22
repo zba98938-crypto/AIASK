@@ -19,7 +19,8 @@ INDUSTRY_HISTORY_TOOL_NAME = "list_market_temperature_industry_history"
 INDUSTRY_CONSTITUENTS_TOOL_NAME = "list_market_temperature_industry_constituents"
 FORWARD_VALIDATION_TOOL_NAME = "get_market_temperature_forward_validation"
 
-from .helpers import (
+from akshare_mcp.services.market import temperature
+from akshare_mcp.services.market.temperature import (
     _benchmark_forward_return,
     _bounded_top_n,
     _build_stock_row,
@@ -156,38 +157,13 @@ async def refresh_market_temperature_snapshot_cache(
     """
 
     started_at = time.perf_counter()
-    source_chain = ["db.stocks", "db.kline_1d", "market_temperature.service", "market_temperature_snapshots"]
+    source_chain = list(temperature.CACHE_SOURCES)
     try:
         db = get_db()
-        snapshot, degraded = await _compute_snapshot_from_db(
-            db,
-            limit=limit,
-            top_n=top_n,
-            as_of=as_of,
-            min_bars=min_bars,
-            source_chain=source_chain[:-1],
+        saved_snapshot, degraded = await temperature.refresh_snapshot_cache(
+            db, limit=limit, top_n=top_n, as_of=as_of, min_bars=min_bars,
         )
-        writer = getattr(db, "save_market_temperature_snapshot", None)
-        if not callable(writer):
-            raise RuntimeError("market temperature snapshot storage is unavailable")
-        cached = await writer(
-            snapshot,
-            request={"limit": limit, "top_n": top_n, "as_of": as_of, "min_bars": min_bars},
-            source_chain=source_chain,
-        )
-        saved_snapshot = dict(cached.get("snapshot") or snapshot)
-        saved_snapshot["cache"] = {
-            "status": "written",
-            "as_of": cached.get("as_of") or saved_snapshot.get("as_of"),
-            "updated_at": cached.get("updated_at"),
-            "created_at": cached.get("created_at"),
-            "source": "market_temperature_snapshots",
-        }
-        saved_snapshot["source_chain"] = source_chain
-        quality = dict(saved_snapshot.get("quality") or {})
-        quality["cache_status"] = "written"
-        quality["cache_updated_at"] = cached.get("updated_at")
-        saved_snapshot["quality"] = quality
+        quality = saved_snapshot["quality"]
         return ok_with_meta(
             saved_snapshot,
             tool_name=REFRESH_TOOL_NAME,

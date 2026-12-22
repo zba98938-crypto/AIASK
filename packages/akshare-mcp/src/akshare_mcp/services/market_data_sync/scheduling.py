@@ -6,7 +6,7 @@ import logging
 import os
 from datetime import datetime, timedelta
 
-from ...storage import get_db
+from aiask_quant_core.storage import get_db
 
 logger = logging.getLogger(__name__)
 

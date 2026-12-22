@@ -14,8 +14,8 @@ def _skill_support():
 
 
 async def exec_market(params: Dict[str, Any]) -> Dict[str, Any]:
-    from .market.kline import get_kline, get_kline_data, get_minute_kline
-    from .market.order_book import get_order_book
+    from akshare_mcp.services.market.kline import get_kline, get_kline_data, get_minute_kline
+    from akshare_mcp.services.market.order_book import get_order_book
     from .market.quote import get_realtime_quote
 
     skill_support = _skill_support()
@@ -151,7 +151,7 @@ async def exec_fund_news(params: Dict[str, Any]) -> Dict[str, Any]:
 
 
 async def exec_fundamental(params: Dict[str, Any]) -> Dict[str, Any]:
-    from .finance import get_financials, get_stock_info
+    from akshare_mcp.services.market.finance import get_financials, get_stock_info
 
     skill_support = _skill_support()
 

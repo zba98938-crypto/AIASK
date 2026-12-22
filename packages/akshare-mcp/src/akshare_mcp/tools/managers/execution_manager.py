@@ -16,7 +16,7 @@ from ...services.artifact_registry import (
     register_artifact_async,
 )
 from ...utils import fail, ok, normalize_code
-from .compliance_manager import evaluate_order_compliance
+from akshare_mcp.services.execution.compliance import evaluate_order_compliance
 from ..manager_protocol import normalize_manager_payload
 from ..risk_guard import audit_event
 from . import _execution_manager_support as _execution_manager_support_mod

@@ -60,7 +60,7 @@ INPUTS: tuple[dict[str, str], ...] = (
 def _load_buy():
     """Import through the package: `_decision_buy` uses relative imports."""
 
-    from akshare_mcp.tools._decision_buy import should_i_buy
+    from akshare_mcp.services.analysis.decision_buy import should_i_buy
 
     return should_i_buy
 

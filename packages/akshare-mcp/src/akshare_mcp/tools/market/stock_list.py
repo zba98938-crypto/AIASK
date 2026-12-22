@@ -5,7 +5,7 @@ from typing import Any
 
 from ...utils import ok
 from ...core.cache_manager import cached
-from .helpers import get_stock_list_cached
+from akshare_mcp.services.market.spot import get_stock_list_cached
 from ...storage.sqlite.schema_base import default_sqlite_path
 
 

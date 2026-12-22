@@ -2,7 +2,7 @@ import asyncio
 from datetime import datetime, timedelta
 
 from akshare_mcp.services import market_data_access
-from akshare_mcp.tools.market import order_book as order_book_module
+from akshare_mcp.services.market import order_book as order_book_module
 
 
 class FakeQuoteDB:

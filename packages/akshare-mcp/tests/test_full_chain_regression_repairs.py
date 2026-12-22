@@ -148,7 +148,7 @@ def test_resolve_existing_security_code_uses_db_fallback(monkeypatch):
     async def scenario():
         monkeypatch.setattr("akshare_mcp.storage.get_db", lambda: Db())
         monkeypatch.setattr(
-            "akshare_mcp.tools.finance.get_stock_info",
+            "akshare_mcp.services.market.finance.get_stock_info",
             lambda _code: {"success": False, "data": None, "error": "empty"},
         )
         code, info, error = await utils.resolve_existing_security_code_async("600519")

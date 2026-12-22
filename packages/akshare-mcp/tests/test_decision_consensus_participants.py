@@ -110,9 +110,11 @@ class TestAllContractedToolsAreQueried:
 def _stub_voters(monkeypatch, *, buy: str, context: str, diagnosis: str, unified: str) -> None:
     """Replace the four voters with fixed answers; keep the real consensus code."""
     from akshare_mcp import utils as utils_mod
-    from akshare_mcp.tools import _decision_buy, _decision_context, decision
+    from akshare_mcp.services.analysis import decision_buy as _decision_buy
+    from akshare_mcp.tools import _decision_context
+    from akshare_mcp.tools import decision
     from akshare_mcp.tools import decision_consensus as consensus_mod
-    from akshare_mcp.tools.semantic import diagnosis as diagnosis_mod
+    from akshare_mcp.services.analysis import diagnosis as diagnosis_mod
 
     def answer(action: str):
         async def _vote(*_args, **_kwargs):

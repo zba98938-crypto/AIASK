@@ -165,7 +165,7 @@ def register(mcp):
             resolved_code = str(resolved_code or input_code).strip()
 
             # 通过函数 import 5 个 decision 工具实现 — 避免 mcp.tool 注册系统的循环
-            from . import _decision_buy as decision_buy_mod
+            from akshare_mcp.services.analysis import decision_buy as decision_buy_mod
             from . import _decision_sell as decision_sell_mod
             try:
                 from . import _decision_context as decision_context_mod
@@ -223,7 +223,7 @@ def register(mcp):
             # should_i_buy + build_stock_context contributing, the documented
             # "cross-validate >= 3 tools" rule was unreachable by construction.
             try:
-                from .semantic import diagnosis as smart_diag_mod  # type: ignore
+                from akshare_mcp.services.analysis import diagnosis as smart_diag_mod  # type: ignore
                 if hasattr(smart_diag_mod, "smart_stock_diagnosis"):
                     diag_result = await smart_diag_mod.smart_stock_diagnosis(code=resolved_code)
                     decisions.append(_extract_decision_from_payload("smart_stock_diagnosis", diag_result))

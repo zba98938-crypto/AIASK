@@ -569,7 +569,7 @@ class MarketEventIngestSupport:
         notice_limit: int,
         result: dict[str, Any],
     ) -> list[dict[str, Any]]:
-        from ..tools.news.notices import fetch_market_notice_head
+        from akshare_mcp.services.news.notices import fetch_market_notice_head
 
         raw_notices: list[dict[str, Any]] = []
         if notice_limit <= 0:
@@ -594,7 +594,7 @@ class MarketEventIngestSupport:
         code: str,
         limit: int,
     ) -> list[dict[str, Any]]:
-        from ..tools.news.notices import get_stock_notices
+        from akshare_mcp.services.news.notices import get_stock_notices
 
         response = get_stock_notices(
             start_date=start_date.isoformat(),
@@ -663,7 +663,7 @@ class MarketEventIngestSupport:
         version: str,
         dry_run: bool,
     ) -> None:
-        from ..tools.news.research import get_research_reports
+        from akshare_mcp.services.news.research import get_research_reports
 
         universe = await self._select_stock_universe(
             db,

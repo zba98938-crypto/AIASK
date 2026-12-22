@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from ...services.llm_alpha import LLMAlphaMiner
-from .quant_mgr_helpers import _as_code_list, _safe_float
+from akshare_mcp.services.factors.alternatives import _as_code_list, _safe_float
 
 
 def _normalize_text(value: Any) -> str:

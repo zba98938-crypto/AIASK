@@ -20,7 +20,7 @@ from ._quant_mgr_model_registry_catalog_common import (
     _now_iso,
     _normalize_model_registry_item,
 )
-from .quant_mgr_helpers import _as_code_list, _safe_float
+from akshare_mcp.services.factors.alternatives import _as_code_list, _safe_float
 from .quant_mgr_registry import _list_factor_candidate_registry_items
 
 MODEL_REGISTRY_STRATEGY = "quant_model_registry"

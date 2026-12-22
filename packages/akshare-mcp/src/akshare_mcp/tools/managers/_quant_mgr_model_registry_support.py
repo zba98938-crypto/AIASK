@@ -14,7 +14,7 @@ from ...services import get_artifact_async, list_artifacts_async, register_artif
 from ...services import model_retrain_scheduler as model_retrain_scheduler_module
 from ...services.rolling_model_registry import default_rolling_registry
 from .quant_mgr_artifact_common import QuantManagerCall, _payload_from_artifact_row
-from .quant_mgr_helpers import _as_code_list, _safe_float
+from akshare_mcp.services.factors.alternatives import _as_code_list, _safe_float
 from .quant_mgr_registry import _list_factor_candidate_registry_items
 
 MODEL_REGISTRY_STRATEGY = "quant_model_registry"

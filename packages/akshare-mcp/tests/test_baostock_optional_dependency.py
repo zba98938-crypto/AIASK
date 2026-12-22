@@ -4,7 +4,7 @@ import asyncio
 import json
 from types import SimpleNamespace
 
-from akshare_mcp.tools import finance as finance_module
+from akshare_mcp.services.market import finance as finance_module
 
 
 def test_get_financials_reports_missing_optional_baostock_without_crashing(monkeypatch) -> None:

@@ -374,7 +374,7 @@ async def _confirmation_factors(db: Any, symbol: str, extraction: dict[str, Any]
             "symbol": symbol,
         }
     try:
-        from akshare_mcp.tools import fund_flow as fund_flow_tools
+        from akshare_mcp.services.market import fund_flow as fund_flow_tools
     except Exception as exc:
         reason = f"fund_flow_tools_import_failed:{type(exc).__name__}"
         return {

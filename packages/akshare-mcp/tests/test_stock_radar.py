@@ -453,7 +453,7 @@ def test_stock_radar_llm_failure_keeps_rule_fallback(monkeypatch) -> None:
 
 
 def test_stock_radar_confirmation_factors_use_existing_fund_tools(monkeypatch) -> None:
-    import akshare_mcp.tools.fund_flow as fund_flow_tools
+    import akshare_mcp.services.market.fund_flow as fund_flow_tools
 
     monkeypatch.setattr(
         fund_flow_tools,
@@ -511,7 +511,7 @@ def test_stock_radar_confirmation_factors_use_existing_fund_tools(monkeypatch) -
 
 
 def test_stock_radar_late_session_volume_confirms_when_minute_data_available(tmp_path, monkeypatch) -> None:
-    import akshare_mcp.tools.fund_flow as fund_flow_tools
+    import akshare_mcp.services.market.fund_flow as fund_flow_tools
 
     monkeypatch.setattr(fund_flow_tools, "get_stock_fund_flow", lambda **kwargs: {"success": True, "data": {}})
     monkeypatch.setattr(fund_flow_tools, "get_north_fund", lambda **kwargs: {"success": True, "data": []})

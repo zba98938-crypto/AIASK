@@ -10,7 +10,7 @@ import statistics
 
 from ..storage import get_db
 from ..utils import ok, fail
-from .finance import normalize_financial_payload
+from akshare_mcp.services.market.finance import normalize_financial_payload
 import logging
 
 logger = logging.getLogger(__name__)
@@ -163,7 +163,7 @@ async def _relative_valuation_impl(
         target_financial = None
     if not target_financial and not _has_requested_metric_values(target_info, metrics):
         try:
-            from .finance import get_financials as _api_get_financials
+            from akshare_mcp.services.market.finance import get_financials as _api_get_financials
             fin_res = await _api_get_financials(code)
             if fin_res and fin_res.get('success') and fin_res.get('data'):
                 target_financial = [fin_res['data']]
@@ -303,7 +303,7 @@ async def _relative_valuation_impl(
             peer_financial = None
         if not peer_financial and not _has_requested_metric_values(peer_info, metrics):
             try:
-                from .finance import get_financials as _api_get_financials
+                from akshare_mcp.services.market.finance import get_financials as _api_get_financials
                 fin_res = await _api_get_financials(peer_code)
                 if fin_res and fin_res.get('success') and fin_res.get('data'):
                     peer_financial = [fin_res['data']]

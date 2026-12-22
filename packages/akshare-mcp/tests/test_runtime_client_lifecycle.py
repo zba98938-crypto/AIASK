@@ -161,7 +161,7 @@ def test_factor_llm_compatibility_cooldown_requires_minimal_streak(monkeypatch) 
 
 
 def test_market_spot_executor_shutdown_is_idempotent_and_rebuilds() -> None:
-    from akshare_mcp.tools.market import helpers
+    from akshare_mcp.services.market import spot as helpers
 
     helpers.shutdown_spot_executor(wait=True)
     assert helpers._spot_executor is None
@@ -232,7 +232,7 @@ def test_close_shared_runtime_clients_drains_market_resources_once(monkeypatch) 
     import akshare_mcp.data_source.tdx_tqcenter as tdx_tqcenter
     import akshare_mcp.services as services
     import akshare_mcp.storage as storage
-    import akshare_mcp.tools.market.helpers as helpers
+    import akshare_mcp.services.market.spot as helpers
     import akshare_mcp.services.execution.quotes as execution_support
 
     calls: list[str] = []

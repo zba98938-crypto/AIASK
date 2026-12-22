@@ -56,7 +56,7 @@ def register(mcp):
             
             # DB 无数据时降级到 API
             if not klines:
-                from .market.kline import get_kline
+                from akshare_mcp.services.market.kline import get_kline
                 api_result = await get_kline(code, period, limit)
                 if api_result.get("success") and api_result.get("data"):
                     klines = api_result["data"]
@@ -147,7 +147,7 @@ def register(mcp):
             
             # DB 无数据时降级到 API
             if not klines:
-                from .market.kline import get_kline
+                from akshare_mcp.services.market.kline import get_kline
                 api_result = await get_kline(code, period, limit)
                 if api_result.get("success") and api_result.get("data"):
                     klines = api_result["data"]

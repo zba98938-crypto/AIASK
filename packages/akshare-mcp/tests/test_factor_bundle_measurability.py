@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pytest
 
-from akshare_mcp.tools.managers.quant_mgr_helpers import _compute_scalar_factor_bundle
+from akshare_mcp.services.factors.alternatives import _compute_scalar_factor_bundle
 
 ALL = ["momentum", "value", "quality", "growth", "volatility", "reversal"]
 

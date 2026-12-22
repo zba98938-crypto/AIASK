@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from akshare_mcp.tools.managers import compliance_manager
+from akshare_mcp.services.execution import compliance as compliance_manager
 
 
 @pytest.mark.parametrize("price_raw", ["nan", float("inf"), "-inf"])

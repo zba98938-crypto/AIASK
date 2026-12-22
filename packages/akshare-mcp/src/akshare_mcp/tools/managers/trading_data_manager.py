@@ -183,7 +183,7 @@ def register_trading_data_manager(mcp):
                     # DB 全部无数据，Tushare 降级
                     logger.info(f"[TradingData] DB无龙虎榜数据，尝试Tushare")
                     try:
-                        from ..fund_flow import get_dragon_tiger
+                        from akshare_mcp.services.market.fund_flow import get_dragon_tiger
                         date_str = str(date_val).replace('-', '')
                         dt_res = get_dragon_tiger(date=date_str)
                         if dt_res.get('success') and dt_res.get('data'):
@@ -277,7 +277,7 @@ def register_trading_data_manager(mcp):
                         'signal': 'no_data'
                     }
                     try:
-                        from ..fund_flow import get_block_trades as _get_block_trades
+                        from akshare_mcp.services.market.fund_flow import get_block_trades as _get_block_trades
 
                         tool_res = _get_block_trades(
                             date=str(date_raw or ""),

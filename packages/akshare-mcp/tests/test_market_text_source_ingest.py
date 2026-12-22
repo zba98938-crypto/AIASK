@@ -97,9 +97,9 @@ def test_market_text_source_ingest_vectorizes_public_text(tmp_path, monkeypatch)
         "fetch_official_market_event_documents",
         lambda *args, **kwargs: {"items": [], "sources": {"cninfo": {"status": "ok", "fetched": 0}}, "degraded_count": 0},
     )
-    monkeypatch.setattr("akshare_mcp.tools.news.notices.fetch_market_notice_head", fake_notice_head)
-    monkeypatch.setattr("akshare_mcp.tools.news.notices.get_stock_notices", fake_stock_notices)
-    monkeypatch.setattr("akshare_mcp.tools.news.research.get_research_reports", fake_research_reports)
+    monkeypatch.setattr("akshare_mcp.services.news.notices.fetch_market_notice_head", fake_notice_head)
+    monkeypatch.setattr("akshare_mcp.services.news.notices.get_stock_notices", fake_stock_notices)
+    monkeypatch.setattr("akshare_mcp.services.news.research.get_research_reports", fake_research_reports)
 
     async def _run() -> None:
         db = get_db()
@@ -210,9 +210,9 @@ def test_market_text_source_ingest_persists_official_notice_events(tmp_path, mon
             "degraded_count": 0,
         },
     )
-    monkeypatch.setattr("akshare_mcp.tools.news.notices.fetch_market_notice_head", lambda *args, **kwargs: [])
+    monkeypatch.setattr("akshare_mcp.services.news.notices.fetch_market_notice_head", lambda *args, **kwargs: [])
     monkeypatch.setattr(
-        "akshare_mcp.tools.news.notices.get_stock_notices",
+        "akshare_mcp.services.news.notices.get_stock_notices",
         lambda **kwargs: {"success": True, "data": {"events": []}},
     )
 

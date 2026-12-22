@@ -40,7 +40,7 @@ def _latest_value(record: dict, *keys: str, default=None):
 
 async def _get_financial_tool_payload(code: str) -> tuple[Optional[dict], list[str]]:
     try:
-        from ..finance import get_financials
+        from akshare_mcp.services.market.finance import get_financials
 
         result = await get_financials(code)
     except Exception:

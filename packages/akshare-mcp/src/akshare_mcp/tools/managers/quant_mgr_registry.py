@@ -14,7 +14,7 @@ from ...services import (
     list_artifacts_async,
 )
 from .quant_mgr_artifact_common import _payload_from_artifact_row
-from .quant_mgr_helpers import _as_code_list, _safe_float
+from akshare_mcp.services.factors.alternatives import _as_code_list, _safe_float
 import logging
 
 logger = logging.getLogger(__name__)
@@ -1195,4 +1195,3 @@ async def handle_factor_candidate_registry(
         )
 
     return fail("Unknown factor_candidate_registry op. Supported: list|get|summary|active_pool")
-

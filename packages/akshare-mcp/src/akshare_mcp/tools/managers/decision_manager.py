@@ -10,7 +10,7 @@ import numpy as np
 
 from ...data_source import data_source
 from ...storage import get_db
-from ...tools.market.helpers import get_stock_list_cached
+from akshare_mcp.services.market.spot import get_stock_list_cached
 from ...utils import normalize_code
 from ..manager_protocol import (
     normalize_manager_payload,

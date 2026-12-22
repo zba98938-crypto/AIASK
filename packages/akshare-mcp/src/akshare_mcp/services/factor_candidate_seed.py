@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from ..tools.quant_definitions import SUPPORTED_FACTORS
+from akshare_mcp.services.factors.definitions import SUPPORTED_FACTORS
 from .factor_candidate_compiler import compile_factor_candidate
 from .factor_candidate_storage import (
     get_factor_candidate_record_async,
@@ -235,4 +235,3 @@ async def seed_factor_candidate_records(
         total = len(result["errors"])
         result["errors"] = list(result["errors"][:20]) + [f"...and {total - 20} more"]
     return result
-

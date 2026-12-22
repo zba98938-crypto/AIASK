@@ -330,7 +330,7 @@ def verify_fix5_rfc001_north_fund_marker():
     """Verify get_north_fund returns RFC-001 policy marker when all sources unavailable."""
     _print_section("Fix 5: §2.1 北向资金 4 源全跪 — RFC-001 显式标记")
     # Mock 4 个 source 全跪,验证返回的 envelope 含 policy.rfc_id="RFC-001"
-    from akshare_mcp.tools import fund_flow_north as ffn
+    from akshare_mcp.services.market import fund_flow_north as ffn
 
     # 强制所有 source 返回空,触发全跪路径
     original_db = ffn._north_fund_from_db
@@ -388,7 +388,7 @@ def verify_fix5_rfc001_north_fund_marker():
 def verify_fix6_dragon_tiger_tushare_fallback():
     """Verify get_dragon_tiger source_chain now includes tushare_top_list."""
     _print_section("Fix 6: §5.5 龙虎榜 sina+eastmoney 双跪 — tushare_top_list 兜底")
-    from akshare_mcp.tools import fund_flow_market
+    from akshare_mcp.services.market import fund_flow_market
 
     # 我们不真的调上游,只验证 source_chain 中已经包含 tushare_top_list
     import inspect

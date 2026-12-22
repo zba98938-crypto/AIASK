@@ -70,7 +70,7 @@ def test_fix39_no_legacy_calibratedclassifiercv():
 # ── FIX-40: score→recommendation 单调 ────────────────────────────────
 
 def test_fix40_recommendation_monotonic_static():
-    src = (_SRC / "tools" / "_decision_buy.py").read_text(encoding="utf-8")
+    src = (_SRC / "services" / "analysis" / "decision_buy.py").read_text(encoding="utf-8")
     assert "_REC_ORDER" in src
     assert "bounded_level" in src
     # 不再直接整段替换为 context_decision 的 recommendation

@@ -41,7 +41,7 @@ from ..manager_protocol import build_manager_meta, ok_with_meta, fail_with_meta
 from ..quant import run_factor_oos_validation
 
 # Re-exported helpers from sub-modules
-from .quant_mgr_helpers import (
+from akshare_mcp.services.factors.alternatives import (
     _as_code_list,
     _clip,
     _sort_klines_ascending,

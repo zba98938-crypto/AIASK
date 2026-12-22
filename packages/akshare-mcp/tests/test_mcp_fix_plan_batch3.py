@@ -373,13 +373,13 @@ def test_fix29_formatter_empty_probabilities_standardized(probabilities):
 # ── FIX-31: should_i_buy 概率校准 + 一致性 + style 校验 (F-N22) ──────
 
 def test_fix31_should_i_buy_style_validation():
-    src = (_SRC / "tools" / "_decision_buy.py").read_text(encoding="utf-8")
+    src = (_SRC / "services" / "analysis" / "decision_buy.py").read_text(encoding="utf-8")
     assert "_VALID_STYLES" in src
     assert "investment_style='{investment_style}' 非法" in src or "非法（支持" in src
 
 
 def test_fix31_should_i_buy_calibration_and_consistency():
-    src = (_SRC / "tools" / "_decision_buy.py").read_text(encoding="utf-8")
+    src = (_SRC / "services" / "analysis" / "decision_buy.py").read_text(encoding="utf-8")
     # 失校准修正：empirical shrinkage
     assert "empirical_shrinkage" in src
     assert "raw_buy_probability" in src

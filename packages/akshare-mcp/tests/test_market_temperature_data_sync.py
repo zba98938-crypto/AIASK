@@ -154,16 +154,19 @@ def test_market_temperature_cache_sync_manager_runner_refreshes_cache(monkeypatc
 
     captured = {}
 
-    async def fake_refresh(**kwargs):
+    async def fake_refresh(db, **kwargs):
+        assert db == "fake-db"
         captured.update(kwargs)
         return {
-            "success": True,
-            "data": {"cache": {"status": "written"}, "snapshot": {"as_of": kwargs.get("as_of")}},
-            "error": None,
+            "cache": {"status": "written"}, "snapshot": {"as_of": kwargs.get("as_of")},
             "source_chain": ["market_temperature.service"],
-        }
+        }, False
 
-    monkeypatch.setattr(market_temperature_tools, "refresh_market_temperature_snapshot_cache", fake_refresh)
+    from akshare_mcp.services.market import temperature
+    from akshare_mcp.services.market_data_sync import handlers
+
+    monkeypatch.setattr(temperature, "refresh_snapshot_cache", fake_refresh)
+    monkeypatch.setattr(handlers, "get_db", lambda: "fake-db")
 
     result = asyncio.run(
         sync_support._sync_market_temperature_snapshot_cache_now(
