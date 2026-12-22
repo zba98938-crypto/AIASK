@@ -41,8 +41,8 @@ class ScheduleTimer:
             db = None
             try:
                 db = db_provider()
-                await state.restore(db, now=self.now())
-                now = self.now()
+                await state.restore(db, now=policy.local(self.now()))
+                now = policy.local(self.now())
                 state.rollover(now)
                 if state.circuit_state == "open":
                     until = state.circuit_open_until
@@ -65,13 +65,13 @@ class ScheduleTimer:
                     await self.sleep(wait)
                 if not running():
                     return
-                start = self.now()
+                start = policy.local(self.now())
                 state.rollover(start)
                 metrics.record_cycle_start()
                 if not probe:
                     await maintenance(db)
                 result = await cycle(db)
-                completed = self.now()
+                completed = policy.local(self.now())
                 state.rollover(completed)
                 success = is_product_success_status(result.get("status"))
                 if success or not probe:
@@ -89,7 +89,7 @@ class ScheduleTimer:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                failed_at = self.now()
+                failed_at = policy.local(self.now())
                 metrics.record_cycle_failure(exc, failed_at)
                 if probe:
                     state.circuit_backoff = min(state.circuit_backoff * 2, 7200)

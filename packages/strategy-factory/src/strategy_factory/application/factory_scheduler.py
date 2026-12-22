@@ -113,7 +113,10 @@ class StrategyFactoryScheduler:
 
         self.policy = policy or SchedulingPolicy.from_env(get_trading_calendar(), run_time)
         self._market_timezone = self.policy.timezone
-        self._clock = partial(dependencies.clock if dependencies is not None else datetime.now, self._market_timezone)
+        clock = dependencies.clock if dependencies is not None else datetime.now
+        zone = self._market_timezone
+        local = self.policy.local
+        self._clock = lambda: local(clock(zone))
         self._check_cancelled = dependencies.check_cancelled if dependencies is not None else _no_cancellation
         self._state = SchedulerState(circuit_backoff=self.policy.circuit_backoff)
         self._metrics = SchedulerMetrics(uptime_start=self._now().isoformat())
@@ -129,6 +132,7 @@ class StrategyFactoryScheduler:
         self._running = False
         self._task: asyncio.Task | None = None
         self._retiring: set[asyncio.Task] = set()
+        self._status_reads: set[asyncio.Task] = set()
         self._run_once_task: asyncio.Task | None = None
         self._run_key: tuple | None = None
         self._closing: asyncio.Task | None = None
@@ -229,7 +233,7 @@ class StrategyFactoryScheduler:
     async def _drain_and_close(self) -> None:
         self._metrics.current_state = "shutting_down"
         await self._queue.close_admission()
-        owned = {*self._retiring, *self._queue.tasks.values()}
+        owned = {*self._retiring, *self._queue.tasks.values(), *self._status_reads}
         if self._run_once_task is not None:
             owned.add(self._run_once_task)
         if owned:
@@ -537,7 +541,14 @@ class StrategyFactoryScheduler:
         )
 
     async def get_dispatch_status(self, dispatch_id: str, db=None) -> Optional[dict[str, Any]]:
-        return await self._queue.get(self._load_db() if db is None else db, dispatch_id)
+        self._ensure_open()
+        repository = self._load_db() if db is None else db
+        read = asyncio.create_task(self._queue.get(repository, dispatch_id), name="factory-dispatch-status")
+        self._status_reads.add(read)
+        try:
+            return await read
+        finally:
+            self._status_reads.discard(read)
 
     def status(self) -> dict:
         bulk_window_state = self.policy.bulk_window(self._now())

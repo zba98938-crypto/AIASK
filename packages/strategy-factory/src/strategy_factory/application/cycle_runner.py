@@ -7,7 +7,7 @@ import asyncio
 import logging
 import inspect
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Awaitable, Callable
 
@@ -164,6 +164,19 @@ class FactoryCycleRunner:
     """Runs one strategy factory cycle without owning scheduling state."""
 
     def __init__(self, dependencies: FactoryCycleDependencies, context: FactoryRunContext):
+        # Enforce the request's write boundary even when a caller reuses
+        # dependencies originally assembled for a primary cycle.
+        if context.read_only:
+            tasks = dependencies.research.tasks
+            dependencies = replace(
+                dependencies,
+                candidates=replace(dependencies.candidates, task_board=None),
+                research=replace(
+                    dependencies.research,
+                    tasks=replace(tasks, read_only=True) if tasks is not None else None,
+                    read_only=True,
+                ),
+            )
         self._dependencies = dependencies
         self._context = context
         self._readiness_service = dependencies.readiness
