@@ -13,6 +13,7 @@ from collections.abc import Callable
 from ...contracts.dependencies import FactorScheduler
 from ...contracts.factory import FactorPoolGateway
 from ...contracts.factor_queries import FactorResearchQueries
+from ..runtime_boundary import requires_writable_bootstrap
 from ._builder_support import FactorResearchBuilderSupportMixin
 from ._feedback_metrics import (
     accumulate_feedback_bucket,
@@ -485,6 +486,8 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
         )
 
     async def build(self, db, snapshot: dict[str, Any], *, read_only: bool = False) -> dict[str, Any]:
+        if read_only and requires_writable_bootstrap(db):
+            raise RuntimeError("read_only_requires_open_database")
         factor_ic = dict(snapshot.get("factor_ic") or {})
         factor_trend = dict(snapshot.get("factor_ic_trend") or {})
         lightweight_mock_fallback = self._should_use_lightweight_mock_fallback(db, snapshot)

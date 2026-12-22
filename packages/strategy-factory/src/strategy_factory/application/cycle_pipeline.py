@@ -65,7 +65,9 @@ class FactoryCyclePipeline:
     async def run(
         self, run_stages: Callable[[], Awaitable[FactoryCycleOutcome]],
     ) -> FactoryCycleOutcome:
-        report = validate_strategy_factory_runtime(self._context.db, self._context.runtime_adapters)
+        report = validate_strategy_factory_runtime(
+            self._context.db, self._context.runtime_adapters, read_only=self._context.read_only,
+        )
         if not report.ok:
             return self._runtime_boundary_failed(report)
         outcome = await run_stages()

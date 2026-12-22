@@ -81,3 +81,57 @@ async def test_bound_shadow_pool_must_not_trigger_lazy_writable_initialization(t
         assert not path.exists() and db.connection is None
     finally:
         await db.close()
+
+
+@pytest.mark.asyncio
+async def test_unopened_writable_adapter_cannot_be_bootstrapped_by_shadow_artifact_reads(tmp_path):
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+    from strategy_factory.api.runtime import register_factory_schema
+
+    register_factory_schema()
+    path = tmp_path / "unopened-shadow.db"
+    db = SQLiteAdapter(path)
+    owner, runner, deps = bound_research(db)
+    try:
+        from strategy_factory.api import DataCollector
+
+        with pytest.raises(RuntimeError, match="read_only_requires_open_database"):
+            await runner.build_factor_research_artifact(deps.adapters.factor_research, db, {"date": "2026-12-21"})
+        assert not path.exists() and db.connection is None
+        with pytest.raises(RuntimeError, match="read_only_requires_open_database"):
+            await DataCollector().collect(db, read_only=True)
+        assert not path.exists() and db.connection is None
+        result = await owner.run_once(execution_mode="stock_first_observe_shadow")
+        assert result["status"] == "failed"
+        assert "read_only_requires_open_database" in result["runtime_boundary"]["blocking_reason_codes"]
+        assert not path.exists() and db.connection is None
+    finally:
+        await owner.shutdown()
+        await db.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("memory", [True, False])
+async def test_open_memory_and_lazy_read_only_hosts_can_build_shadow_artifacts(tmp_path, memory):
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+    from strategy_factory.api.runtime import register_factory_schema
+
+    register_factory_schema()
+    path = ":memory:" if memory else tmp_path / "opened-host.db"
+    db = SQLiteAdapter(path)
+    await db.initialize()
+    if not memory:
+        await db.close()
+        db = SQLiteAdapter(path, read_only=True)
+    owner, runner, deps = bound_research(db)
+    try:
+        assert db.requires_writable_bootstrap is False
+        changes = db.connection.total_changes if memory else 0
+        result = await runner.build_factor_research_artifact(deps.adapters.factor_research, db, {"date": "2026-12-21"})
+        assert isinstance(result["summary"], dict)
+        assert db.connection.total_changes == changes
+        if not memory:
+            assert db.connection.execute("PRAGMA query_only").fetchone()[0] == 1
+    finally:
+        await owner.shutdown()
+        await db.close()

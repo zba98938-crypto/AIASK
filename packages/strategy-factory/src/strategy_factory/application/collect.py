@@ -14,6 +14,7 @@ from aiask_quant_core.market_session import resolve_session_date
 
 from ..domain.constants import FACTORY_RESEARCH_FACTORS, resolve_event_runtime_mode
 from .runtime import get_strategy_factory_package
+from .runtime_boundary import requires_writable_bootstrap
 from .sector_taxonomy import normalize_sector_labels
 
 logger = logging.getLogger(__name__)
@@ -1122,6 +1123,8 @@ class DataCollector:
             "source_tier_counts": source_tier_counts,
         }
     async def collect(self, db, *, read_only: bool = False) -> dict:
+        if read_only and requires_writable_bootstrap(db):
+            raise RuntimeError("read_only_requires_open_database")
         factory_pkg = get_strategy_factory_package()
         snapshot: Dict[str, Any] = {"date": str(date.today())}
         # ``date`` stays the collection-day key (snapshot storage and the
