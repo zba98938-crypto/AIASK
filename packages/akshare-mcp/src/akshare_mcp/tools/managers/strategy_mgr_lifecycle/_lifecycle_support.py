@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from ....services.strategy_lifecycle_shared import build_closure_review
 from ....utils import fail, ok
-from ..strategy_mgr_helpers import (
+from akshare_mcp.services.strategy_lifecycle_shared.reporting import (
     build_factory_recent_run_diagnostics,
     build_strict_incubation_blocker_summary,
     build_factory_capability_health,
@@ -240,67 +240,6 @@ async def _create_external_factory_dispatch(db, params: dict, *, source_action: 
             "inline_execution_enabled": False,
         }
     )
-
-
-def _hydrate_factory_run_artifacts(row: dict, artifacts: list[dict[str, Any]]) -> dict:
-    payload = dict(row or {})
-    artifact_items = [dict(item or {}) for item in list(artifacts or []) if isinstance(item, dict)]
-    artifact_by_type = {
-        str(item.get("artifact_type") or "").strip(): dict(item.get("payload_json") or {})
-        for item in artifact_items
-        if str(item.get("artifact_type") or "").strip()
-    }
-    if artifact_by_type.get("research_plane"):
-        payload["research_plane"] = dict(artifact_by_type.get("research_plane") or {})
-    if artifact_by_type.get("governance_plane"):
-        payload["governance_plane"] = dict(artifact_by_type.get("governance_plane") or {})
-    if artifact_by_type.get("quality_gate"):
-        payload["quality_gate"] = dict(artifact_by_type.get("quality_gate") or {})
-    if artifact_by_type.get("backtest_report"):
-        payload["backtest_report"] = dict(artifact_by_type.get("backtest_report") or {})
-    if artifact_by_type.get("shadow_diff"):
-        payload["parity_result"] = dict(artifact_by_type.get("shadow_diff") or {})
-    if artifact_by_type.get("task_artifact"):
-        payload["task_artifact"] = dict(artifact_by_type.get("task_artifact") or {})
-    if artifact_by_type.get("candidate_artifact"):
-        payload["candidate_artifact"] = dict(artifact_by_type.get("candidate_artifact") or {})
-    if artifact_by_type.get("evidence_artifact"):
-        payload["evidence_artifact"] = dict(artifact_by_type.get("evidence_artifact") or {})
-    if artifact_by_type.get("submission_audit"):
-        payload["submission_artifact"] = dict(artifact_by_type.get("submission_audit") or {})
-    payload["artifacts"] = artifact_items
-    payload["artifact_refs"] = list(payload.get("artifact_refs") or [
-        {
-            "artifact_type": item.get("artifact_type"),
-            "artifact_version": item.get("artifact_version"),
-            "payload_hash": item.get("payload_hash"),
-            "storage_mode": item.get("storage_mode"),
-        }
-        for item in artifact_items
-    ])
-    return payload
-
-
-def _factory_run_artifact_refs(artifacts: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    refs: list[dict[str, Any]] = []
-    for item in list(artifacts or []):
-        if not isinstance(item, dict):
-            continue
-        artifact_type = str(item.get("artifact_type") or "").strip()
-        if not artifact_type:
-            continue
-        refs.append(
-            {
-                "id": item.get("id"),
-                "run_id": item.get("run_id"),
-                "artifact_type": artifact_type,
-                "artifact_version": item.get("artifact_version"),
-                "payload_hash": item.get("payload_hash"),
-                "storage_mode": item.get("storage_mode"),
-                "created_at": item.get("created_at"),
-            }
-        )
-    return refs
 
 
 def _select_latest_backtest_metrics(

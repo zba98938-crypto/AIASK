@@ -9,31 +9,11 @@ stubbed — so the contract is asserted rather than observed.
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 import time
-from pathlib import Path
 
 import pytest
 
 from akshare_mcp.data_source import sina_listing
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
-
-def _load_free_data_sync():
-    """Import ``scripts/free_data_daily_sync.py`` without running its CLI."""
-
-    scripts = REPO_ROOT / "scripts"
-    if str(scripts) not in sys.path:
-        sys.path.insert(0, str(scripts))
-    spec = importlib.util.spec_from_file_location(
-        "_free_data_daily_sync_probe", scripts / "free_data_daily_sync.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
 
 @pytest.mark.parametrize(
     ("symbol", "expected"),
@@ -121,5 +101,5 @@ def test_listing_reports_incomplete_pages_instead_of_hiding_them(monkeypatch) ->
     ],
 )
 def test_sina_symbol_maps_bse_to_bj(code: str, expected: str) -> None:
-    module = _load_free_data_sync()
+    from akshare_mcp.services.market_data_sync import daily as module
     assert module._sina_symbol(code) == expected

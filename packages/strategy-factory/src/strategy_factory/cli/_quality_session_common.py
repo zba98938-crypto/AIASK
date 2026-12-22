@@ -78,7 +78,7 @@ def _process_alive(pid: int) -> bool:
         try:
             os.kill(pid, 0)
         except OSError as _swallowed:
-            logger.warning("scripts/factories/_quality_session_common.py:79: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("operation failed with %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return False
         return True
     try:

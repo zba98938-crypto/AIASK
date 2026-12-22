@@ -116,7 +116,7 @@ def prepare_append(code: str, fetched: dict, history: list[dict], *, cutoff: dat
             tolerance = 0.01 if key == "volume" else 1e-4
             if abs(a - b) > tolerance * max(abs(a), 1e-12):
                 raise ValueError(f"stored_history_mismatch:{key}:{day}")
-    from strategy_factory.domain.trading_calendar import get_trading_calendar
+    from strategy_factory.api.trading_calendar import get_trading_calendar
 
     calendar = get_trading_calendar()
     new_rows = [rows[day] for day in sorted(rows) if day > last_day]

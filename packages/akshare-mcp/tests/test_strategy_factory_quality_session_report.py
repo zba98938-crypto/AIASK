@@ -3,16 +3,11 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
-from pathlib import Path
 
-
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "scripts" / "factories"))
-
-from _quality_session_modes import apply_quality_mode_env, resolve_quality_session_modes  # noqa: E402
-from _quality_session_render import _render_report, _sample_strategy_table  # noqa: E402
-from _quality_session_report import _compact_run_detail, _extract_issue_flags  # noqa: E402
-import run_strategy_factory_quality_session as quality_session_runner  # noqa: E402
+from strategy_factory.cli import run_strategy_factory_quality_session as quality_session_runner
+from strategy_factory.cli._quality_session_modes import apply_quality_mode_env, resolve_quality_session_modes
+from strategy_factory.cli._quality_session_render import _render_report, _sample_strategy_table
+from strategy_factory.cli._quality_session_report import _compact_run_detail, _extract_issue_flags
 
 
 def test_quality_session_flags_split_infra_contract_and_true_quality_failures() -> None:

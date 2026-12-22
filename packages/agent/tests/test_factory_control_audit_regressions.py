@@ -135,11 +135,9 @@ def test_product_success_false_preserves_explicit_partial_or_blocked(raw, expect
 @pytest.mark.parametrize("factory", ["strategy_factory", "factor_mining", "incubation", "market_event_ingest"])
 async def test_each_real_runner_publishes_its_result_to_the_worker(db, tmp_path, monkeypatch, factory):
     """Exercise the actual runner branch with only its business runtime stubbed."""
-    script_path = Path(__file__).resolve().parents[3] / "scripts/factories" / worker.RUNNER_FILES[factory]
     body = (
-        "import asyncio,importlib.util,sys\nfrom types import SimpleNamespace\n"
-        f"spec=importlib.util.spec_from_file_location('test_real_runner', {str(script_path)!r})\n"
-        "module=importlib.util.module_from_spec(spec);sys.modules[spec.name]=module;spec.loader.exec_module(module)\n"
+        "import asyncio,importlib,sys\nfrom types import SimpleNamespace\n"
+        f"module=importlib.import_module({worker.FACTORY_RUNNERS[factory]!r})\n"
         "class FakeRuntime:\n"
         " async def run_once(self,*args,**kwargs):\n"
         "  return {'status':'partial','success':False,'error':'provider unavailable','errors':['provider unavailable']}\n"

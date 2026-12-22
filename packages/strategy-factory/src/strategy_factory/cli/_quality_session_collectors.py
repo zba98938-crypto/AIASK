@@ -2,33 +2,31 @@
 
 from __future__ import annotations
 
-import json
-from collections import Counter
 import os as _os
 import time
 from datetime import datetime
 from typing import Any
 
-from _quality_session_common import (
-    LOGGER, DEFAULT_EXECUTION_MODE, _iso_now, _now, _safe_float, _safe_int,
+from aiask_quant_core.storage import get_db
+from ..infrastructure.runtime_services import get_quality_queries
+
+from ._quality_session_common import (
+    _LEGACY_BUDGET_MISMATCH_FLAGS,
+    _LEGACY_BUDGET_MISMATCH_NOTE_FRAGMENTS,
+    LOGGER,
+    _iso_now,
+    _safe_int,
 )
-from akshare_mcp.storage.sqlite import close_db, get_db
-from akshare_mcp.tools.managers.strategy_mgr_crud import handle_review_report
-from akshare_mcp.tools.managers.strategy_mgr_lifecycle import (
-    handle_execution_audit_verification,
-    handle_factory_run_detail,
-    handle_factory_runs,
-    handle_incubation_overview,
+from ._quality_session_report import (
+    _build_blocker_summary,
+    _compact_run_detail,
+    _extract_issue_flags,
+    _format_top_blockers,
+    _merge_strategy_samples,
+    _select_representative_samples,
+    _sort_strategy_samples,
 )
-from _quality_session_common import (
-    _LEGACY_BUDGET_MISMATCH_FLAGS, _LEGACY_BUDGET_MISMATCH_NOTE_FRAGMENTS,
-    _format_dt, _json_dump, _pct, _write_json,
-)
-from _quality_session_report import (
-    _build_blocker_summary, _compact_run_detail, _extract_issue_flags,
-    _format_top_blockers, _merge_strategy_samples, _select_representative_samples,
-    _sort_strategy_samples, _quality_strategy_pool, _resolve_candidate_artifact,
-)
+
 
 def _split_run_ids(raw: Any) -> list[str]:
     value = str(raw or "").strip()
@@ -40,8 +38,8 @@ def _split_run_ids(raw: Any) -> list[str]:
 
 async def _resolve_latest_run_id_since(started_at_iso: str | None) -> str | None:
     db = get_db()
-    recent = await handle_factory_runs(db, {"limit": 10})
-    items = list(((recent or {}).get("data") or {}).get("items") or [])
+    recent = await get_quality_queries().runs(db, limit=10)
+    items = list(recent.get("items") or [])
     if not started_at_iso:
         return str((items[0] or {}).get("run_id") or "").strip() or None
     try:
@@ -131,7 +129,6 @@ async def _run_factor_mining_once(
     """
     if not enabled:
         return None
-    import os as _os
     try:
         every_n = int(str(_os.getenv("STRATEGY_QUALITY_FACTOR_MINING_EVERY_N_ROUNDS", every_n_rounds)).strip())
     except Exception:
@@ -155,7 +152,9 @@ async def _run_factor_mining_once(
     started_at = _iso_now()
     def _clear_factor_research_cache() -> bool:
         try:
-            from strategy_factory.application.research.factor_research import FactorResearchBuilder
+            from strategy_factory.application.research.factor_research import (
+                FactorResearchBuilder,
+            )
 
             clear = getattr(FactorResearchBuilder, "_cache_clear", None)
             if callable(clear):
@@ -292,7 +291,7 @@ async def _run_factor_mining_once(
 async def _collect_factor_shelf_status() -> dict[str, Any]:
     """采集因子超市池状态(active/quarantine/retired + IC 健康度),用于每轮记录与质量追踪。"""
     try:
-        from akshare_mcp.services.factor_mining_factory.api import get_factor_pool_gateway
+        from strategy_factory.api.runtime import get_factor_pool_gateway
 
         gateway = get_factor_pool_gateway()
         status = await gateway.get_pool_status()
@@ -357,7 +356,9 @@ async def _run_signal_tracker_once(enabled: bool) -> dict[str, Any] | None:
 async def _run_incubation_once(enabled: bool) -> dict[str, Any] | None:
     if not enabled:
         return None
-    from strategy_factory.runtime.default_bootstrap import ensure_default_runtime_services
+    from strategy_factory.runtime.default_bootstrap import (
+        ensure_default_runtime_services,
+    )
     from strategy_factory.runtime.incubation import build_incubation_runtime
 
     ensure_default_runtime_services()
@@ -501,12 +502,10 @@ async def _enrich_strategy_snapshot_with_persistence(
 
 async def _collect_strategy_snapshot(strategy_id: str) -> dict[str, Any]:
     db = get_db()
-    review_resp = await handle_review_report(db, {"strategy_id": strategy_id, "limit": 3})
-    incubation_resp = await handle_incubation_overview(db, {"strategy_id": strategy_id})
-    audit_resp = await handle_execution_audit_verification(db, {"strategy_id": strategy_id})
-    review_data = dict((review_resp or {}).get("data") or {})
-    incubation_data = dict((incubation_resp or {}).get("data") or {})
-    audit_data = dict((audit_resp or {}).get("data") or {})
+    queries = get_quality_queries()
+    review_data = dict(await queries.review(db, strategy_id, limit=3) or {})
+    incubation_data = dict(await queries.incubation(db, strategy_id) or {})
+    audit_data = dict(await queries.execution_audit(db, strategy_id) or {})
     review_summary = dict(review_data.get("summary") or {})
     signal_quality = dict(incubation_data.get("signal_quality") or {})
     business_admission = dict(review_data.get("business_admission_decision") or {})
@@ -595,8 +594,7 @@ async def _collect_paper_observation_backlog() -> dict[str, Any]:
 
 async def _collect_run_snapshot(run_id: str, strategy_sample_limit: int) -> dict[str, Any]:
     db = get_db()
-    detail_resp = await handle_factory_run_detail(db, {"run_id": run_id, "artifact_mode": "summary"})
-    detail = dict((detail_resp or {}).get("data") or {})
+    detail = dict(await get_quality_queries().detail(db, run_id, artifact_mode="summary") or {})
 
     strategy_ids: list[str] = []
     for gate_name in ("gate_b", "gate_c"):

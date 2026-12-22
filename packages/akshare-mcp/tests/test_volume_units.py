@@ -13,8 +13,6 @@ which compares a fallback against stored history before writing and refused 57
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -25,17 +23,10 @@ from akshare_mcp.data_source.volume_units import (
     tencent_volume_to_shares,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
-
 @pytest.fixture(scope="module")
 def daily_sync():
-    spec = importlib.util.spec_from_file_location(
-        "daily_sync_units_under_test", REPO_ROOT / "scripts" / "free_data_daily_sync.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    from akshare_mcp.services.market_data_sync import daily
+    return daily
 
 
 def _response(payload: dict) -> MagicMock:

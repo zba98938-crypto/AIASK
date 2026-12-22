@@ -3,7 +3,7 @@
 import logging
 
 from ...utils import fail, ok
-from .strategy_mgr_helpers import parse_bool
+from akshare_mcp.services.strategy_lifecycle_shared.reporting import parse_bool
 
 logger = logging.getLogger(__name__)
 

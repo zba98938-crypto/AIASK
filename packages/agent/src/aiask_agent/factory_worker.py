@@ -5,42 +5,24 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import os
 import re
-import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 from aiask_quant_core.storage import close_db, get_db
+from strategy_factory.api.runner_commands import FACTORY_RUNNERS, runner_python
 from strategy_factory.api.runner_result import RESULT_CONTRACT_VERSION, RESULT_PATH_ENV
-import logging
 
 logger = logging.getLogger(__name__)
 WORKER_HEARTBEAT_SECONDS = 10.0
 
 
-RUNNER_FILES = {
-    "strategy_factory": "run_strategy_factory.py",
-    "factor_mining": "run_factor_mining_factory.py",
-    "incubation": "run_incubation_factory.py",
-    "market_event_ingest": "run_market_event_ingest.py",
-}
-
-
-def _project_root() -> Path:
-    explicit = str(os.getenv("AIASK_PROJECT_ROOT") or "").strip()
-    if explicit:
-        return Path(explicit).expanduser().resolve()
-    return Path(__file__).resolve().parents[4]
-
-
 def _runner_command(factory: str, params: dict[str, Any]) -> list[str]:
-    script = _project_root() / "scripts" / "factories" / RUNNER_FILES[factory]
-    if not script.is_file():
-        raise FileNotFoundError(f"factory runner missing: {script}")
-    command = [sys.executable, str(script)]
+    command = [runner_python(), "-m", FACTORY_RUNNERS[factory]]
     if factory == "strategy_factory":
         command.extend(["--once", "--json"])
         if params.get("dry_run"):

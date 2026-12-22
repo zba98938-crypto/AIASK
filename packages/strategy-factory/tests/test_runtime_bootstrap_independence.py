@@ -9,29 +9,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def test_root_runners_no_longer_import_legacy_akshare_bootstrap() -> None:
-    runner_paths = [
-        ROOT / "scripts" / "factories" / "run_strategy_factory.py",
-        ROOT / "scripts" / "factories" / "run_factor_mining_factory.py",
-        ROOT / "scripts" / "factories" / "run_incubation_factory.py",
-        ROOT / "scripts" / "factories" / "run_signal_tracker.py",
-        ROOT / "scripts" / "factories" / "run_market_event_ingest.py",
-    ]
-
-    for path in runner_paths:
-        text = path.read_text(encoding="utf-8", errors="ignore")
-        assert "akshare_mcp.runtime.strategy_factory_bootstrap" not in text
-        assert "strategy_factory.runtime.default_bootstrap" in text
-
-
-def test_strategy_runner_no_longer_imports_legacy_adapter_bridge() -> None:
-    text = (ROOT / "scripts" / "factories" / "run_strategy_factory.py").read_text(
-        encoding="utf-8",
-        errors="ignore",
-    )
-    assert "akshare_mcp.adapters.strategy_factory_runtime" not in text
-
-
 def test_canonical_bootstrap_skips_akshare_import_when_runtime_services_ready() -> None:
     code = textwrap.dedent(
         f"""
@@ -48,6 +25,10 @@ def test_canonical_bootstrap_skips_akshare_import_when_runtime_services_ready() 
         sys.path.insert(0, {str(ROOT / "packages" / "strategy-factory" / "src")!r})
         sys.path.insert(0, {str(ROOT / "packages" / "aiask-quant-core" / "src")!r})
 
+        from strategy_factory.cli import (
+            run_factor_mining_factory, run_incubation_factory, run_market_event_ingest,
+            run_signal_tracker, run_strategy_factory, run_strategy_factory_quality_session,
+        )
         from strategy_factory.infrastructure.runtime_services import clear_runtime_services, configure_runtime_services
         from strategy_factory.runtime.default_bootstrap import ensure_default_runtime_services, runtime_services_ready
 

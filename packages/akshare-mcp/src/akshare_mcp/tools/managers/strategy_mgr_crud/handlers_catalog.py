@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from ....storage import get_db
+from ....services.strategy_lifecycle_shared.queries import quality_queries
 from ....utils import fail, ok
 from ....services.strategy_lifecycle_shared.presentation import (
     build_favorite_state,
@@ -18,7 +19,7 @@ from ....services.strategy_lifecycle_shared.presentation import (
     is_personal_strategy,
     normalize_actor_roles,
 )
-from ..strategy_mgr_helpers import (
+from akshare_mcp.services.strategy_lifecycle_shared.reporting import (
     build_factory_capability_health,
     build_incubation_overview,
     compute_nav_series,
@@ -382,19 +383,7 @@ async def handle_review_report(db, params: dict) -> dict:
     if not sid:
         return fail("strategy_id is required")
     limit = min(max(int(params.get("limit", 10)), 1), 50)
-    strategy = await db.get_strategy(sid) if hasattr(db, "get_strategy") else None
-    strategy_type = str((strategy or {}).get("strategy_type") or "").strip() or None
-    reports = [
-        normalize_quality_report_contract(
-            report,
-            strategy_id=sid,
-            strategy_type=strategy_type,
-            default_review_source="strategy_manager.review_report",
-        )
-        for report in await list_quality_reports(db, sid, limit=limit)
-    ]
-    latest = reports[0] if reports else None
-    return ok({**(latest or {}), "reports": reports})
+    return ok(await quality_queries.review(db, sid, limit=limit))
 
 
 async def handle_events(db, params: dict) -> dict:

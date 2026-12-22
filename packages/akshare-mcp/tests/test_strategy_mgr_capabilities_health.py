@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from akshare_mcp.tools.managers.strategy_mgr_helpers import build_factory_capability_health
+from akshare_mcp.services.strategy_lifecycle_shared.reporting import build_factory_capability_health
 
 
 class _FakeDb:

@@ -785,10 +785,10 @@ class SignalTracker:
 
     @staticmethod
     async def _run_lifecycle_scan(db, strategies=None):
-        from ..tools.managers.strategy_manager import _lifecycle_scan
+        from .lifecycle_scan import run_lifecycle_scan
 
         # strategies is accepted for provider compatibility; scan is DB-driven.
-        return await _lifecycle_scan(db)
+        return await run_lifecycle_scan(db)
 
     @staticmethod
     def _get_vector_governance_service():

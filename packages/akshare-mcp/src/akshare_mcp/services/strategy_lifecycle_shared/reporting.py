@@ -1,4 +1,4 @@
-"""Strategy manager helpers: NAV calculation, state management, quality report, incubation overview."""
+"""Shared strategy reporting: NAV calculation, state management, quality report, incubation overview."""
 from __future__ import annotations
 
 # --- strategy_mgr_helpers_parts/parsers.py ---
@@ -24,7 +24,7 @@ from strategy_factory.api.quality_reporting import (
     quality_gate_reason_code as _shared_quality_gate_reason_code,
 )
 
-from ...services.strategy_lifecycle_shared import (
+from . import (
     LIFECYCLE_TRANSITIONS,
     build_incubation_overview,
     evaluate_confidence_contract,
@@ -2955,7 +2955,7 @@ async def refresh_factory_run_summary_quality_contract(db, row: Optional[dict]) 
 
 
 # ── Backward-compatible aliases (underscore-prefixed names) ──────────────────
-# External services import these via ``from ..tools.managers.strategy_manager import _xxx``.
+# The MCP adapter re-exports these names for existing integrations.
 # The main strategy_manager.py re-exports them, but we also define them here so that
 # the helpers module itself is self-contained for direct imports.
 

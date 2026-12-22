@@ -8,8 +8,9 @@ from typing import Any, Optional
 from uuid import uuid4
 
 from ....services.strategy_lifecycle_shared import build_closure_review
+from ....services.strategy_lifecycle_shared.queries import quality_queries
 from ....utils import fail, ok
-from ..strategy_mgr_helpers import (
+from akshare_mcp.services.strategy_lifecycle_shared.reporting import (
     build_factory_recent_run_diagnostics,
     build_strict_incubation_blocker_summary,
     build_factory_capability_health,
@@ -37,12 +38,9 @@ from ._lifecycle_support import (
     _build_recheck_quality_inputs,
     _call_supports_parameter,
     _create_external_factory_dispatch,
-    _env_bool,
     _execution_audit_entity_chain_available,
     _factory_defaults_from_constants,
-    _factory_run_artifact_refs,
     _get_strategy_factory_scheduler_with_runtime,
-    _hydrate_factory_run_artifacts,
     _load_signal_quality_registry_snapshot,
     _quality_report_submission_audit,
     _refresh_closure_review_after_mutation,
@@ -280,10 +278,8 @@ async def handle_lifecycle_scan(db, params: dict) -> dict:
 async def handle_incubation_overview(db, params: dict) -> dict:
     sid = str(params.get("strategy_id") or params.get("id") or "").strip()
     if sid:
-        strategy = await db.get_strategy(sid)
-        if not strategy:
-            return fail(f"Strategy not found: {sid}")
-        return ok(await build_incubation_overview(db, strategy))
+        overview = await quality_queries.incubation(db, sid)
+        return ok(overview) if overview is not None else fail(f"Strategy not found: {sid}")
     limit = min(max(int(params.get("limit", 20)), 1), 100)
     incubating = await db.list_strategies("incubating", limit=limit)
     items = [await build_incubation_overview(db, s) for s in incubating]
@@ -579,71 +575,18 @@ async def handle_factory_dispatch_status(db, params: dict) -> dict:
 
 async def handle_factory_runs(db, params: dict) -> dict:
     limit = min(max(int(params.get("limit", 10)), 1), 100)
-    rows = await db.list_strategy_factory_runs(limit=limit) if hasattr(db, "list_strategy_factory_runs") else []
-    items = [await refresh_factory_run_summary_quality_contract(db, row) for row in rows]
-    return ok({"items": items, "count": len(rows)})
+    return ok(await quality_queries.runs(db, limit=limit))
 
 
 async def handle_factory_run_detail(db, params: dict) -> dict:
-    from strategy_factory.api.market_views import (
-        build_research_window_status,
-        hydrate_full_market_topn_payload,
-    )
-
     run_id = str(params.get("run_id") or "").strip()
     if not run_id:
         return fail("run_id is required")
-    row = await db.get_strategy_factory_run(run_id) if hasattr(db, "get_strategy_factory_run") else None
-    if not row:
-        return fail(f"Factory run not found: {run_id}")
     artifact_mode = str(params.get("artifact_mode") or "summary").strip().lower() or "summary"
     if artifact_mode not in {"summary", "refs", "full"}:
         return fail("artifact_mode must be one of summary, refs, full")
-    full_artifact_detail_enabled = _env_bool("STRATEGY_FACTORY_ENABLE_FULL_ARTIFACT_DETAIL", False)
-    hydrate_artifacts = artifact_mode == "full" and full_artifact_detail_enabled
-    if hydrate_artifacts and hasattr(db, "list_strategy_factory_run_artifacts"):
-        artifact_rows = await db.list_strategy_factory_run_artifacts(run_id)
-    elif hasattr(db, "list_strategy_factory_run_artifact_refs"):
-        artifact_rows = await db.list_strategy_factory_run_artifact_refs(run_id)
-    else:
-        artifact_rows = []
-    artifact_refs = _factory_run_artifact_refs(artifact_rows)
-    hydrated_row = _hydrate_factory_run_artifacts(row, artifact_rows) if hydrate_artifacts else dict(row or {})
-    detail = await refresh_factory_run_detail_quality_contract(db, hydrated_row)
-    research_window = {
-        **dict(
-            detail.get("research_window")
-            or dict(detail.get("summary") or {}).get("research_window")
-            or {}
-        ),
-        **build_research_window_status(detail.get("summary") or {}),
-    }
-    full_market_topn = dict(
-        detail.get("full_market_topn")
-        or dict(detail.get("summary") or {}).get("full_market_topn")
-        or {}
-    )
-    if hasattr(db, "get_strategy_factory_topn_snapshot"):
-        topn_snapshot = await db.get_strategy_factory_topn_snapshot(run_id)
-        if topn_snapshot:
-            full_market_topn = {**full_market_topn, **dict(topn_snapshot or {})}
-    if full_market_topn and hasattr(db, "count_strategy_factory_full_market_scores"):
-        full_market_topn["score_row_count"] = await db.count_strategy_factory_full_market_scores(run_id)
-    full_market_topn = hydrate_full_market_topn_payload(full_market_topn)
-    detail["research_window"] = research_window
-    detail["full_market_topn"] = full_market_topn
-    detail["artifact_mode"] = artifact_mode
-    detail["artifacts"] = artifact_rows if hydrate_artifacts else artifact_refs
-    detail["artifact_refs"] = list(
-        artifact_refs
-        or detail.get("artifact_refs")
-        or hydrated_row.get("artifact_refs")
-        or []
-    )
-    if artifact_mode == "full" and not full_artifact_detail_enabled:
-        detail["full_artifact_payload_disabled"] = True
-        detail["full_artifact_payload_disabled_reason"] = "STRATEGY_FACTORY_ENABLE_FULL_ARTIFACT_DETAIL is not enabled"
-    return ok(detail)
+    detail = await quality_queries.detail(db, run_id, artifact_mode=artifact_mode)
+    return ok(detail) if detail is not None else fail(f"Factory run not found: {run_id}")
 
 
 async def handle_factory_topn_latest(db, params: dict) -> dict:
@@ -724,7 +667,7 @@ async def handle_execution_audit_verification(db, params: dict) -> dict:
     if not hasattr(db, "get_execution_audit_verification"):
         return fail("execution audit verification is unavailable")
     strategy_id = str(params.get("strategy_id") or params.get("id") or "").strip() or None
-    return ok(await db.get_execution_audit_verification(strategy_id=strategy_id))
+    return ok(await quality_queries.execution_audit(db, strategy_id))
 
 
 async def handle_execution_audit_acceptance(db, params: dict) -> dict:

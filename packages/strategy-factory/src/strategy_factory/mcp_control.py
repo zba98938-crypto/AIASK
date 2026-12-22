@@ -10,6 +10,7 @@ from typing import Any
 
 from aiask_quant_core.storage import get_db
 from strategy_factory.api import FactoryName, normalize_factory_name
+from strategy_factory.api.runner_commands import FACTORY_RUNNERS, runner_path
 
 logger = logging.getLogger(__name__)
 
@@ -99,34 +100,21 @@ def _strategy_factory_run_row(row: dict[str, Any] | None) -> dict[str, Any] | No
 FACTORY_DESCRIPTORS = {
     FactoryName.STRATEGY.value: {
         "label": "Strategy Factory",
-        "runner": "scripts/factories/run_strategy_factory.py",
+        "runner": FACTORY_RUNNERS[FactoryName.STRATEGY.value],
     },
     FactoryName.FACTOR_MINING.value: {
         "label": "Factor Mining Factory",
-        "runner": "scripts/factories/run_factor_mining_factory.py",
+        "runner": FACTORY_RUNNERS[FactoryName.FACTOR_MINING.value],
     },
     FactoryName.INCUBATION.value: {
         "label": "Incubation Factory",
-        "runner": "scripts/factories/run_incubation_factory.py",
+        "runner": FACTORY_RUNNERS[FactoryName.INCUBATION.value],
     },
     FactoryName.MARKET_EVENT_INGEST.value: {
         "label": "Market Event Ingest",
-        "runner": "scripts/factories/run_market_event_ingest.py",
+        "runner": FACTORY_RUNNERS[FactoryName.MARKET_EVENT_INGEST.value],
     },
 }
-
-
-def _project_root() -> Path:
-    explicit = str(os.getenv("AIASK_PROJECT_ROOT") or "").strip()
-    if explicit:
-        return Path(explicit).expanduser().resolve()
-    here = Path(__file__).resolve()
-    for base in (here.parent, *here.parents):
-        if (base / "scripts" / "factories").is_dir():
-            return base
-        if (base / "packages" / "strategy-factory").is_dir():
-            return base
-    return here.parents[4]
 
 
 def _runtime_home() -> Path:
@@ -541,20 +529,20 @@ async def factory_status(factory: str) -> dict[str, Any]:
 
 async def factory_readiness(factory: str | None = None) -> dict[str, Any]:
     names = [normalize_factory_name(factory).value] if factory else list(FACTORY_DESCRIPTORS)
-    root = _project_root()
     db = get_db()
     await db.initialize()
     db_status = dict(db.status())
     checks: list[dict[str, Any]] = []
     for name in names:
         descriptor = FACTORY_DESCRIPTORS[name]
-        runner = root / descriptor["runner"]
+        runner = runner_path(descriptor["runner"])
+        present = runner is not None and runner.is_file()
         checks.append(
             {
                 "factory": name,
-                "runner": str(runner),
-                "runner_available": runner.is_file(),
-                "ready": runner.is_file() and bool(db_status.get("writable")),
+                "runner": str(runner) if runner else descriptor["runner"],
+                "runner_available": present,
+                "ready": present and bool(db_status.get("writable")),
             }
         )
     sidecar = _read_sidecar_status()

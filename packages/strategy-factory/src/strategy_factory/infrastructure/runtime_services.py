@@ -8,6 +8,8 @@ through ``configure_runtime_services``.
 from __future__ import annotations
 
 from types import SimpleNamespace
+
+from ..contracts.quality_queries import QualityQueries
 from typing import Any, Callable
 
 from aiask_quant_core.backtest import BacktestEngine, StrategyRegistry
@@ -163,6 +165,10 @@ def get_market_event_ingest_support_factory():
 
 def get_quant_manager_callable():
     return _required("quant_manager_callable")
+
+
+def get_quality_queries() -> QualityQueries:
+    return _required("quality_queries")
 
 
 def get_runtime_warmup_runner():
@@ -387,6 +393,7 @@ __all__ = [
     "get_quant_manager_callable",
     "get_risk_model_class",
     "get_runtime_warmup_runner",
+    "get_quality_queries",
     "get_sentiment_analyzer",
     "get_signal_tracker_runtime_factory",
     "get_signal_tracker_runtime_support_factory",

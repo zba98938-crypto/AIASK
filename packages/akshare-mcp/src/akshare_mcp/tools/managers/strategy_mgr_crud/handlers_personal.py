@@ -18,7 +18,7 @@ from ....services.strategy_lifecycle_shared.presentation import (
     is_personal_strategy,
     normalize_actor_roles,
 )
-from ..strategy_mgr_helpers import (
+from akshare_mcp.services.strategy_lifecycle_shared.reporting import (
     build_factory_capability_health,
     build_incubation_overview,
     compute_nav_series,

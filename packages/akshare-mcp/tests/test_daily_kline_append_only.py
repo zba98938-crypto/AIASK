@@ -5,12 +5,10 @@ import hashlib
 import json
 from pathlib import Path
 import sqlite3
-import sys
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-from _daily_kline_ingest import append_daily_rows, prepare_append, read_history
+from akshare_mcp.services.market_data_sync.daily_kline_ingest import append_daily_rows, prepare_append, read_history
 
 
 @pytest.fixture
@@ -104,7 +102,7 @@ def test_weekday_exchange_holiday_is_refused(series, tmp_path):
 
 
 def test_changed_series_detected_before_commit(series,tmp_path,monkeypatch):
-    import _daily_kline_ingest as ingest
+    from akshare_mcp.services.market_data_sync import daily_kline_ingest as ingest
     database,fetched=series
     original=ingest.write_evidence
     def mutate(directory,document):

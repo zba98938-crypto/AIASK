@@ -147,9 +147,10 @@ def configure_strategy_factory_runtime_services() -> None:
     from ..services.vector_governance import get_strategy_vector_governance_service
     from ..services.vector_platform import get_strategy_vector_platform
     from ..services.vector_search import VectorSearchEngine
-    from ..tools.managers.data_sync_manager import run_runtime_data_warmup
+    from ..services.market_data_sync import run_runtime_data_warmup
     from ..tools.managers.quant_manager import quant_manager
-    from ..tools.managers.strategy_manager import _lifecycle_scan
+    from ..services.lifecycle_scan import run_lifecycle_scan
+    from ..services.strategy_lifecycle_shared.queries import quality_queries
 
     configure_akshare_storage_runtime_hooks()
 
@@ -192,7 +193,8 @@ def configure_strategy_factory_runtime_services() -> None:
         strategy_vector_profile_builder=_build_strategy_vector_profile,
         strategy_vector_governance_service_factory=get_strategy_vector_governance_service,
         strategy_domain_projection_service_factory=get_strategy_domain_projection_service,
-        strategy_lifecycle_scan_runner=_lifecycle_scan,
+        strategy_lifecycle_scan_runner=run_lifecycle_scan,
+        quality_queries=quality_queries,
         execution_audit_snapshot_builder=build_execution_audit_snapshot_payload,
         closure_review_builder=build_closure_review,
         strategy_llm_provider_loader=get_strategy_llm_provider,

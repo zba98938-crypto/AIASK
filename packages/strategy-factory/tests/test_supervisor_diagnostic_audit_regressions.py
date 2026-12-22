@@ -24,7 +24,7 @@ def load_script(name):
 
 @pytest.mark.asyncio
 async def test_long_utf8_line_keeps_supervision_and_restart_alive(tmp_path, monkeypatch):
-    module = load_script("run_three_factories")
+    from strategy_factory.cli import supervisor as module
     stop = asyncio.Event()
     state = module.FactoryState(name="synthetic")
     body = "量" * 70000
@@ -50,7 +50,7 @@ async def test_long_utf8_line_keeps_supervision_and_restart_alive(tmp_path, monk
 
 @pytest.mark.asyncio
 async def test_supervisor_task_failure_stops_with_nonzero_verdict(tmp_path, monkeypatch):
-    module = load_script("run_three_factories")
+    from strategy_factory.cli import supervisor as module
     args = module.parse_args([
         "--python", sys.executable, "--log-dir", str(tmp_path), "--no-incubation",
         "--no-factor", "--no-event-ingest", "--heartbeat-interval", "0",

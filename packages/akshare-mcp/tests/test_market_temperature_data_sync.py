@@ -180,7 +180,7 @@ def test_market_temperature_cache_sync_manager_runner_refreshes_cache(monkeypatc
 def test_data_sync_scheduler_bootstraps_market_temperature_runtime_schedule(monkeypatch):
     from akshare_mcp import storage
     from akshare_mcp.services.data_sync_scheduler import DataSyncScheduler
-    from akshare_mcp.tools.managers import data_sync_manager
+    from akshare_mcp.services import market_data_sync
 
     captured = {}
 
@@ -204,9 +204,8 @@ def test_data_sync_scheduler_bootstraps_market_temperature_runtime_schedule(monk
     monkeypatch.setenv("DATA_SYNC_RUN_TDX", "false")
     monkeypatch.setenv("DATA_SYNC_RUNTIME_WARMUP_TASK_TYPES", "market_temperature_snapshot_cache")
     monkeypatch.setattr(storage, "get_db", lambda: "fake-db")
-    monkeypatch.setattr(data_sync_manager, "_sync_data_sync_support_overrides", lambda: None)
-    monkeypatch.setattr(data_sync_manager, "_run_due_schedules", fake_due_schedules)
-    monkeypatch.setattr(data_sync_manager, "run_runtime_data_warmup", fake_runtime_warmup)
+    monkeypatch.setattr(market_data_sync, "run_due_schedules", fake_due_schedules)
+    monkeypatch.setattr(market_data_sync, "run_runtime_data_warmup", fake_runtime_warmup)
 
     scheduler = DataSyncScheduler(sync_on_startup=False)
     result = asyncio.run(scheduler.run_once(reason="unit_test"))

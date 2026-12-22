@@ -1,62 +1,99 @@
+"""Exercise delivery entrypoints outside the checkout without running a factory."""
+
 from __future__ import annotations
 
+import json
+import os
 from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+
+import pytest
 
 
 ROOT = Path(__file__).resolve().parents[3]
+RUNNERS = (
+    "run_strategy_factory",
+    "run_factor_mining_factory",
+    "run_incubation_factory",
+    "run_market_event_ingest",
+)
 
 
-def test_supervisor_keeps_four_runtime_topology_and_excludes_sidecar() -> None:
-    text = (ROOT / "scripts" / "factories" / "run_three_factories.py").read_text(
-        encoding="utf-8",
-        errors="ignore",
+def _launch(tmp_path, *args):
+    env = os.environ.copy()
+    env.update(
+        HOME=str(tmp_path), AIASK_RUNTIME_HOME=str(tmp_path / "runtime"),
+        AIASK_SQLITE_PATH=str(tmp_path / "test.sqlite3"),
+        AKSHARE_MCP_SQLITE_PATH=str(tmp_path / "test.sqlite3"),
+        AIASK_LOAD_PROJECT_ENV="0", AIASK_AGENT_LOAD_PROJECT_ENV="0",
+        AIASK_VENV_PYTHON=sys.executable, PYTHONDONTWRITEBYTECODE="1",
+        PYTHONPATH=os.pathsep.join(str(path) for path in sorted(ROOT.glob("packages/*/src"))),
+    )
+    env.pop("AIASK_PROJECT_ROOT", None)
+    return subprocess.run(
+        [sys.executable, "-B", *args], cwd=tmp_path, env=env,
+        capture_output=True, text=True, timeout=30,
     )
 
-    assert '"run_strategy_factory.py"' in text
-    assert '"run_factor_mining_factory.py"' in text
-    assert '"run_incubation_factory.py"' in text
-    assert '"run_market_event_ingest.py"' in text
-    assert '"run_signal_tracker.py"' not in text
 
-
-def test_supervisor_docstring_disambiguates_the_three_overlapping_products() -> None:
-    """The filename says three, the topology is four, and two other commands
-    sound like the same thing. The header has to say so, because conflating them
-    is how "the cycle ran" becomes "24h ops are proven".
-    """
-    text = (ROOT / "scripts" / "factories" / "run_three_factories.py").read_text(
-        encoding="utf-8",
-        errors="ignore",
+@pytest.mark.parametrize("entry", ["run_all_factories", "run_three_factories", "supervisor"])
+def test_supervisor_plans_the_same_four_modules_from_any_directory(tmp_path, entry):
+    command = ["-m", "strategy_factory.cli.supervisor"] if entry == "supervisor" else [
+        str(ROOT / "scripts" / "factories" / f"{entry}.py")
+    ]
+    result = _launch(
+        tmp_path, *command, "--dry-run", "--python", sys.executable,
+        "--strategy-interval", "417", "--strategy-codes", "600519",
+        "--incubation-interval", "900", "--factor-generations", "0",
     )
-    header = text.split('"""')[1]
+    assert result.returncode == 0, result.stderr
+    plans = [line for line in result.stdout.splitlines() if " -m " in line]
+    assert len(plans) == 4
+    for plan, name in zip(plans, RUNNERS, strict=True):
+        assert f"-m strategy_factory.cli.{name}" in plan
+    assert "--interval 417 --codes 600519" in plans[0]
+    assert "--generations 0" in plans[1]
+    assert "--daemon --run-time 18:30 --interval 900" in plans[2]
+    assert not (tmp_path / "runtime/run/four_runtime_supervisor.lock").exists()
 
-    assert "four-runtime supervisor" in header.lower()
-    assert "FOUR runtimes, not three" in header
-    # Must point at the two commands it is most often confused with.
-    assert "quality_session" in header
-    assert "factory cycle" in header
-    # And must not let SignalTracker be counted as the fourth runtime.
-    assert "sidecar" in header.lower()
+
+def test_supervisor_log_dir_keeps_existing_legacy_history(tmp_path, monkeypatch):
+    from strategy_factory.cli import supervisor
+
+    monkeypatch.setenv("AIASK_RUNTIME_HOME", str(tmp_path))
+    assert Path(supervisor.parse_args([]).log_dir) == tmp_path / "logs/four_runtime_supervisor"
+    legacy = tmp_path / "logs/three_factories"
+    legacy.mkdir(parents=True)
+    assert Path(supervisor.parse_args([]).log_dir) == legacy
 
 
-def test_supervisor_log_dir_uses_product_name_and_keeps_legacy_history() -> None:
-    """Renaming the log dir must not orphan an in-flight soak's logs."""
-    text = (ROOT / "scripts" / "factories" / "run_three_factories.py").read_text(
-        encoding="utf-8",
-        errors="ignore",
+@pytest.mark.parametrize("legacy", [False, True])
+def test_strategy_dry_run_reads_only_temporary_universe(tmp_path, legacy):
+    with sqlite3.connect(tmp_path / "test.sqlite3") as db:
+        db.execute("CREATE TABLE stocks(stock_code TEXT)")
+        db.executemany("INSERT INTO stocks VALUES (?)", [("600519",), ("000001",)])
+    command = [str(ROOT / "scripts/factories/run_strategy_factory.py")] if legacy else [
+        "-m", "strategy_factory.cli.run_strategy_factory"
+    ]
+    result = _launch(
+        tmp_path, *command, "--once", "--dry-run", "--json", "--dispatch-default-universe",
+        "--dispatch-default-universe-limit", "1",
     )
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["status"] == "dry_run"
+    assert Path(payload["db_path"]) == (tmp_path / "test.sqlite3").resolve()
+    assert payload["target_code_count"] == 1
+    assert payload["live_trading_enabled"] == payload["broker_allow_write"] == "0"
 
-    assert '"four_runtime_supervisor"' in text
-    # The legacy path is still honoured when it already exists.
-    assert '"three_factories"' in text
-    assert "_LEGACY_LOG_DIR.is_dir()" in text
 
-
-def test_run_all_factories_delegates_to_maintained_supervisor_and_keeps_signal_tracker_spec() -> None:
-    text = (ROOT / "scripts" / "factories" / "run_all_factories.py").read_text(
-        encoding="utf-8",
-        errors="ignore",
+def test_supervisor_rejects_empty_selection_outside_checkout(tmp_path):
+    result = _launch(
+        tmp_path, "-m", "strategy_factory.cli.supervisor", "--dry-run",
+        "--python", sys.executable, "--no-strategy", "--no-factor",
+        "--no-incubation", "--no-event-ingest",
     )
-
-    assert "run_three_factories.py" in text
-    assert "run_signal_tracker.py" in text
+    assert result.returncode == 2
+    assert "No factory selected" in result.stderr

@@ -1,92 +1,19 @@
-"""Contract tests for the warmup audit scripts.
-
-These tests pin the interface that ``data_sync_manager`` relies on when
-loading ``scripts/audit_sync_core_market_data.py`` and
-``scripts/audit_sync_factor_context_data.py`` via
-``importlib.util.spec_from_file_location`` followed by
-``await module._main(args)``.
-
-The tests are intentionally cheap: they only verify file presence, module
-loadability, the ``async _main`` signature, and that the warmup-mode path
-of each script does not invoke blocking synchronous network I/O. The full
-ingestion smoke test still lives in ``test_market_text_source_ingest.py``;
-this file is the static contract guard.
-"""
+"""Warmup services retain the probe, error and external-source contracts."""
 
 from __future__ import annotations
 
 import argparse
 import asyncio
-import importlib.util
-import inspect
 import os
 import sys
 import types
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-SCRIPTS_DIR = REPO_ROOT / "scripts"
-CORE_MARKET_SCRIPT = SCRIPTS_DIR / "audit_sync_core_market_data.py"
-FACTOR_CONTEXT_SCRIPT = SCRIPTS_DIR / "audit_sync_factor_context_data.py"
+from akshare_mcp.services.market_data_sync import core_market, factor_context
 
-
-def _load_module(path: Path, name: str) -> types.ModuleType:
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-# -----------------------------------------------------------------------------
-# T1.1 / T1.2: file presence + loadability
-# -----------------------------------------------------------------------------
-
-def test_audit_sync_core_market_data_script_exists() -> None:
-    assert CORE_MARKET_SCRIPT.is_file(), (
-        f"audit_sync_core_market_data.py not found at {CORE_MARKET_SCRIPT}"
-    )
-
-
-def test_audit_sync_factor_context_data_script_exists() -> None:
-    assert FACTOR_CONTEXT_SCRIPT.is_file(), (
-        f"audit_sync_factor_context_data.py not found at {FACTOR_CONTEXT_SCRIPT}"
-    )
-
-
-def test_audit_sync_core_market_data_loadable_via_spec() -> None:
-    module = _load_module(CORE_MARKET_SCRIPT, "audit_sync_core_market_data_runtime")
-    assert hasattr(module, "_main"), "module must export _main"
-
-
-def test_audit_sync_factor_context_data_loadable_via_spec() -> None:
-    module = _load_module(FACTOR_CONTEXT_SCRIPT, "audit_sync_factor_context_runtime")
-    assert hasattr(module, "_main"), "module must export _main"
-
-
-# -----------------------------------------------------------------------------
-# T1.3 / T1.4: async _main signature
-# -----------------------------------------------------------------------------
-
-def test_audit_sync_core_market_main_is_async_coroutine_function() -> None:
-    module = _load_module(CORE_MARKET_SCRIPT, "audit_sync_core_market_data_runtime_signature")
-    assert inspect.iscoroutinefunction(module._main), (
-        "_main must be an async def coroutine function"
-    )
-
-
-def test_audit_sync_factor_context_main_is_async_coroutine_function() -> None:
-    module = _load_module(FACTOR_CONTEXT_SCRIPT, "audit_sync_factor_context_runtime_signature")
-    assert inspect.iscoroutinefunction(module._main), (
-        "_main must be an async def coroutine function"
-    )
-
-
-# -----------------------------------------------------------------------------
-# T1.5: warmup mode does not call blocking sync IO (requests.*)
-# -----------------------------------------------------------------------------
 
 class _RequestsForbiddenError(RuntimeError):
     """Raised by the test stub to assert no blocking requests.* call happened."""
@@ -133,10 +60,7 @@ def test_audit_sync_factor_context_warmup_mode_does_not_call_requests(
 
     counter = _patch_blocking_requests(monkeypatch)
 
-    module = _load_module(
-        FACTOR_CONTEXT_SCRIPT,
-        "audit_sync_factor_context_warmup_no_requests",
-    )
+    module = factor_context
 
     args = argparse.Namespace(
         codes="600519",
@@ -148,8 +72,10 @@ def test_audit_sync_factor_context_warmup_mode_does_not_call_requests(
         item_limit=2,
     )
 
-    exit_code = asyncio.run(module._main(args))
-    assert isinstance(exit_code, int), "_main must return an int exit code"
+    monkeypatch.setattr(module, "_refresh_stock_fund_flow", AsyncMock(return_value={"updated": 0}))
+    from aiask_quant_core.storage import run_with_db_cleanup
+    exit_code = run_with_db_cleanup(module.run(args))
+    assert isinstance(exit_code, int), "run must return an int exit code"
     # warmup probe-only path must not hit requests.* even once.
     assert counter["calls"] == 0, (
         f"warmup mode hit requests.* {counter['calls']} time(s); "
@@ -168,10 +94,7 @@ def test_audit_sync_core_market_warmup_disables_external_gap_fill(
     monkeypatch.setenv("ENABLE_EXTERNAL_GAP_FILL", "1")
     monkeypatch.setenv("TDX_ENABLE_EXTERNAL_GAP_FILL", "1")
 
-    module = _load_module(
-        CORE_MARKET_SCRIPT,
-        "audit_sync_core_market_warmup_no_gap_fill",
-    )
+    module = core_market
 
     # We don't need TdxSyncService to do real work; we just want to verify
     # that the env override path runs and external_gap_fill_enabled() returns
@@ -225,10 +148,7 @@ def test_audit_sync_core_market_full_mode_does_not_override_gap_fill(
     monkeypatch.setenv("AIASK_SQLITE_PATH", str(db_path))
     monkeypatch.setenv("ENABLE_EXTERNAL_GAP_FILL", "1")
 
-    module = _load_module(
-        CORE_MARKET_SCRIPT,
-        "audit_sync_core_market_full_passthrough",
-    )
+    module = core_market
 
     captured: dict[str, str] = {}
 
@@ -264,14 +184,7 @@ def test_format_error_emits_grep_friendly_prefix() -> None:
     """The structured error format must always start with the audit prefix
     and carry a reason= and task_type= field so operators can grep without
     being confused by free-form messages."""
-    for script_path, task_type in [
-        (CORE_MARKET_SCRIPT, "core_market"),
-        (FACTOR_CONTEXT_SCRIPT, "factor_context"),
-    ]:
-        module = _load_module(script_path, f"_format_error_{task_type}")
-        assert hasattr(module, "_format_error"), (
-            f"{script_path.name} must expose _format_error()"
-        )
+    for module, task_type in [(core_market, "core_market"), (factor_context, "factor_context")]:
         msg = module._format_error(
             task_type=task_type,
             reason="something_went_wrong",

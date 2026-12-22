@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import os
 import re
+from dataclasses import dataclass
 from typing import Any
 
-from _quality_session_common import DEFAULT_EXECUTION_MODE
-
+from ._quality_session_common import DEFAULT_EXECUTION_MODE
 
 QUALITY_SESSION_MODES_ENV = "STRATEGY_QUALITY_SESSION_MODES"
 QUALITY_SESSION_EXECUTION_MODE_ENV = "STRATEGY_QUALITY_SESSION_EXECUTION_MODE"

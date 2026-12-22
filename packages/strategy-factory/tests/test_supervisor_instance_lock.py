@@ -13,32 +13,20 @@ import time
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = ROOT / "scripts/factories/run_three_factories.py"
-
-
-def load_supervisor():
-    spec = importlib.util.spec_from_file_location("instance_lock_supervisor", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+from strategy_factory.cli import supervisor
 
 
 def supervisor_command(log_dir, *, dry_run=False):
     # The real supervisor lifecycle runs, but only a Python sleep child may
     # launch. No factory imports, network access or database connections occur.
     code = f"""
-import asyncio, importlib.util, sys
-spec = importlib.util.spec_from_file_location('lock_subprocess_supervisor', {str(SCRIPT)!r})
-module = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = module
-spec.loader.exec_module(module)
+import asyncio, sys
+from strategy_factory.cli import supervisor as module
 module._build_specs = lambda args, env: [module.FactorySpec('synthetic', (sys.executable, '-c', 'import time; time.sleep(60)'), 'synthetic.log')]
 args = module.parse_args(['--python', sys.executable, '--log-dir', {str(log_dir)!r}, '--no-incubation', '--heartbeat-interval', '0'] + {['--dry-run'] if dry_run else []!r})
 raise SystemExit(asyncio.run(module._run(args)))
 """
-    return [sys.executable, "-u", "-c", code]
+    return [sys.executable, "-B", "-u", "-c", code]
 
 
 def spawn_supervisor(tmp_path, name, runtime):
@@ -189,7 +177,7 @@ def test_dry_run_does_not_create_lock_or_business_records(tmp_path):
 
 @pytest.mark.asyncio
 async def test_expected_interval_timeout_does_not_warn(caplog):
-    module = load_supervisor()
+    module = supervisor
     stop = asyncio.Event()
     with caplog.at_level(logging.WARNING):
         await module._sleep_or_stop(stop, 0.01)

@@ -138,7 +138,7 @@ def test_factory_status_reads_persisted_runs_without_scheduler(monkeypatch) -> N
 
 
 def test_recent_factory_status_surfaces_strict_incubation_blockers(monkeypatch) -> None:
-    from akshare_mcp.tools.managers.strategy_mgr_helpers import (
+    from akshare_mcp.services.strategy_lifecycle_shared.reporting import (
         build_strict_incubation_blocker_summary,
     )
 

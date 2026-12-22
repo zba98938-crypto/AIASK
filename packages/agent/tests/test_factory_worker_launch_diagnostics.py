@@ -233,12 +233,18 @@ def test_failure_kind_classifies_terminal_outcomes() -> None:
     assert _failure_kind("succeeded", 0) is None
 
 
-def test_runner_command_resolution_uses_the_standalone_root() -> None:
-    """_project_root must resolve to this tree, not the old nested layout."""
-    from aiask_agent.factory_worker import RUNNER_FILES, _project_root
+def test_runner_command_uses_installed_modules_from_any_directory(monkeypatch, tmp_path) -> None:
+    import sys
+    from importlib.util import find_spec
+    from aiask_agent.factory_worker import FACTORY_RUNNERS, _runner_command
 
-    root = _project_root()
-    for filename in RUNNER_FILES.values():
-        assert (root / "scripts" / "factories" / filename).is_file(), (
-            f"runner not found under {root}; factory root resolution is wrong"
-        )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setenv("AIASK_FACTORY_PYTHON", sys.executable)
+    for factory, module in FACTORY_RUNNERS.items():
+        command = _runner_command(factory, {})
+        assert command[:3] == [sys.executable, "-m", module]
+        assert module.startswith("strategy_factory.cli.")
+        assert find_spec(module) is not None
+    assert _runner_command("market_event_ingest", {})[-2:] == ["--once", "--no-network"]
+    assert _runner_command("strategy_factory", {"dry_run": True})[-3:] == ["--once", "--json", "--dry-run"]

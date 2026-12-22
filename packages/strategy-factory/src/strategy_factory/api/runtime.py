@@ -28,6 +28,7 @@ from ..infrastructure.runtime_adapters import (
     adapt_repository,
     build_mcp_runtime_adapters,
 )
+from ..contracts.quality_queries import QualityQueries
 from ..contracts.host_adapter import (
     DEFAULT_SIDE_EFFECT_POLICY,
     HOST_ADAPTER_PROTOCOL_VERSION,
@@ -164,6 +165,7 @@ def create_theme_response_regression():
     return ThemeResponseRegression()
 
 __all__ = [
+    "QualityQueries",
     # Canonical names (primary)
     "RuntimeAdapters",
     "build_runtime_adapters",

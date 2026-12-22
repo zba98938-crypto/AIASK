@@ -15,36 +15,30 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
+import shlex
 import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
+from strategy_factory.api.runner_commands import (
+    ALL_RUNNERS,
+    FACTORY_RUNNERS,
+    SIDECAR_RUNNERS,
+    runner_python,
+)
+from strategy_factory.api.runner_commands import (
+    runner_path as _module_path,
+)
 from strategy_factory.api.runtime import (
     RunEnvelope,
     envelope_from_runtime_result,
     utc_now_iso,
 )
-import logging
 
 logger = logging.getLogger(__name__)
 
-
-#: Canonical four-factory membership. SignalTracker is deliberately absent — it
-#: is a sidecar, not a factory, and conflating them has caused topology drift.
-FACTORY_RUNNERS: dict[str, str] = {
-    "strategy_factory": "run_strategy_factory.py",
-    "factor_mining": "run_factor_mining_factory.py",
-    "incubation": "run_incubation_factory.py",
-    "market_event_ingest": "run_market_event_ingest.py",
-}
-
-SIDECAR_RUNNERS: dict[str, str] = {
-    "signal_tracker": "run_signal_tracker.py",
-}
-
-ALL_RUNNERS: dict[str, str] = {**FACTORY_RUNNERS, **SIDECAR_RUNNERS}
 
 #: Flags each runner needs for a single non-daemon pass.
 _ONCE_FLAGS: dict[str, tuple[str, ...]] = {
@@ -63,11 +57,11 @@ def project_root() -> Path:
     explicit = str(os.getenv("AIASK_PROJECT_ROOT") or "").strip()
     if explicit:
         return Path(explicit).expanduser().resolve()
-    return Path(__file__).resolve().parents[4]
+    return Path.cwd()
 
 
-def runner_path(name: str) -> Path:
-    return project_root() / "scripts" / "factories" / ALL_RUNNERS[name]
+def runner_path(name: str) -> Path | None:
+    return _module_path(ALL_RUNNERS[name])
 
 
 def resolve_targets(only: list[str] | None, *, include_sidecar: bool) -> list[str]:
@@ -94,7 +88,6 @@ def _child_env() -> dict[str, str]:
     """
     env = dict(os.environ)
     env["LIVE_TRADING_ENABLED"] = "0"
-    env.setdefault("AIASK_PROJECT_ROOT", str(project_root()))
     env.setdefault("PYTHONIOENCODING", "utf-8")
     return env
 
@@ -139,17 +132,16 @@ def _run_runner(
     """Spawn one runner and normalize its result into the governed envelope."""
     started_at = utc_now_iso()
     script = runner_path(name)
-    if not script.is_file():
+    if script is None or not script.is_file():
         envelope = RunEnvelope.start(name)
         envelope.started_at = started_at
-        envelope.fail(f"runner_missing:{script}")
+        envelope.fail(f"runner_missing:{ALL_RUNNERS[name]}")
         return envelope.finish("blocked")
 
-    command = [python or sys.executable, str(script), *_ONCE_FLAGS.get(name, ()), *extra_args]
+    command = [runner_python(python), "-m", ALL_RUNNERS[name], *_ONCE_FLAGS.get(name, ()), *extra_args]
     try:
         completed = subprocess.run(
             command,
-            cwd=str(project_root()),
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -255,12 +247,12 @@ def cmd_status(args: argparse.Namespace) -> RunEnvelope:
     missing = 0
     for name in ALL_RUNNERS:
         script = runner_path(name)
-        present = script.is_file()
+        present = script is not None and script.is_file()
         if not present:
             missing += 1
             envelope.degrade(f"{name}:runner_missing")
         runners[name] = {
-            "path": str(script),
+            "path": str(script) if script else ALL_RUNNERS[name],
             "present": present,
             "role": "factory" if name in FACTORY_RUNNERS else "sidecar",
         }
@@ -451,7 +443,6 @@ def _namespace_like(args: argparse.Namespace) -> argparse.Namespace:
 def cmd_schedule_template(args: argparse.Namespace) -> RunEnvelope:
     """Emit disabled cron samples. Never installs anything."""
     envelope = RunEnvelope.start("factory_schedule_template")
-    root = project_root()
     samples = {
         "strategy_factory": "17 8 * * 1-5",
         "factor_mining": "23 7 * * 1-5",
@@ -461,9 +452,8 @@ def cmd_schedule_template(args: argparse.Namespace) -> RunEnvelope:
     }
     lines = ["# AIASK factory schedule template (all entries disabled)."]
     for name, cron in samples.items():
-        script = root / "scripts" / "factories" / ALL_RUNNERS[name]
-        flags = " ".join(_ONCE_FLAGS.get(name, ()))
-        lines.append(f"# {cron} {sys.executable} {script} {flags}".rstrip())
+        command = [runner_python(), "-m", ALL_RUNNERS[name], *_ONCE_FLAGS[name]]
+        lines.append(f"# {cron} {shlex.join(command)}")
     envelope.data["crontab"] = "\n".join(lines)
     envelope.data["installed"] = False
     envelope.degrade("template_only_nothing_installed")

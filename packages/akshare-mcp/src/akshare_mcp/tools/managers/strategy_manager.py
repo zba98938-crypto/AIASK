@@ -2,7 +2,7 @@
 
 This module is the public entry-point.  Heavy handler logic lives in
 ``strategy_mgr_crud``, ``strategy_mgr_lifecycle``, ``strategy_mgr_incubation``,
-``strategy_mgr_runtime``, and ``strategy_mgr_helpers``.
+``strategy_mgr_runtime``, and ``services.strategy_lifecycle_shared.reporting``.
 """
 
 import json
@@ -98,7 +98,7 @@ from .strategy_mgr_runtime import (
     handle_runtime_cycle_run,
     handle_runtime_cycle_status,
 )
-from .strategy_mgr_helpers import (
+from akshare_mcp.services.strategy_lifecycle_shared.reporting import (
     parse_bool,
 )
 
@@ -791,7 +791,7 @@ async def strategy_manager(action: str, kwargs: Any = "{}", params: Any = None) 
 # External services do ``from ..tools.managers.strategy_manager import _xxx``.
 # We re-export the underscore-prefixed aliases from helpers / lifecycle.
 
-from .strategy_mgr_helpers import (  # noqa: E402, F401
+from akshare_mcp.services.strategy_lifecycle_shared.reporting import (  # noqa: E402, F401
     LIFECYCLE_TRANSITIONS,
     _build_incubation_overview,
     _build_quality_report,

@@ -9,21 +9,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
-
-
-def load_script(name):
-    spec = importlib.util.spec_from_file_location(f"interval_{name}", ROOT / "scripts/factories" / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 @pytest.mark.asyncio
 @pytest.mark.parametrize("interval", [0, 900])
 async def test_cli_daemon_forwards_interval_to_canonical_runtime(monkeypatch, interval):
-    module = load_script("run_incubation_factory")
+    from strategy_factory.cli import run_incubation_factory as module
     run_daemon = AsyncMock()
     monkeypatch.setattr(module, "_build_runtime", lambda args: SimpleNamespace(run_daemon=run_daemon))
     await module._run_daemon(argparse.Namespace(run_time="18:30", dry_run=False, interval=interval))
@@ -31,7 +20,7 @@ async def test_cli_daemon_forwards_interval_to_canonical_runtime(monkeypatch, in
 
 
 def test_real_cli_parses_interval_mode(monkeypatch):
-    module = load_script("run_incubation_factory")
+    from strategy_factory.cli import run_incubation_factory as module
     run_daemon = AsyncMock()
     monkeypatch.setattr(module, "_run_daemon", run_daemon)
     monkeypatch.setattr(module, "ensure_runtime_dirs", lambda: None)
@@ -44,7 +33,7 @@ def test_real_cli_parses_interval_mode(monkeypatch):
 
 @pytest.mark.parametrize("interval", [0, 900])
 def test_supervisor_forwards_interval_without_duplicate_catchup(interval):
-    module = load_script("run_three_factories")
+    from strategy_factory.cli import supervisor as module
     args = module.parse_args(["--python", sys.executable, "--incubation-interval", str(interval)])
     spec = next(row for row in module._build_specs(args, {}) if row.name == "incubation_factory")
     if interval:
@@ -57,14 +46,14 @@ def test_supervisor_forwards_interval_without_duplicate_catchup(interval):
 
 
 def test_supervisor_rejects_negative_interval():
-    module = load_script("run_three_factories")
+    from strategy_factory.cli import supervisor as module
     with pytest.raises(SystemExit) as exc:
         module.parse_args(["--incubation-interval", "-1"])
     assert exc.value.code == 2
 
 
 def test_cli_rejects_negative_interval_before_runtime_setup(monkeypatch):
-    module = load_script("run_incubation_factory")
+    from strategy_factory.cli import run_incubation_factory as module
     monkeypatch.setattr(sys, "argv", ["run_incubation_factory.py", "--daemon", "--interval", "-1"])
     def setup_must_not_run():
         raise AssertionError("invalid CLI must fail before runtime setup")
