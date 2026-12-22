@@ -191,3 +191,20 @@ async def test_noncanonical_sqlite_name_never_tricks_new_database_check(tmp_path
         assert raw.execute("SELECT name FROM sqlite_schema WHERE type='table'").fetchall() == [(table,)]
         if table == "MCP_SCHEMA_MIGRATIONS":
             assert raw.execute("SELECT checksum FROM MCP_SCHEMA_MIGRATIONS").fetchall() == [("stale",)]
+
+
+@pytest.mark.asyncio
+async def test_unrelated_trigger_names_do_not_collide_with_table_names(tmp_path):
+    adapter = SQLiteAdapter(path=tmp_path / "trigger.sqlite")
+    with closing(sqlite3.connect(adapter.path)) as raw:
+        raw.executescript("""
+            CREATE TABLE unrelated(id INTEGER);
+            CREATE TRIGGER app_users AFTER INSERT ON unrelated BEGIN SELECT 1; END;
+            CREATE TRIGGER mcp_schema_migrations AFTER DELETE ON unrelated BEGIN SELECT 2; END;
+        """)
+    try:
+        await adapter.initialize()
+        assert await adapter.fetchval("SELECT COUNT(*) FROM mcp_schema_migrations WHERE namespace='app_core'") == 5
+        assert await adapter.fetchval("SELECT COUNT(*) FROM sqlite_schema WHERE type='trigger' AND tbl_name='unrelated'") == 2
+    finally:
+        await adapter.close()

@@ -126,7 +126,11 @@ async def run_app_core_migrations(conn) -> None:
     # SQLite identifiers ignore ASCII case and views share table names.
     # Use the permissive comparison only for presence; identity is exact.
     lower = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
-    present = {row["name"].translate(lower) for row in objects}
+    present = {
+        row["name"].translate(lower)
+        for row in objects
+        if row["type"] in {"table", "view", "index"}
+    }
     if _SCHEMA_MIGRATION_TABLE in present:
         # Even CREATE INDEX IF NOT EXISTS could mutate a damaged ledger.
         # Verify before *any* DDL or attempted upgrade.
