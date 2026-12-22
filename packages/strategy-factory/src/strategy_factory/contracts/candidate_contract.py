@@ -6,7 +6,7 @@ import hashlib
 import json
 from typing import Any, Mapping, Optional
 
-from ..api.contracts import FactoryBacktestAssumptions, normalize_execution_assumptions
+from .factory import FactoryBacktestAssumptions, normalize_execution_assumptions
 from ..domain.strategy_profile import infer_candidate_strategy_profile
 from ..domain.targets import (
     _apply_target_symbol_policy,
@@ -973,7 +973,7 @@ def _constraint_check_refresh_required(
     return False
 
 # --- candidate_contract_parts/evaluation.py ---
-from strategy_factory.application.trade_prediction_contract import freeze_trade_prediction_contract
+from .trade_prediction_contract import freeze_trade_prediction_contract
 
 
 def _should_trim_candidate_targets_by_alignment_policy(

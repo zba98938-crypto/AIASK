@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .research.candidate_origin import (
+from .candidate_origin import (
     EXTERNAL_AUTONOMY_CANDIDATE_ORIGIN,
     GOVERNED_CANDIDATE_ACTIVATION_ORIGIN,
     LOCAL_RULE_CANDIDATE_ORIGIN,
@@ -19,7 +19,7 @@ from .research.candidate_origin import (
     count_candidate_origins,
     count_task_origins,
 )
-from .services.readiness_service import resolve_governed_pool_state
+from .pool import resolve_governed_pool_state
 
 RESEARCH_PLANE_CONTRACT_VERSION = "strategy_factory.research_plane.v1"
 RESEARCH_ARTIFACT_CONTRACT_VERSION = "strategy_factory.research_artifact.v1"

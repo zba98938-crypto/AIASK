@@ -6,7 +6,7 @@ import pytest
 
 
 def _ready_trade_prediction_fields(strategy_id: str = "strategy-1") -> dict[str, Any]:
-    from strategy_factory.application.trade_prediction_contract import freeze_trade_prediction_contract
+    from strategy_factory.contracts.trade_prediction_contract import freeze_trade_prediction_contract
 
     frozen = freeze_trade_prediction_contract(
         {

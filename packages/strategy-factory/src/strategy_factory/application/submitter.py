@@ -31,7 +31,7 @@ from ..domain.targets import _build_task_signature, _normalize_research_task_con
 from ..infrastructure.mcp_services import build_strategy_vector_profile
 
 if TYPE_CHECKING:
-    from ..api.contracts import FactorPoolGateway, IncubationGateway, RiskGateway, ValidationGateway
+    from ..contracts.factory import FactorPoolGateway, IncubationGateway, RiskGateway, ValidationGateway
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ class _CompatValidationGateway:
     """Resolve validation runner through the legacy patch-point at call time."""
 
     async def run_validation_report(self, strategy_type: str, params: dict[str, Any], db) -> Optional[dict]:
-        from ..api.quality_reporting import run_validation_report
+        from ..application.report_runners import run_validation_report
 
         return await run_validation_report(strategy_type, dict(params or {}), db)
 
@@ -77,7 +77,7 @@ class _CompatRiskGateway:
     """Resolve risk runner through the legacy patch-point at call time."""
 
     async def run_risk_report(self, strategy_type: str, params: dict[str, Any], db) -> Optional[dict]:
-        from ..api.quality_reporting import run_risk_report
+        from ..application.report_runners import run_risk_report
 
         return await run_risk_report(strategy_type, dict(params or {}), db)
 

@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from strategy_factory.application.backtest_filter import BacktestFilter
-from strategy_factory.application.candidate_contract import apply_resolved_candidate_envelope
+from strategy_factory.contracts.candidate_contract import apply_resolved_candidate_envelope
 from strategy_factory.application import _panels_evaluation as panels
 from strategy_factory.application.submitter import StrategySubmitter
 from strategy_factory.application.submission_gate import runner

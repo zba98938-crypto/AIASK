@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from strategy_factory.application.services.submission_coordinator import StrategyUpsertService
-from strategy_factory.application.trade_prediction_contract import TRADE_PREDICTION_CONTRACT_VERSION
+from strategy_factory.contracts.trade_prediction_contract import TRADE_PREDICTION_CONTRACT_VERSION
 
 
 class _DB:

@@ -2,18 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 
-from ..api.contracts import (
-    AutonomyGateway,
-    FactorResearchGateway,
-    IncubationGateway,
-    RiskGateway,
-    StrategyFactoryRepository,
-    ValidationGateway,
-    VectorSearchGateway,
-)
+from ..contracts.adapters import RuntimeAdapters
 from .mcp_adapters import (
     MCPAutonomyGatewayImpl,
     MCPFactorResearchGatewayImpl,
@@ -77,19 +68,6 @@ FactorResearchGatewayImpl = MCPFactorResearchGatewayImpl
 IncubationGatewayImpl = MCPIncubationGatewayImpl
 ValidationGatewayImpl = MCPValidationGatewayImpl
 RiskGatewayImpl = MCPRiskGatewayImpl
-
-
-@dataclass(frozen=True)
-class RuntimeAdapters:
-    """Typed bundle of host-provided runtime adapters."""
-
-    repository: StrategyFactoryRepository
-    vector_search: VectorSearchGateway
-    autonomy: AutonomyGateway
-    factor_research: FactorResearchGateway
-    incubation: IncubationGateway
-    validation: ValidationGateway
-    risk: RiskGateway
 
 
 MCPRuntimeAdapters = RuntimeAdapters

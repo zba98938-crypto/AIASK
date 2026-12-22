@@ -39,7 +39,7 @@ def _freeze(database, reference, **kwargs):
 
 def test_archive_to_seal_is_full_future_and_uses_actual_execution(tmp_path, fixture_archive, maintained_holdout_clock):
     from strategy_factory.application.backtest_filter import BacktestFilter, _ensure_strategy_params
-    from strategy_factory.application.candidate_contract import apply_resolved_candidate_envelope, build_factory_backtest_assumptions
+    from strategy_factory.contracts.candidate_contract import apply_resolved_candidate_envelope, build_factory_backtest_assumptions
     from strategy_factory.application.oos_replay import holdout_identity
 
     candidate, reference = fixture_archive

@@ -56,7 +56,7 @@ from ..domain.targets import _extract_target_codes_from_payload, _normalize_targ
 from ..infrastructure.mcp_services import get_autonomy_lifecycle_runtime, get_runtime_warmup_runner
 
 if TYPE_CHECKING:
-    from ..api.contracts import (
+    from ..contracts.factory import (
         AutonomyGateway,
         FactorResearchGateway,
         IncubationGateway,

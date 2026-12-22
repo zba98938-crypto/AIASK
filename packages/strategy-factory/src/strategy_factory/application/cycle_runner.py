@@ -27,7 +27,7 @@ from .candidate_archive import (
     recording_artifact,
     write_candidate_archive,
 )
-from .governance_plane_contract import build_governance_plane_artifact
+from ..contracts.governance_plane_contract import build_governance_plane_artifact
 from .tradeability_gate import build_a_share_tradeability_profile, build_tradeability_certificate
 from .research.runner import ResearchPlaneRunner
 from .services.candidate_pipeline import CandidatePipeline

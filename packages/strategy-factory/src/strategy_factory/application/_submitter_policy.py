@@ -10,7 +10,7 @@ from collections import Counter
 from typing import TYPE_CHECKING, Any, List, Optional
 from uuid import uuid4
 
-from ..api.contracts import normalize_strategy_preferences, resolve_refresh_existing_contract
+from ..contracts.factory import normalize_strategy_preferences, resolve_refresh_existing_contract
 from .quality_gates import build_completed_gate_3_report
 from .quality_reporting import build_quality_report, normalize_quality_gate_result
 from .submission_gate import run_submission_quality_gate as _local_run_submission_quality_gate
@@ -32,7 +32,7 @@ from ..domain.targets import _build_task_signature, _normalize_research_task_con
 from ..infrastructure.mcp_services import build_strategy_vector_profile
 
 if TYPE_CHECKING:
-    from ..api.contracts import IncubationGateway, RiskGateway, ValidationGateway
+    from ..contracts.factory import IncubationGateway, RiskGateway, ValidationGateway
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +60,7 @@ class _CompatValidationGateway:
     """Resolve validation runner through the legacy patch-point at call time."""
 
     async def run_validation_report(self, strategy_type: str, params: dict[str, Any], db) -> Optional[dict]:
-        from ..api.quality_reporting import run_validation_report
+        from ..application.report_runners import run_validation_report
 
         return await run_validation_report(strategy_type, dict(params or {}), db)
 
@@ -69,7 +69,7 @@ class _CompatRiskGateway:
     """Resolve risk runner through the legacy patch-point at call time."""
 
     async def run_risk_report(self, strategy_type: str, params: dict[str, Any], db) -> Optional[dict]:
-        from ..api.quality_reporting import run_risk_report
+        from ..application.report_runners import run_risk_report
 
         return await run_risk_report(strategy_type, dict(params or {}), db)
 

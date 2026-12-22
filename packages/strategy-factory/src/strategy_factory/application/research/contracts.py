@@ -6,7 +6,7 @@ existing top-level contract module as the implementation location.
 
 from __future__ import annotations
 
-from ..research_plane_contract import (
+from ...contracts.research_plane_contract import (
     CANDIDATE_ARTIFACT_CONTRACT_VERSION,
     RESEARCH_ARTIFACT_CONTRACT_VERSION,
     RESEARCH_EVIDENCE_ARTIFACT_CONTRACT_VERSION,

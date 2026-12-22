@@ -360,7 +360,7 @@ def configure_standalone_runtime_services() -> tuple[str, ...]:
     Signature matches the AKShare configurator so it can be selected through
     ``AIASK_STRATEGY_FACTORY_RUNTIME_CONFIGURATOR`` with no other change.
     """
-    from ..api.runtime import configure_runtime_services
+    from ..infrastructure.runtime_services import configure_runtime_services
     from ..infrastructure.factory_schema import register_factory_schema
 
     register_factory_schema()

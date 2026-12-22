@@ -52,7 +52,7 @@ def prepare_holdout_execution(candidate: dict[str, Any]) -> dict[str, Any]:
     from aiask_quant_core.backtest.dsl_strategy import DslRuleStrategy
     from aiask_quant_core.backtest.strategy_registry import StrategyRegistry
     from .backtest_filter import BacktestFilter, _ensure_strategy_params
-    from .candidate_contract import apply_resolved_candidate_envelope, build_factory_backtest_assumptions
+    from ..contracts.candidate_contract import apply_resolved_candidate_envelope, build_factory_backtest_assumptions
     from .oos_replay import holdout_identity
 
     require_complete_json(candidate)

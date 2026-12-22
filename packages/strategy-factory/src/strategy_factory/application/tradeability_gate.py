@@ -99,7 +99,7 @@ def _canonical_hash(payload: Any) -> str:
 
 
 def _tradeability_execution_hash(candidate: Mapping[str, Any], profile: Mapping[str, Any]) -> tuple[str, str]:
-    from .candidate_contract import build_execution_contract_hash
+    from ..contracts.candidate_contract import build_execution_contract_hash
 
     base_hash = str(build_execution_contract_hash(candidate) or "")
     composite_hash = _canonical_hash(
@@ -808,7 +808,7 @@ def build_tradeability_certificate(
     expires_at: str | None = None,
 ) -> dict[str, Any]:
     """Create a reproducible certificate; no candidate-supplied status is trusted."""
-    from .candidate_contract import build_execution_contract_hash, build_tested_object_hash
+    from ..contracts.candidate_contract import build_execution_contract_hash, build_tested_object_hash
 
     item = _as_mapping(candidate)
     tradeability_profile = _as_mapping(profile or item.get("tradeability_profile"))
@@ -954,7 +954,7 @@ def validate_tradeability_certificate_freshness(
     cert = _as_mapping(certificate)
     item = _as_mapping(candidate)
     current_profile = _as_mapping(profile or item.get("tradeability_profile"))
-    from .candidate_contract import build_execution_contract_hash, build_tested_object_hash
+    from ..contracts.candidate_contract import build_execution_contract_hash, build_tested_object_hash
 
     current_tested_hash = str(build_tested_object_hash(item) or "")
     _, current_execution_hash = _tradeability_execution_hash(item, current_profile)

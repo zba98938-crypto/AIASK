@@ -3,7 +3,7 @@ from __future__ import annotations
 from strategy_factory.application._cycle_success_summary import build_success_run_summary
 from strategy_factory.application._combined_scan_report import build_combined_scan_report
 from strategy_factory.application.factory_execution import build_run_artifacts
-from strategy_factory.application.research_plane_contract import build_task_artifact
+from strategy_factory.contracts.research_plane_contract import build_task_artifact
 
 
 ROUTER_SUMMARY = {

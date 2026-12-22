@@ -28,7 +28,7 @@ from ...domain.targets import (
     _resolve_validation_focus_layer,
 )
 from ...infrastructure.mcp_services import get_normalize_klines, get_strategy_registry, get_validation_runtime
-from ..candidate_contract import (
+from ...contracts.candidate_contract import (
     apply_resolved_candidate_envelope,
     build_candidate_contract_hash,
     build_candidate_identity_signature,

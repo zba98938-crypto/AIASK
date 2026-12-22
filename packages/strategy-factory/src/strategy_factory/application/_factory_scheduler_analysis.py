@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from .candidate_contract import build_candidate_contract_hash
+from ..contracts.candidate_contract import build_candidate_contract_hash
 from ..domain.constants import (
     AUTONOMY_CANDIDATES_PER_TASK,
     AUTONOMY_STARTUP_DELAY_SEC,
@@ -59,7 +59,7 @@ from ..domain.targets import _extract_target_codes_from_payload, _normalize_targ
 from ..infrastructure.mcp_services import get_autonomy_lifecycle_runtime, get_runtime_warmup_runner
 
 if TYPE_CHECKING:
-    from ..api.contracts import (
+    from ..contracts.factory import (
         AutonomyGateway,
         FactorResearchGateway,
         IncubationGateway,

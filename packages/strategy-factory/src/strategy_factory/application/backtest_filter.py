@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from ..api.contracts import FactoryBacktestAssumptions
+from ..contracts.factory import FactoryBacktestAssumptions
 from ..domain.constants import (
     BACKTEST_AI_PROTOTYPE_THRESHOLDS,
     BACKTEST_CODE_TIMEOUT_SEC,
@@ -35,7 +35,7 @@ from ..domain.targets import _normalize_target_codes
 from ..domain.targets import _non_tradable_index_target_codes
 from ..domain.targets import _normalize_research_task_contract
 from ..infrastructure.mcp_services import get_backtest_engine_class
-from .candidate_contract import (
+from ..contracts.candidate_contract import (
     apply_resolved_candidate_envelope,
     build_candidate_contract_hash,
     build_factory_backtest_assumptions,

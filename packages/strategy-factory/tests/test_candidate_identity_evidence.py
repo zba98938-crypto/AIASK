@@ -3,14 +3,14 @@ from copy import deepcopy
 
 import pytest
 
-from strategy_factory.application.candidate_contract import (
+from strategy_factory.contracts.candidate_contract import (
     apply_resolved_candidate_envelope,
     build_execution_contract_hash,
     build_tested_object_hash,
 )
 from strategy_factory.application.services.candidate_pipeline import CandidatePipeline
 from strategy_factory.application.submitter import StrategySubmitter
-from strategy_factory.application.trade_prediction_contract import (
+from strategy_factory.contracts.trade_prediction_contract import (
     attach_trade_prediction_context,
     freeze_trade_prediction_contract,
 )

@@ -16,7 +16,7 @@ from uuid import uuid4
 
 from aiask_quant_core.strategy_explanation import build_strategy_explanation, render_strategy_description
 
-from ..candidate_contract import (
+from ...contracts.candidate_contract import (
     apply_resolved_candidate_envelope,
     build_candidate_contract_hash,
     build_candidate_identity_signature,
@@ -89,7 +89,7 @@ from ...infrastructure.mcp_services import (
 )
 
 if TYPE_CHECKING:
-    from ...api.contracts import IncubationGateway, RiskGateway, ValidationGateway
+    from ...contracts.factory import IncubationGateway, RiskGateway, ValidationGateway
 
 logger = logging.getLogger(__name__)
 

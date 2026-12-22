@@ -9,7 +9,7 @@ Gate-3: 提交门禁 — 质量报告 + 风险报告 + 去重（委托 submissio
 from __future__ import annotations
 
 from .precompile_contract import validate_precompile_candidate_contract
-from .trade_prediction_contract import attach_trade_prediction_context
+from ..contracts.trade_prediction_contract import attach_trade_prediction_context
 from strategy_factory.domain.target_count_resolver import resolve_target_symbol_limit  # noqa: F401
 
 
@@ -40,7 +40,7 @@ from ..domain.targets import _normalize_target_codes
 from ..domain.targets import _normalize_research_task_contract
 from ..infrastructure.mcp_services import get_strategy_dsl_compiler
 from .backtest_filter import build_target_quality_gate_summary
-from .candidate_contract import (
+from ..contracts.candidate_contract import (
     apply_resolved_candidate_envelope,
     build_candidate_contract_hash,
     build_factory_backtest_assumptions,
@@ -1904,7 +1904,7 @@ async def run_gated_filter(
             except Exception as exc:
                 # Retry with reduced scope (representative stocks only)
                 try:
-                    from ...domain.constants import REPRESENTATIVE_STOCKS as _REPR_STOCKS
+                    from ..domain.constants import REPRESENTATIVE_STOCKS as _REPR_STOCKS
                     await backtest_filter.preload_klines(db, list(_REPR_STOCKS))
                     refreshed_cache = getattr(backtest_filter, "_kline_cache", None)
                     if refreshed_cache is not None:

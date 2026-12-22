@@ -717,7 +717,7 @@ class FuturesCalendarResearchAdapter:
 
     @staticmethod
     def _compile_strategy_blueprint_safe(candidate: dict[str, Any], market_frame: pd.DataFrame) -> dict[str, Any]:
-        from ...infrastructure.mcp_services import get_strategy_dsl_compiler
+        from ..infrastructure.mcp_services import get_strategy_dsl_compiler
 
         compile_strategy_blueprint = get_strategy_dsl_compiler()
         compiled = compile_strategy_blueprint(candidate, market_frame=market_frame, tune_for_factory=True)
@@ -2040,7 +2040,7 @@ class FuturesCalendarResearchAdapter:
         baseline_candidates: list[dict[str, Any]],
     ) -> dict[str, Any]:
         try:
-            from ...infrastructure.mcp_services import get_strategy_llm_provider_loader
+            from ..infrastructure.mcp_services import get_strategy_llm_provider_loader
             get_strategy_llm_provider = get_strategy_llm_provider_loader()
         except Exception as exc:
             return {

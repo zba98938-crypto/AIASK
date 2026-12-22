@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional
 
-from ..api.contracts import normalize_execution_assumptions
+from ..contracts.factory import normalize_execution_assumptions
 from ..domain.targets import _build_target_alignment_contract, _normalize_research_task_contract
-from .candidate_contract import (
+from ..contracts.candidate_contract import (
     build_portfolio_candidate_contract,
     candidate_contract_value,
     resolve_candidate_validation_profile,

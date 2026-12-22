@@ -16,7 +16,7 @@ from uuid import uuid4
 
 from aiask_quant_core.strategy_explanation import build_strategy_explanation, render_strategy_description
 
-from ..candidate_contract import (
+from ...contracts.candidate_contract import (
     apply_resolved_candidate_envelope,
     build_candidate_contract_hash,
     build_candidate_identity_signature,
@@ -90,7 +90,7 @@ from ...infrastructure.mcp_services import (
 )
 
 if TYPE_CHECKING:
-    from ...api.contracts import IncubationGateway, RiskGateway, ValidationGateway
+    from ...contracts.factory import IncubationGateway, RiskGateway, ValidationGateway
 
 logger = logging.getLogger(__name__)
 
@@ -593,7 +593,7 @@ class _CompatValidationGateway:
     """Resolve validation runner through the legacy patch-point at call time."""
 
     async def run_validation_report(self, strategy_type: str, params: dict[str, Any], db) -> Optional[dict]:
-        from ...api.quality_reporting import run_validation_report
+        from ...application.report_runners import run_validation_report
 
         return await run_validation_report(strategy_type, dict(params or {}), db)
 
@@ -602,7 +602,7 @@ class _CompatRiskGateway:
     """Resolve risk runner through the legacy patch-point at call time."""
 
     async def run_risk_report(self, strategy_type: str, params: dict[str, Any], db) -> Optional[dict]:
-        from ...api.quality_reporting import run_risk_report
+        from ...application.report_runners import run_risk_report
 
         return await run_risk_report(strategy_type, dict(params or {}), db)
 
@@ -2734,7 +2734,7 @@ class _StrategySubmitterActionsMixin:
                 explicit_trade_prediction_contract["strategy_id"] = strategy_id
                 contract_source["trade_prediction_contract"] = explicit_trade_prediction_contract
                 trade_prediction_seed_params["trade_prediction_contract"] = explicit_trade_prediction_contract
-            from strategy_factory.application.trade_prediction_contract import freeze_trade_prediction_contract
+            from ...contracts.trade_prediction_contract import freeze_trade_prediction_contract
 
             frozen_trade_prediction = freeze_trade_prediction_contract(
                 {

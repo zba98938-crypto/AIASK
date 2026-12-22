@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 
-from strategy_factory.application.trade_prediction_contract import (
+from strategy_factory.contracts.trade_prediction_contract import (
     TRADE_PREDICTION_CONTRACT_READY,
     freeze_trade_prediction_contract,
 )
@@ -213,7 +213,7 @@ def test_trade_prediction_contract_uses_evidence_first_direction_and_confidence(
 
 
 def test_evidence_first_refreshes_old_target_injection_trade_contract() -> None:
-    from strategy_factory.application.candidate_contract import apply_resolved_candidate_envelope
+    from strategy_factory.contracts.candidate_contract import apply_resolved_candidate_envelope
 
     candidate = apply_evidence_first_candidate(
         {

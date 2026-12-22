@@ -56,7 +56,7 @@ def test_spawner_spawn_with_factor_research():
 
 def test_spawner_injects_factor_pool_candidates():
     from strategy_factory.domain.spawner import StrategySpawner
-    from strategy_factory.application.research.candidate_origin import (
+    from strategy_factory.contracts.candidate_origin import (
         classify_research_candidate_origin,
     )
 

@@ -154,7 +154,7 @@ class _FakeDB:
 
 
 def _momentum_strategy(strategy_id: str = "mom-1", *, strict_ready: bool = True) -> dict:
-    from strategy_factory.application.trade_prediction_contract import (
+    from strategy_factory.api.semantic_contract import (
         freeze_trade_prediction_contract,
     )
 
@@ -522,7 +522,7 @@ def test_prioritize_recompile_rows_demotes_already_compiled_backlog() -> None:
 
 
 def _quality_factor_strategy(strategy_id: str = "qf-1", *, strict_ready: bool = True) -> dict:
-    from strategy_factory.application.trade_prediction_contract import (
+    from strategy_factory.api.semantic_contract import (
         freeze_trade_prediction_contract,
     )
 

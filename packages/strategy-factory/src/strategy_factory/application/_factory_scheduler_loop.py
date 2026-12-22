@@ -117,7 +117,7 @@ from ._bulk_cursor import (
 )
 from .utils import _extract_event_context as _local_extract_event_context
 from .research.matrix import StockStrategyMatrixPlanner
-from .research_plane_contract import (
+from ..contracts.research_plane_contract import (
     build_candidate_artifact,
     build_research_evidence_artifact,
     build_task_artifact,
@@ -130,7 +130,7 @@ from ..domain.targets import (
 from ..infrastructure.mcp_services import get_autonomy_lifecycle_runtime, get_runtime_warmup_runner
 
 if TYPE_CHECKING:
-    from ..api.contracts import (
+    from ..contracts.factory import (
         AutonomyGateway,
         FactorResearchGateway,
         IncubationGateway,

@@ -143,7 +143,7 @@ async def test_holdout_evidence_survives_real_filter_submission_path(monkeypatch
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
     from strategy_factory.application import backtest_filter as module
-    from strategy_factory.application.candidate_contract import apply_resolved_candidate_envelope
+    from strategy_factory.contracts.candidate_contract import apply_resolved_candidate_envelope
     rows = bars()
     codes = ["000001", "000002", "000003"]
     subject = BacktestFilter()

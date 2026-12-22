@@ -28,7 +28,7 @@ from ..factory_market_views import build_full_market_topn_payload
 from ..factory_execution import resolve_runtime_mode_flags
 from .._matrix_vector_reuse import VectorReuseService
 from .._runtime_toggles import stock_direction_gate_enabled
-from ..research_plane_contract import build_task_artifact
+from ...contracts.research_plane_contract import build_task_artifact
 from ..stock_strategy_router import StockRegimeProfile, route_strategies
 from ..sector_taxonomy import (
     normalize_sector_labels,

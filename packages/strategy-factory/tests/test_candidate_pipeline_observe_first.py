@@ -242,8 +242,8 @@ def test_stock_first_execution_mode_enables_observe_first_without_env(monkeypatc
 
 
 def test_candidate_pipeline_attaches_snapshot_prediction_context_before_evidence_scoring(monkeypatch) -> None:
-    from strategy_factory.application.candidate_contract import apply_resolved_candidate_envelope
-    from strategy_factory.application.trade_prediction_contract import TRADE_PREDICTION_CONTRACT_READY
+    from strategy_factory.contracts.candidate_contract import apply_resolved_candidate_envelope
+    from strategy_factory.contracts.trade_prediction_contract import TRADE_PREDICTION_CONTRACT_READY
 
     monkeypatch.setenv("STRATEGY_FACTORY_OBSERVE_FIRST_ENABLED", "0")
     scheduler = FakeScheduler()

@@ -76,20 +76,13 @@ async def build_strategy_panels(*args, **kwargs):
     return await _build_strategy_panels(*args, **kwargs)
 
 
-async def _run_validation_report(*args, **kwargs):
-    from ..application.panels import _run_validation_report as target
-
-    return await target(*args, **kwargs)
+from ..application.report_runners import (
+    _run_validation_report, _run_risk_report,
+)
 
 
 async def run_validation_report(*args, **kwargs):
     return await _run_validation_report(*args, **kwargs)
-
-
-async def _run_risk_report(*args, **kwargs):
-    from ..application.panels import _run_risk_report as target
-
-    return await target(*args, **kwargs)
 
 
 async def run_risk_report(*args, **kwargs):

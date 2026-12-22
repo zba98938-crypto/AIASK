@@ -6,7 +6,7 @@ from collections.abc import Mapping as MappingABC
 from dataclasses import asdict
 from typing import Any, Mapping
 
-from ..api.contracts import ResearchValidationContract
+from ..contracts.factory import ResearchValidationContract
 import logging
 
 logger = logging.getLogger(__name__)

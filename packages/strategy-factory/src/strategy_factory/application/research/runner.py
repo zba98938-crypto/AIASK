@@ -14,8 +14,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
-from .candidate_origin import count_candidate_origins
-from ..candidate_contract import apply_resolved_candidate_envelope
+from ...contracts.candidate_origin import count_candidate_origins
+from ...contracts.candidate_contract import apply_resolved_candidate_envelope
 from ..semantic_contract import ensure_candidate_semantic_contract
 from .contracts import build_research_plane_artifact
 from ..services.task_orchestrator import TaskOrchestrator

@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from strategy_factory.application.candidate_contract import apply_resolved_candidate_envelope
-from strategy_factory.application.trade_prediction_contract import (
+from strategy_factory.contracts.candidate_contract import apply_resolved_candidate_envelope
+from strategy_factory.contracts.trade_prediction_contract import (
     DERIVED_FROM_LEGACY_CONTRACT,
     TRADE_PREDICTION_CONTRACT_READY,
     TRADE_PREDICTION_CONTRACT_REJECTED,
@@ -286,7 +286,7 @@ def test_topn_injection_offset_is_reproducible_and_rotates_across_runs() -> None
 
 
 def test_apply_resolved_candidate_envelope_attaches_trade_prediction_fields() -> None:
-    from strategy_factory.application.candidate_contract import build_logic_signature
+    from strategy_factory.contracts.candidate_contract import build_logic_signature
 
     candidate = {
         "id": "candidate-1",

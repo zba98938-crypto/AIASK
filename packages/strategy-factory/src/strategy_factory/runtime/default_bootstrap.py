@@ -14,7 +14,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-from ..api.runtime import build_scheduler_runtime_kwargs
+from .composition import build_scheduler_runtime_kwargs
 from ..infrastructure.runtime_services import (
     get_registered_runtime_provider_names,
     has_runtime_provider,

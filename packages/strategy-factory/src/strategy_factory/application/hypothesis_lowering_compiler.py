@@ -10,7 +10,7 @@ from ..domain.targets import (
     _normalize_research_task_contract,
     _normalize_target_codes,
 )
-from .candidate_contract import resolve_candidate_validation_profile
+from ..contracts.candidate_contract import resolve_candidate_validation_profile
 from .precompile_contract import validate_precompile_candidate_contract
 from .semantic_contract import (
     audit_candidate_semantic_contract,
