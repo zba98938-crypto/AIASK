@@ -1,22 +1,16 @@
-"""Bundle shape, plus the drift guard between the two skill trees.
-
-``skills/`` is canonical and this bundle is its mirror. Both are real directories
-that were kept in step by hand, with no sync step and nothing comparing them, so
-editing one and forgetting the other left the suite green. The drift test below
-closes that gap.
-"""
+"""Check source discovery. scripts/check_skill_artifacts.py verifies built archives."""
 
 from __future__ import annotations
 
 import hashlib
 from pathlib import Path
 
-import pytest
+import json
 
 from aiask_skills import PROTOCOL_VERSION, bundle_path, discover, skill_paths
 
 
-#: ``skills/`` is the source of truth; the bundle ships a copy inside the wheel.
+# The build hook copies these files into each release artifact.
 CANONICAL_TREE = Path(__file__).resolve().parents[3] / "skills" / "finance"
 
 
@@ -51,24 +45,21 @@ def test_bundle_contains_versioned_host_neutral_skills() -> None:
     assert any(isinstance(item["capabilities"], list) and item["capabilities"] for item in records)
 
 
-@pytest.mark.skipif(
-    not CANONICAL_TREE.is_dir(),
-    reason="canonical skills/ tree is absent, as in an installed wheel",
-)
-def test_the_bundle_ships_the_same_skills_as_the_canonical_tree() -> None:
-    canonical = _skill_dirs(CANONICAL_TREE)
-    mirrored = _skill_dirs(bundle_path())
-    assert mirrored - canonical == set(), "bundle has skills missing from skills/"
-    assert canonical - mirrored == set(), "skills/ has skills missing from the bundle"
+def test_discovered_names_are_unique_and_match_the_canonical_directories() -> None:
+    names = [record["name"] for record in discover()]
+    assert len(set(names)) == len(names)
+    assert set(names) == _skill_dirs(CANONICAL_TREE)
 
 
-@pytest.mark.skipif(
-    not CANONICAL_TREE.is_dir(),
-    reason="canonical skills/ tree is absent, as in an installed wheel",
-)
-def test_no_skill_file_has_drifted_between_the_two_trees() -> None:
-    canonical = _digests(CANONICAL_TREE)
-    mirrored = _digests(bundle_path())
-    assert sorted(mirrored) == sorted(canonical), "the two trees hold different files"
-    diverged = sorted(path for path, digest in canonical.items() if mirrored[path] != digest)
-    assert diverged == [], f"content differs between skills/ and the bundle: {diverged}"
+def test_source_has_one_owner_and_installed_bundle_verifies_every_file() -> None:
+    import aiask_skills
+
+    bundled = Path(aiask_skills.__file__).resolve().parent / "bundle"
+    if (bundled / "manifest.sha256.json").is_file():
+        assert bundle_path() == bundled
+        digests = json.loads((bundled / "manifest.sha256.json").read_bytes())
+        assert _digests(bundled) == digests == _digests(CANONICAL_TREE)
+    else:
+        assert bundle_path() == CANONICAL_TREE
+        assert not _skill_dirs(bundled)
+        assert all((path.parent / "agents/openai.yaml").is_file() for path in skill_paths())

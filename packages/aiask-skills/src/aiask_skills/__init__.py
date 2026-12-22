@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +11,16 @@ PROTOCOL_VERSION = "1.0"
 
 
 def bundle_path() -> Path:
-    return Path(__file__).resolve().parent / "bundle"
+    """Locate packaged files, or the single finance tree in a source checkout."""
+    packaged = Path(str(files(__package__).joinpath("bundle")))
+    if (packaged / "manifest.sha256.json").is_file():
+        return packaged
+    package = Path(__file__).resolve().parent
+    project = package.parent.parent
+    if project.name == "aiask-skills" and (project / "hatch_build.py").is_file():
+        return project.parent.parent / "skills" / "finance"
+    # Leave incomplete installations visible to host capability diagnostics.
+    return packaged
 
 
 def skill_paths() -> tuple[Path, ...]:
