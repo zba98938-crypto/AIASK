@@ -315,9 +315,8 @@ class _BaseMixin:
         basis = "|".join([doc_uid, headline, label, str(event_type or "")])
         return f"hlabel_{hashlib.sha1(basis.encode('utf-8')).hexdigest()[:24]}"
 
-    @classmethod
     def _extract_headline_label_rows(
-        cls,
+        self,
         stock_code: str,
         doc_type: str,
         item: dict[str, Any],
@@ -326,18 +325,13 @@ class _BaseMixin:
         doc_uid: str,
         published_at: datetime | None,
     ) -> list[dict[str, Any]]:
-        headline = cls._pick_document_title(item)
+        headline = self._pick_document_title(item)
         if not headline:
             return []
-        from aiask_quant_core.storage.runtime_hooks import (
-            get_event_extractor,
-            get_headline_sentiment_classifier,
-        )
-
-        summary = cls._pick_document_summary(item)
-        body = cls._pick_document_body(item)
-        classifier = get_headline_sentiment_classifier()
-        extractor = get_event_extractor()
+        summary = self._pick_document_summary(item)
+        body = self._pick_document_body(item)
+        classifier = self.storage_context.headline_sentiment_classifier
+        extractor = self.storage_context.event_extractor
         label = classifier(headline) if callable(classifier) else "neutral"
         extraction = (
             extractor(
@@ -353,7 +347,7 @@ class _BaseMixin:
         keyword_count = len(keywords)
         intensity = "high" if keyword_count >= 3 else "medium" if keyword_count >= 1 else "low"
         confidence = min(0.95, 0.55 + keyword_count * 0.10)
-        label_id = cls._build_headline_label_id(
+        label_id = self._build_headline_label_id(
             doc_uid=doc_uid,
             headline=headline,
             label=label,
@@ -378,8 +372,8 @@ class _BaseMixin:
                 "headline": headline,
                 "label": label,
                 "event_type": event_type,
-                "direction": cls._headline_direction(label),
-                "horizon_days": cls._headline_horizon_days(doc_type),
+                "direction": self._headline_direction(label),
+                "horizon_days": self._headline_horizon_days(doc_type),
                 "intensity": intensity,
                 "confidence": round(confidence, 4),
                 "keywords": keywords,

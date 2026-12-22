@@ -5,10 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
-
 from aiask_quant_core.storage.sqlite import SQLiteAdapter
-from strategy_factory.infrastructure.factory_schema import register_factory_schema
 from akshare_mcp.services import lifecycle_scan as scanner
+from strategy_factory.api.runtime import register_factory_schema
 
 STATE_KEY = "signal_tracker.lifecycle_scan.v1"
 TASK = "strategy_lifecycle_scan_item"
@@ -164,13 +163,17 @@ async def test_two_real_connections_cannot_claim_same_scan(db):
 
 
 @pytest.mark.asyncio
-async def test_dead_owner_reservation_is_interrupted_and_tail_resumes(db, monkeypatch):
-    import aiask_quant_core.storage.sqlite.lifecycle_scan as storage
+async def test_dead_owner_reservation_is_interrupted_and_tail_resumes(db):
     for sid in ("a", "b"):
         await seed(db, sid)
     await db.claim_lifecycle_scan("dead")
     first = await db.reserve_lifecycle_scan_item("dead")
-    monkeypatch.setattr(storage, "_pid_alive", lambda pid: False)
+    # No local process can own this PID. Exercise the actual liveness check.
+    await db.execute(
+        "UPDATE strategy_factory_scheduler_state "
+        "SET payload_json=json_set(payload_json, '$.owner_pid', 2147483647) WHERE state_key=?",
+        STATE_KEY,
+    )
     await db.claim_lifecycle_scan("new")
     second = await db.reserve_lifecycle_scan_item("new")
     assert (first["strategy_id"], second["strategy_id"]) == ("a", "b")
@@ -251,8 +254,10 @@ async def test_deleted_strategy_does_not_delete_attempt_history(db):
 
 @pytest.mark.asyncio
 async def test_both_provider_adapters_preserve_partial_unknown_counts(monkeypatch):
+    from akshare_mcp.adapters.signal_tracker.provider import (
+        AKShareSignalTrackerProvider,
+    )
     from strategy_factory.runtime import provider_adapters
-    from akshare_mcp.adapters.signal_tracker.provider import AKShareSignalTrackerProvider
     payload = {"status": "partial", "reason": "lifecycle_scan_budget_exhausted", "coverage_complete": False,
                "remaining": 235, "unresolved": 1, "transitions": None,
                "transitions_reason": "lifecycle_scan_partial_writes_unknown"}

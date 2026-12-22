@@ -1,12 +1,11 @@
-"""Shared AIASK storage primitives.
-
-This package owns the canonical local SQLite implementation used by Strategy
-Factory and MCP hosts. Host packages may re-export these symbols for backwards
-compatibility, but the database implementation lives here.
-"""
+"""Shared SQLite driver, market data, vector storage and paper ledger."""
 
 from .sqlite import (
+    MarketReadRepository,
+    PaperLedgerRepository,
     SQLiteAdapter,
+    StorageContext,
+    VectorRepository,
     await_with_db_cleanup,
     close_db,
     drain_cleanup_callbacks,
@@ -16,6 +15,10 @@ from .sqlite import (
 
 __all__ = [
     "SQLiteAdapter",
+    "MarketReadRepository",
+    "PaperLedgerRepository",
+    "VectorRepository",
+    "StorageContext",
     "get_db",
     "close_db",
     "drain_cleanup_callbacks",

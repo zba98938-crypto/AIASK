@@ -490,18 +490,29 @@ class SQLiteConnection:
         with self._lock:
             if self._transaction_depth == 0:
                 self._conn.execute("BEGIN")
+            else:
+                self._conn.execute(f"SAVEPOINT aiask_nested_{self._transaction_depth}")
             self._transaction_depth += 1
 
     def _commit(self) -> None:
         with self._lock:
-            self._transaction_depth = max(0, self._transaction_depth - 1)
-            if self._transaction_depth == 0:
+            if self._transaction_depth > 1:
+                self._conn.execute(f"RELEASE aiask_nested_{self._transaction_depth - 1}")
+            else:
                 self._conn.commit()
+            self._transaction_depth -= 1
 
     def _rollback(self) -> None:
         with self._lock:
-            self._transaction_depth = 0
-            self._conn.rollback()
+            if self._transaction_depth > 1:
+                # An inner rollback must leave the caller's transaction active,
+                # even when the caller catches the error and continues writing.
+                name = f"aiask_nested_{self._transaction_depth - 1}"
+                self._conn.execute(f"ROLLBACK TO {name}")
+                self._conn.execute(f"RELEASE {name}")
+            else:
+                self._conn.rollback()
+            self._transaction_depth -= 1
 
     def _maybe_commit(self) -> None:
         if self._transaction_depth == 0:
@@ -781,15 +792,13 @@ class SchemaBase:
             migration_key="sqlite_bootstrap_v1",
             source_module="aiask_quant_core.storage.sqlite.schema_market",
         )
-        await record_schema_namespace_checkpoint(
-            conn,
-            namespace="strategy_runtime",
-            migration_key="sqlite_bootstrap_v1",
-            # Record who actually created the tables, not who used to.
-            source_module=str(
-                strategy_outcome.get("source_module") or "unregistered"
-            ),
-        )
+        if strategy_outcome.get("initialized"):
+            await record_schema_namespace_checkpoint(
+                conn,
+                namespace="strategy_runtime",
+                migration_key="sqlite_bootstrap_v1",
+                source_module=str(strategy_outcome["source_module"]),
+            )
         await record_schema_namespace_checkpoint(
             conn,
             namespace="vector_runtime",
@@ -799,7 +808,7 @@ class SchemaBase:
 
         logger.info(
             "SQLite tables initialized successfully (strategy schema from %s)",
-            strategy_outcome.get("source_module") or "bundled",
+            strategy_outcome.get("source_module") or "not registered",
         )
 
     def supports_sqlite_python(self) -> bool:

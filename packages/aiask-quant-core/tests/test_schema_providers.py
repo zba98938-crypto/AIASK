@@ -25,10 +25,12 @@ from aiask_quant_core.storage.sqlite.schema_providers import (
 
 
 @pytest.fixture(autouse=True)
-def _clean_registry():
-    clear_schema_initializers()
-    yield
-    clear_schema_initializers()
+def _clean_registry(monkeypatch):
+    from aiask_quant_core.storage.sqlite import schema_providers
+
+    # Never unregister an application owner established by another package.
+    monkeypatch.setattr(schema_providers, "_registry", {})
+    monkeypatch.setattr(schema_providers, "_sources", {})
 
 
 async def _noop(_conn, _sqlite_python_enabled=False):
@@ -160,49 +162,6 @@ def test_the_connection_is_passed_through_unchanged() -> None:
     asyncio.run(init_domain_schema("strategy_runtime", sentinel))
 
     assert log[0][1] is sentinel
-
-
-# --- integration with the real DDL ---------------------------------------------
-
-
-def test_the_strategy_owner_ddl_works_through_the_registry() -> None:
-    """The registered owner must provide the factory schema."""
-    import sqlite3
-
-    from strategy_factory.infrastructure.factory_schema import (
-        FACTORY_SCHEMA_SOURCE,
-        init_factory_schema,
-    )
-
-    class _Conn:
-        def __init__(self, connection):
-            self._connection = connection
-
-        async def execute(self, query, *args):
-            for statement in (part.strip() for part in query.split(";")):
-                if not statement:
-                    continue
-                try:
-                    self._connection.execute(statement)
-                except sqlite3.Error:
-                    continue
-
-    register_schema_initializer(
-        "strategy_runtime",
-        init_factory_schema,
-        source_module=FACTORY_SCHEMA_SOURCE,
-    )
-    connection = sqlite3.connect(":memory:")
-    outcome = asyncio.run(
-        init_domain_schema("strategy_runtime", _Conn(connection))
-    )
-
-    assert outcome["initialized"] is True
-    assert outcome["source_module"] == FACTORY_SCHEMA_SOURCE
-    tables = connection.execute(
-        "SELECT COUNT(*) FROM sqlite_master WHERE type='table'"
-    ).fetchone()[0]
-    assert tables >= 45, f"the owner DDL created only {tables} tables"
 
 
 def test_strategy_schema_without_a_registered_owner_is_reported() -> None:

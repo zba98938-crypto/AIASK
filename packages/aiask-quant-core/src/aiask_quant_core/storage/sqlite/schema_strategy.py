@@ -14,11 +14,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from .schema_providers import get_schema_initializer
+from .schema_providers import get_schema_initializer, schema_source
 
 
-#: Where the DDL physically lives.
-_OWNER_MODULE = "strategy_factory.infrastructure.factory_schema_ddl"
 _NAMESPACE = "strategy_runtime"
 
 
@@ -29,7 +27,7 @@ class FactorySchemaUnavailable(ImportError):
         super().__init__(
             "the factory-domain schema is owned by strategy-factory; "
             "register it with "
-            "strategy_factory.infrastructure.factory_schema.register_factory_schema() "
+            "strategy_factory.api.runtime.register_factory_schema() "
             "before initializing the database"
             f"{f': {detail}' if detail else ''}"
         )
@@ -45,9 +43,9 @@ async def init_strategy_tables(conn: Any, sqlite_python_enabled: bool = False) -
     await initializer(conn, sqlite_python_enabled)
 
 
-def schema_owner() -> str:
-    """The module that owns this DDL, for provenance reporting."""
-    return _OWNER_MODULE
+def schema_owner() -> str | None:
+    """Report the actual registered owner, including standalone absence."""
+    return schema_source(_NAMESPACE)
 
 
 __all__ = ["FactorySchemaUnavailable", "init_strategy_tables", "schema_owner"]

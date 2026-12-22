@@ -361,9 +361,7 @@ class KlineMixin:
 
             if rejected_rows:
                 try:
-                    from aiask_quant_core.storage.runtime_hooks import get_rejected_kline_recorder
-
-                    recorder = get_rejected_kline_recorder()
+                    recorder = self.storage_context.rejected_kline_recorder
                     if callable(recorder):
                         recorder(
                             stock_code=code,

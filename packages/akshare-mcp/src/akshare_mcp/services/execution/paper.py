@@ -1,14 +1,16 @@
 """模拟成交、订单事件、风控与账户对账。"""
 
 import json
-import uuid
 import logging
+import uuid
 from datetime import datetime, timezone
-from ..cost_model import build_cost_model
+
+from aiask_quant_core.storage import PaperLedgerRepository, SQLiteAdapter
 from aiask_quant_core.storage.trade_audit_writer import (
-    aggregate_trade_position as _aggregate_trade_position_shared,
     record_trade_position_fill as _record_trade_position_fill_shared,
 )
+
+from ..cost_model import build_cost_model
 
 logger = logging.getLogger(__name__)
 
@@ -198,12 +200,17 @@ def _price_limit_pct(code: str, stock_name: str | None = None) -> float:
         return 0.30
     return 0.10
 
+def _market_reads(db):
+    """Keep the provider contract for non-SQLite hosts."""
+    return db.market if isinstance(db, SQLiteAdapter) else db
+
+
 async def _read_quote_row(code: str, db=None) -> dict:
     """The stock_quotes row for code, whatever its age."""
     normalized_code = _canonical_stock_code(code)
     if db is not None:
         try:
-            getter = getattr(db, "get_latest_quote", None)
+            getter = getattr(_market_reads(db), "get_latest_quote", None)
             quote = await getter(normalized_code) if callable(getter) else None
             if isinstance(quote, dict) and quote:
                 quote_code = _canonical_stock_code(quote.get("code") or quote.get("stock_code") or normalized_code)
@@ -249,7 +256,7 @@ async def _get_previous_close(code: str, db, quote: dict | None = None) -> float
         if prev_close is not None and prev_close > 0:
             return prev_close
     try:
-        klines = await db.get_klines(code, limit=2)
+        klines = await _market_reads(db).get_klines(code, limit=2)
         if klines:
             if len(klines) >= 2:
                 prev_close = _safe_float(klines[-2].get('close'))
@@ -280,16 +287,7 @@ async def validate_price_limit(code: str, price: float | None, db) -> str | None
     return None
 
 async def get_sellable_quantity(conn, account_id: str, code: str) -> int:
-    sellable = await conn.fetchval(
-        """SELECT COALESCE(SUM(
-               CASE WHEN trade_type='buy' AND DATE(trade_time) < CURRENT_DATE THEN quantity
-                    WHEN trade_type='sell' THEN -quantity
-                    ELSE 0 END
-           ), 0)
-           FROM paper_trades
-           WHERE account_id=$1 AND stock_code=$2""",
-        account_id, code
-    )
+    sellable = await PaperLedgerRepository.for_connection(conn).sellable_quantity(account_id, code)
     try:
         return max(int(sellable or 0), 0)
     except Exception as _swallowed:
@@ -297,10 +295,7 @@ async def get_sellable_quantity(conn, account_id: str, code: str) -> int:
         return 0
 
 async def validate_sell_request(conn, account_id: str, code: str, shares: int) -> str | None:
-    existing_pos = await conn.fetchrow(
-        "SELECT * FROM paper_positions WHERE account_id = $1 AND stock_code = $2",
-        account_id, code
-    )
+    existing_pos = await PaperLedgerRepository.for_connection(conn).get_position(account_id, code)
     position_qty = int(existing_pos.get('quantity') or 0) if existing_pos else 0
     if position_qty < shares:
         return '持仓不足，无法卖出'
@@ -311,8 +306,9 @@ async def validate_sell_request(conn, account_id: str, code: str, shares: int) -
 
 async def refresh_account_prices(db, account_id: str) -> list[dict]:
     async with db.acquire() as conn:
-        rows = await conn.fetch("SELECT * FROM paper_positions WHERE account_id=$1", account_id)
-        account = await conn.fetchrow("SELECT * FROM paper_accounts WHERE id = $1", account_id)
+        ledger = PaperLedgerRepository.for_connection(conn)
+        rows = await ledger.positions_for_refresh(account_id)
+        account = await ledger.get_paper_account(account_id)
 
     positions = [dict(row) for row in rows]
     if not positions:
@@ -343,6 +339,7 @@ async def refresh_account_prices(db, account_id: str) -> list[dict]:
     updated_count = 0
     unchanged_count = 0
     async with db.acquire() as conn:
+        ledger = PaperLedgerRepository.for_connection(conn)
         for row in positions:
             price = None
             quote = quote_map.get(_canonical_stock_code(row.get('stock_code')))
@@ -361,11 +358,8 @@ async def refresh_account_prices(db, account_id: str) -> list[dict]:
             cost_price = float(row.get('cost_price') or 0)
             market_value = price * quantity
             profit_rate = ((price - cost_price) / cost_price) if cost_price else 0.0
-            await conn.execute(
-                """UPDATE paper_positions
-                   SET quantity=$1, current_price=$2, market_value=$3, profit_rate=$4, updated_at=CURRENT_TIMESTAMP
-                   WHERE account_id=$5 AND stock_code=$6""",
-                quantity, price, market_value, profit_rate, account_id, row.get('stock_code')
+            await ledger.mark_position(
+                account_id, row.get('stock_code'), quantity, price, market_value, profit_rate,
             )
             refreshed = {
                 **row,
@@ -395,54 +389,28 @@ async def refresh_account_prices(db, account_id: str) -> list[dict]:
 async def ensure_account(user_id: str, db) -> str:
     """确保用户有默认账户，没有则自动创建"""
     async with db.acquire() as conn:
-        account = await conn.fetchrow(
-            "SELECT id FROM paper_accounts WHERE user_id = $1 AND COALESCE(status, 'active') <> 'archived' ORDER BY created_at LIMIT 1",
-            user_id
-        )
+        ledger = PaperLedgerRepository.for_connection(conn)
+        account = await ledger.active_account_for_user(user_id)
         if account:
             return account['id']
         account_id = str(uuid.uuid4())[:8]
-        await conn.execute(
-            """INSERT INTO paper_accounts (id, user_id, name, initial_capital, current_capital, total_value, created_at)
-               VALUES ($1, $2, $3, $4, $4, $4, CURRENT_TIMESTAMP)""",
-            account_id, user_id, f'默认账户_{user_id}', 100000
-        )
+        await ledger.create_default_account(account_id, user_id, f'默认账户_{user_id}', 100000)
         return account_id
 
 
 async def _sync_account_from_ledger(conn, account_id: str) -> dict:
     """以 paper_trades + paper_positions 为唯一事实源回算账户现金与总资产。"""
-    account = await conn.fetchrow("SELECT * FROM paper_accounts WHERE id = $1", account_id)
+    ledger = PaperLedgerRepository.for_connection(conn)
+    account = await ledger.get_paper_account(account_id)
     if not account:
         raise ValueError("账户不存在")
 
     initial_capital = float(account.get('initial_capital') or 0.0)
-    cash_delta = await conn.fetchval(
-        """
-        SELECT COALESCE(SUM(
-            CASE
-                WHEN trade_type = 'buy' THEN -(amount + COALESCE(commission, 0))
-                WHEN trade_type = 'sell' THEN (amount - COALESCE(commission, 0))
-                ELSE 0
-            END
-        ), 0)
-        FROM paper_trades
-        WHERE account_id = $1
-        """,
-        account_id,
-    )
-    market_value = await conn.fetchval(
-        "SELECT COALESCE(SUM(market_value), 0) FROM paper_positions WHERE account_id = $1",
-        account_id,
-    )
+    cash_delta = await ledger.trade_cash_delta(account_id)
+    market_value = await ledger.positions_market_value(account_id)
     current_capital = initial_capital + float(cash_delta or 0.0)
     total_value = current_capital + float(market_value or 0.0)
-    await conn.execute(
-        "UPDATE paper_accounts SET current_capital=$1, total_value=$2, updated_at=CURRENT_TIMESTAMP WHERE id=$3",
-        current_capital,
-        total_value,
-        account_id,
-    )
+    await ledger.set_account_totals(account_id, current_capital, total_value)
     return {
         'account_id': account_id,
         'initial_capital': initial_capital,
@@ -495,17 +463,9 @@ def _collect_position_reconcile_reasons(
 
 
 async def _build_reconciled_positions(conn, db, account_id: str, *, refresh_prices: bool) -> tuple[list[dict], list[dict]]:
-    existing_rows = [
-        dict(row)
-        for row in await conn.fetch(
-            "SELECT * FROM paper_positions WHERE account_id=$1 ORDER BY stock_code",
-            account_id,
-        )
-    ]
-    trades = await conn.fetch(
-        "SELECT * FROM paper_trades WHERE account_id=$1 ORDER BY trade_time, created_at, id",
-        account_id,
-    )
+    ledger = PaperLedgerRepository.for_connection(conn)
+    existing_rows = await ledger.list_paper_positions(account_id)
+    trades = await ledger.list_account_trades(account_id)
     if not trades:
         return existing_rows, []
 
@@ -578,35 +538,10 @@ async def _build_reconciled_positions(conn, db, account_id: str, *, refresh_pric
     return existing_rows, rebuilt_rows
 
 
-async def _persist_reconciled_positions(conn, account_id: str, rows: list[dict]) -> None:
-    await conn.execute("DELETE FROM paper_positions WHERE account_id=$1", account_id)
-    for row in rows:
-        await conn.execute(
-            """INSERT INTO paper_positions
-               (account_id, stock_code, stock_name, quantity, cost_price, current_price, market_value, profit_rate, created_at, updated_at)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
-               ON CONFLICT (account_id, stock_code) DO UPDATE SET
-                   stock_name=EXCLUDED.stock_name,
-                   quantity=EXCLUDED.quantity,
-                   cost_price=EXCLUDED.cost_price,
-                   current_price=EXCLUDED.current_price,
-                   market_value=EXCLUDED.market_value,
-                   profit_rate=EXCLUDED.profit_rate,
-                   updated_at=CURRENT_TIMESTAMP""",
-            account_id,
-            row.get('stock_code'),
-            row.get('stock_name'),
-            int(row.get('quantity') or 0),
-            float(row.get('cost_price') or 0.0),
-            float(row.get('current_price') or 0.0),
-            float(row.get('market_value') or 0.0),
-            float(row.get('profit_rate') or 0.0),
-        )
-
-
 async def reconcile_account_state(db, account_id: str, *, refresh_prices: bool = True, force: bool = False) -> dict:
     async with db.acquire() as conn:
-        account = await conn.fetchrow("SELECT * FROM paper_accounts WHERE id=$1", account_id)
+        ledger = PaperLedgerRepository.for_connection(conn)
+        account = await ledger.get_paper_account(account_id)
         if not account:
             raise ValueError("账户不存在")
         account_snapshot = dict(account)
@@ -624,7 +559,7 @@ async def reconcile_account_state(db, account_id: str, *, refresh_prices: bool =
         before_cash = float(account_snapshot.get('current_capital') or 0.0)
         before_total_value = float(account_snapshot.get('total_value') or 0.0)
         if force or reasons:
-            await _persist_reconciled_positions(conn, account_id, rebuilt_rows)
+            await ledger.replace_positions(account_id, rebuilt_rows)
         ledger_snapshot = await _sync_account_from_ledger(conn, account_id)
         after_cash = float(ledger_snapshot.get('current_capital') or 0.0)
         after_total_value = float(ledger_snapshot.get('total_value') or 0.0)
@@ -647,117 +582,6 @@ async def reconcile_account_state(db, account_id: str, *, refresh_prices: bool =
         'total_value_after': after_total_value,
         'positions': rebuilt_rows if (force or reasons) else existing_rows,
     }
-
-
-def _aggregate_trade_position(existing: dict | None, fills: list[dict]) -> dict:
-    return _aggregate_trade_position_shared(existing, fills)
-
-
-async def _upsert_trade_position_snapshot(conn, payload: dict) -> None:
-    try:
-        await conn.execute(
-            """
-            INSERT INTO strategy_trade_positions
-                (position_id, strategy_id, account_id, signal_id, code, direction, status,
-                 entry_order_id, exit_order_id, entry_trade_id, exit_trade_id,
-                 entry_shares, exit_shares, remaining_shares,
-                 entry_amount, exit_amount, entry_commission, exit_commission,
-                 realized_pnl, realized_return, pnl_conversion_efficiency,
-                 execution_conversion_efficiency, trade_expectancy, audit_eligible,
-                 opened_at, closed_at, last_trade_time, created_at, updated_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7,
-                    $8, $9, $10, $11,
-                    $12, $13, $14,
-                    $15, $16, $17, $18,
-                    $19, $20, $21,
-                    $22, $23, $24,
-                    $25, $26, $27, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-            ON CONFLICT (position_id) DO UPDATE SET
-                strategy_id = COALESCE(EXCLUDED.strategy_id, strategy_trade_positions.strategy_id),
-                account_id = COALESCE(EXCLUDED.account_id, strategy_trade_positions.account_id),
-                signal_id = COALESCE(EXCLUDED.signal_id, strategy_trade_positions.signal_id),
-                code = COALESCE(EXCLUDED.code, strategy_trade_positions.code),
-                direction = COALESCE(EXCLUDED.direction, strategy_trade_positions.direction),
-                status = EXCLUDED.status,
-                entry_order_id = EXCLUDED.entry_order_id,
-                exit_order_id = EXCLUDED.exit_order_id,
-                entry_trade_id = EXCLUDED.entry_trade_id,
-                exit_trade_id = EXCLUDED.exit_trade_id,
-                entry_shares = EXCLUDED.entry_shares,
-                exit_shares = EXCLUDED.exit_shares,
-                remaining_shares = EXCLUDED.remaining_shares,
-                entry_amount = EXCLUDED.entry_amount,
-                exit_amount = EXCLUDED.exit_amount,
-                entry_commission = EXCLUDED.entry_commission,
-                exit_commission = EXCLUDED.exit_commission,
-                realized_pnl = EXCLUDED.realized_pnl,
-                realized_return = EXCLUDED.realized_return,
-                pnl_conversion_efficiency = EXCLUDED.pnl_conversion_efficiency,
-                execution_conversion_efficiency = EXCLUDED.execution_conversion_efficiency,
-                trade_expectancy = EXCLUDED.trade_expectancy,
-                audit_eligible = EXCLUDED.audit_eligible,
-                opened_at = EXCLUDED.opened_at,
-                closed_at = EXCLUDED.closed_at,
-                last_trade_time = EXCLUDED.last_trade_time,
-                updated_at = CURRENT_TIMESTAMP
-            """,
-            str(payload.get("position_id") or ""),
-            payload.get("strategy_id"),
-            payload.get("account_id"),
-            payload.get("signal_id"),
-            payload.get("code"),
-            payload.get("direction") or "long",
-            payload.get("status") or "pending_entry",
-            payload.get("entry_order_id"),
-            payload.get("exit_order_id"),
-            payload.get("entry_trade_id"),
-            payload.get("exit_trade_id"),
-            payload.get("entry_shares"),
-            payload.get("exit_shares"),
-            payload.get("remaining_shares"),
-            payload.get("entry_amount"),
-            payload.get("exit_amount"),
-            payload.get("entry_commission"),
-            payload.get("exit_commission"),
-            payload.get("realized_pnl"),
-            payload.get("realized_return"),
-            payload.get("pnl_conversion_efficiency"),
-            payload.get("execution_conversion_efficiency"),
-            payload.get("trade_expectancy"),
-            payload.get("audit_eligible"),
-            payload.get("opened_at"),
-            payload.get("closed_at"),
-            payload.get("last_trade_time"),
-        )
-    except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:720: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-        return
-
-
-async def _refresh_trade_position_from_fills(conn, position_id: str) -> None:
-    if not position_id:
-        return
-    try:
-        fills = await conn.fetch(
-            """
-            SELECT * FROM strategy_trade_position_fills
-            WHERE position_id=$1
-            ORDER BY trade_time ASC, created_at ASC, fill_id ASC
-            """,
-            str(position_id),
-        )
-        if not fills:
-            return
-        existing = await conn.fetchrow(
-            "SELECT * FROM strategy_trade_positions WHERE position_id=$1",
-            str(position_id),
-        )
-        payload = _aggregate_trade_position(dict(existing or {}), [dict(item) for item in fills])
-        payload["position_id"] = str(position_id)
-        await _upsert_trade_position_snapshot(conn, payload)
-    except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:745: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-        return
 
 
 async def _record_trade_position_fill(
@@ -815,7 +639,8 @@ async def fill_order(conn, account_id: str, code: str, trade_type: str,
     trade_id = order_id or str(uuid.uuid4())[:8]
     linked_position_id = str(position_id or "").strip() or trade_id
 
-    account = await conn.fetchrow("SELECT * FROM paper_accounts WHERE id = $1", account_id)
+    ledger = PaperLedgerRepository.for_connection(conn)
+    account = await ledger.get_paper_account(account_id)
     if not account:
         raise ValueError("账户不存在")
 
@@ -835,17 +660,12 @@ async def fill_order(conn, account_id: str, code: str, trade_type: str,
                 f"required {required_cash:.2f} > available {available_cash:.2f}"
             )
 
-    existing_pos = await conn.fetchrow(
-        "SELECT * FROM paper_positions WHERE account_id = $1 AND stock_code = $2",
-        account_id, code
-    )
+    existing_pos = await ledger.get_position(account_id, code)
 
-    await conn.execute(
-        """INSERT INTO paper_trades
-           (id, account_id, stock_code, stock_name, trade_type, price, quantity, amount, commission,
-            strategy_id, source_order_id, signal_id, position_id, trade_time, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""",
-        trade_id, account_id, code, code, trade_type, price, shares, amount, commission, strategy_id, source_order_id, signal_id, linked_position_id
+    await ledger.insert_execution_trade(
+        trade_id=trade_id, account_id=account_id, code=code, trade_type=trade_type, price=price,
+        shares=shares, amount=amount, commission=commission, strategy_id=strategy_id,
+        source_order_id=source_order_id, signal_id=signal_id, position_id=linked_position_id,
     )
 
     if trade_type == 'buy':
@@ -856,21 +676,11 @@ async def fill_order(conn, account_id: str, code: str, trade_type: str,
             new_cost = ((old_cost * old_qty) + amount) / new_qty if new_qty > 0 else price
             market_value = price * new_qty
             profit_rate = ((price - new_cost) / new_cost) if new_cost else 0.0
-            await conn.execute(
-                """UPDATE paper_positions
-                   SET quantity=$1, cost_price=$2, current_price=$3,
-                       market_value=$4, profit_rate=$5, updated_at=CURRENT_TIMESTAMP
-                   WHERE account_id=$6 AND stock_code=$7""",
-                new_qty, new_cost, price, market_value, profit_rate, account_id, code
+            await ledger.update_position_cost(
+                account_id, code, new_qty, new_cost, price, market_value, profit_rate,
             )
         else:
-            await conn.execute(
-                """INSERT INTO paper_positions
-                   (account_id, stock_code, stock_name, quantity, cost_price, current_price, market_value, profit_rate, created_at, updated_at)
-                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)""",
-                account_id, code, code, shares, price, price, amount, 0.0
-            )
-        capital_delta = -(amount + commission)
+            await ledger.open_position(account_id, code, shares, price, amount)
     else:
         old_qty = int(existing_pos.get('quantity') or 0)
         old_cost = float(existing_pos.get('cost_price') or 0)
@@ -878,18 +688,9 @@ async def fill_order(conn, account_id: str, code: str, trade_type: str,
         if new_qty > 0:
             market_value = price * new_qty
             profit_rate = ((price - old_cost) / old_cost) if old_cost else 0.0
-            await conn.execute(
-                """UPDATE paper_positions
-                   SET quantity=$1, current_price=$2, market_value=$3, profit_rate=$4, updated_at=CURRENT_TIMESTAMP
-                   WHERE account_id=$5 AND stock_code=$6""",
-                new_qty, price, market_value, profit_rate, account_id, code
-            )
+            await ledger.mark_position(account_id, code, new_qty, price, market_value, profit_rate)
         else:
-            await conn.execute(
-                "DELETE FROM paper_positions WHERE account_id=$1 AND stock_code=$2",
-                account_id, code
-            )
-        capital_delta = amount - commission
+            await ledger.remove_position(account_id, code)
 
     await _sync_account_from_ledger(conn, account_id)
     await _record_trade_position_fill(
@@ -918,7 +719,8 @@ async def ensure_positions_consistency(db, account_id: str) -> list[dict]:
 
 async def check_risk_before_buy(conn, account_id: str, code: str, amount: float) -> str | None:
     """买入前风控检查，返回拒绝原因或 None（通过）。"""
-    account = await conn.fetchrow("SELECT * FROM paper_accounts WHERE id = $1", account_id)
+    ledger = PaperLedgerRepository.for_connection(conn)
+    account = await ledger.get_paper_account(account_id)
     if not account:
         return "账户不存在"
     rules = account.get('risk_rules') or {}
@@ -948,7 +750,7 @@ async def get_price(code: str, db):
     if price is not None and price > 0:
         return price
     try:
-        klines = await db.get_klines(code, limit=1)
+        klines = await _market_reads(db).get_klines(code, limit=1)
         if klines:
             return klines[0].get('close')
     except Exception as e:
@@ -968,10 +770,8 @@ async def record_order_event(conn, order_id: str, event_type: str,
             code=code,
             payload=payload,
         )
-        await conn.execute(
-            """INSERT INTO order_events (order_id, account_id, code, event_type, payload, created_at)
-               VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP)""",
-            str(order_id), account_id, code, event_type, json.dumps(event_object)
+        await PaperLedgerRepository.for_connection(conn).append_order_event(
+            str(order_id), account_id, code, event_type, event_object,
         )
     except Exception as e:
         logger.debug("[PaperTrading] 记录 order_events 失败: %s", e)
