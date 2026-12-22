@@ -11,6 +11,8 @@ import os
 from datetime import date, datetime, timezone
 from typing import Any, Optional
 
+from strategy_factory.api.incubation import IncubationWriteCount
+
 from .observation_lifecycle_policy import ObservationLifecyclePolicy
 
 logger = logging.getLogger(__name__)
@@ -62,6 +64,14 @@ def _json_safe(value: Any) -> Any:
     if isinstance(value, tuple):
         return [_json_safe(item) for item in value]
     return value
+
+
+class MetricWriteError(RuntimeError):
+    """A failed metric operation with a known or unconfirmed write count."""
+
+    def __init__(self, message: str, *, metrics_recorded: int | None = None):
+        super().__init__(message)
+        self.metrics_recorded = metrics_recorded
 
 
 class MetricsRecorder:
@@ -171,6 +181,8 @@ class MetricsRecorder:
                 saved = await db.save_strategy_incubation_metric(
                     sid, today, metric
                 )
+                if saved is None:
+                    raise RuntimeError("no saved record")
                 logger.debug(
                     "MetricsRecorder: saved metric for %s on %s",
                     sid,
@@ -181,9 +193,22 @@ class MetricsRecorder:
                 logger.warning(
                     "MetricsRecorder: save failed for %s: %s", sid, exc
                 )
-                raise RuntimeError(f"incubation_metric_write_failed: {exc}") from exc
+                # A failed acknowledgement may follow a committed upsert. A
+                # subsequent empty read is authoritative, an existing row may
+                # also be from an earlier run and does not prove this write.
+                confirmed = None
+                read_latest = getattr(db, "get_latest_strategy_incubation_metric", None)
+                if callable(read_latest):
+                    try:
+                        if await read_latest(sid) is None:
+                            confirmed = 0
+                    except Exception as read_error:
+                        logger.warning("Metric write readback failed for %s: %s", sid, read_error)
+                raise MetricWriteError(
+                    f"incubation_metric_write_failed: {exc}", metrics_recorded=confirmed,
+                ) from exc
 
-        raise RuntimeError("incubation_metric_store_unavailable")
+        raise MetricWriteError("incubation_metric_store_unavailable", metrics_recorded=0)
 
     async def record_batch(
         self,
@@ -205,7 +230,7 @@ class MetricsRecorder:
         Returns:
             批量记录结果摘要
         """
-        recorded = 0
+        recorded = IncubationWriteCount()
         failed = 0
 
         for strategy in strategies:
@@ -217,16 +242,18 @@ class MetricsRecorder:
                 )
             except Exception as exc:
                 logger.warning("MetricsRecorder: batch write failed for %s: %s", sid, exc)
+                if getattr(exc, "metrics_recorded", None) != 0:
+                    recorded.unknown("metrics_partial_writes_unknown")
                 failed += 1
                 continue
             if result is not None:
-                recorded += 1
+                recorded.confirmed += 1
             else:
                 failed += 1
 
         return {
             "total": len(strategies),
-            "recorded": recorded,
+            **recorded.fields("recorded"),
             "failed": failed,
             "metric_date": str(metric_date or date.today()),
         }

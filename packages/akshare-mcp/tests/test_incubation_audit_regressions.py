@@ -313,3 +313,28 @@ async def test_metric_batch_counts_real_storage_errors_as_failures(store, monkey
     result = await MetricsRecorder().record_batch(store, [{"id": "s1"}], {})
     assert result["recorded"] == 0
     assert result["failed"] == 1
+
+
+@pytest.mark.asyncio
+async def test_metric_persisted_before_unacknowledged_result_is_not_a_confirmed_zero(store, monkeypatch):
+    runner = runner_for(store, monkeypatch)
+    runner._metrics_recorder = MetricsRecorder()
+    save = store.save_strategy_incubation_metric
+
+    async def commit_then_disconnect(*args):
+        await save(*args)
+        raise RuntimeError("connection lost after commit")
+
+    monkeypatch.setattr(store, "save_strategy_incubation_metric", commit_then_disconnect)
+    runtime = build_incubation_runtime(support=IncubationFactoryRunnerAdapter(runner))
+    result = await runtime.run_once()
+    assert result["status"] == "failed"
+    assert result["verification"]["metrics_recorded"] is None
+    assert result["verification"]["metrics_recorded_reason"]
+    assert runner._run_pipeline.await_args.kwargs["strategies"] == []
+    assert store.connection.execute("SELECT count(*) FROM strategy_incubation_metrics").fetchone()[0] == 1
+    monkeypatch.setattr(store, "save_strategy_incubation_metric", save)
+    retry = await runtime.run_once()
+    assert retry["status"] == "completed"
+    assert retry["verification"]["metrics_recorded"] == 1
+    assert store.connection.execute("SELECT count(*) FROM strategy_incubation_metrics").fetchone()[0] == 1

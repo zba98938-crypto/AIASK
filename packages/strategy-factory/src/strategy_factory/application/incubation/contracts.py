@@ -13,7 +13,7 @@ class IncubationPhaseResult:
 
     phase_name: str
     success: bool
-    strategies_processed: int
+    strategies_processed: int | None
     duration_sec: float
     error: str | None = None
     metadata: dict[str, Any] | None = None
@@ -52,11 +52,11 @@ class IncubationRunSummary:
     duration_sec: float
     status: str  # 'completed', 'partial', 'failed'
     phases: list[IncubationPhaseResult]
-    strategies_intake: int
+    strategies_intake: int | None
     strategies_verified: int
-    strategies_promoted: int
-    paper_orders_filled: int
-    paper_orders_rejected: int
+    strategies_promoted: int | None
+    paper_orders_filled: int | None
+    paper_orders_rejected: int | None
     phase_failures: list[dict[str, Any]]
     error: str | None = None
 
