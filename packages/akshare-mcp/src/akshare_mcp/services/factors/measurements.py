@@ -293,4 +293,3 @@ def _compute_scalar_factor_bundle(
             reasons["reversal"] = "insufficient_history"
 
     return factor_values
-

@@ -144,8 +144,13 @@ async def test_each_real_runner_publishes_its_result_to_the_worker(db, tmp_path,
     )
     if factory == "strategy_factory":
         body += (
-            "module.StrategyFactoryRunner=lambda **kwargs: FakeRuntime()\n"
+            "closed=[]\n"
+            "async def close(): closed.append(True)\n"
+            "runtime=FakeRuntime()\n"
+            "runtime.aclose=close\n"
+            "module.StrategyFactoryRunner=lambda **kwargs: runtime\n"
             "assert asyncio.run(module._run_async(module.parse_args(['--once','--json']))) == 0\n"
+            "assert closed == [True]\n"
         )
     elif factory == "factor_mining":
         body += (
@@ -169,8 +174,9 @@ async def test_each_real_runner_publishes_its_result_to_the_worker(db, tmp_path,
     monkeypatch.setattr(worker, "get_db", lambda: db)
     monkeypatch.setattr(worker, "_runner_command", lambda *args: [sys.executable, str(shim)])
     run = await db.request_factory_run({"factory": factory, "idempotency_key": "real-runner"})
-    assert await worker._execute(run["run_id"]) == 0
+    exit_code = await worker._execute(run["run_id"])
     result = await db.get_factory_run(run["run_id"])
+    assert exit_code == 0, (result.get("error"), result.get("stderr_tail"))
     assert result["status"] == "partial", result
     assert result["raw_status"] == "partial"
     assert result["error"] == "provider unavailable"

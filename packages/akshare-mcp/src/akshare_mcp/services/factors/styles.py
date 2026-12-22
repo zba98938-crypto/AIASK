@@ -42,4 +42,3 @@ def _extract_style_exposures(
         "market_cap": market_cap,
         "beta": beta,
     }
-
