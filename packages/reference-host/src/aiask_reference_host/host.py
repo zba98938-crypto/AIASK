@@ -25,6 +25,8 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+
+from aiask_quant_core.runtime_paths import project_path, runtime_path
 from typing import Any
 
 from aiask_skills import bundle_path
@@ -75,9 +77,10 @@ class ReferenceHost:
             if explicit_root
             else None
         )
-        self.state_dir = Path(
-            state_dir or (Path.home() / ".aiask" / "reference-host")
-        ).expanduser()
+        self.state_dir = (
+            project_path(state_dir, name="state_dir") if state_dir
+            else runtime_path("reference-host")
+        )
         self.skills_dir = Path(skills_dir).expanduser() if skills_dir else bundle_path()
         self.python = python or sys.executable
 

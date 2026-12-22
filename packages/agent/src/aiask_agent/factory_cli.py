@@ -22,6 +22,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from aiask_quant_core.runtime_paths import resolve_sqlite_path_with_source, runtime_home as default_runtime_home
 from strategy_factory.api.runner_commands import (
     ALL_RUNNERS,
     FACTORY_RUNNERS,
@@ -277,24 +278,10 @@ def cmd_evidence(args: argparse.Namespace) -> RunEnvelope:
             return Path.home() / ".aiask" / "akshare_mcp.sqlite3", "legacy_db_flag"
         if explicit:
             return Path(explicit).expanduser(), "cli_arg"
-        aiask_env = os.getenv("AIASK_SQLITE_PATH")
-        if aiask_env:
-            return Path(aiask_env).expanduser(), "AIASK_SQLITE_PATH"
-        akshare_env = os.getenv("AKSHARE_MCP_SQLITE_PATH")
-        if akshare_env:
-            return Path(akshare_env).expanduser(), "AKSHARE_MCP_SQLITE_PATH"
-        # Authoritative runtime database: ~/.aiask/data/db/akshare_mcp.sqlite3
-        # (via AIASK_RUNTIME_HOME). NOT the legacy 0-row shell at
-        # ~/.aiask/akshare_mcp.sqlite3 — use --legacy-db only if you must.
-        try:
-            from aiask_quant_core.runtime_paths import resolve_sqlite_path_with_source
-            path, source = resolve_sqlite_path_with_source("akshare_mcp.sqlite3")
-            return path, f"runtime_paths({source})"
-        except Exception:
-            # Fallback: the same canonical directory via the agent's own resolver
-            from aiask_agent.adapters._runtime_paths import configured_sqlite_path
-            path, _ = configured_sqlite_path("akshare_mcp.sqlite3")
-            return path, "agent_runtime_paths_fallback"
+        path, source = resolve_sqlite_path_with_source()
+        if source in {"AIASK_SQLITE_PATH", "AKSHARE_MCP_SQLITE_PATH"}:
+            return path, source
+        return path, f"runtime_paths({source})"
 
     envelope = RunEnvelope.start("factory_evidence")
     path, path_source = _resolve_default_sqlite_path(args.sqlite_path)
@@ -340,7 +327,7 @@ def cmd_ops_status(args: argparse.Namespace) -> RunEnvelope:
 
     explicit = getattr(args, "runtime_home", "") or os.getenv("AIASK_RUNTIME_HOME") or ""
     runtime_home = (
-        Path(explicit).expanduser() if explicit else Path.home() / ".aiask"
+        Path(explicit).expanduser() if explicit else default_runtime_home()
     )
     envelope.data["runtime_home"] = str(runtime_home)
 

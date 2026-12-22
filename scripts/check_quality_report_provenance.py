@@ -42,7 +42,12 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve()
 REPO_ROOT = SCRIPT.parents[1]
 
-DEFAULT_DB = Path.home() / ".aiask" / "data" / "db" / "akshare_mcp.sqlite3"
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from _integration_paths import default_sqlite_path
+
+
+DEFAULT_DB = default_sqlite_path()
 CURRENT_CONTRACT = "2026-10-v1"
 UNVERIFIED = "pre_fix_unverified"
 
@@ -50,13 +55,7 @@ UNVERIFIED = "pre_fix_unverified"
 def _resolve_db(explicit: str | None) -> Path:
     if explicit:
         return Path(explicit).expanduser()
-    import os
-
-    for key in ("AIASK_SQLITE_PATH", "AKSHARE_MCP_SQLITE_PATH"):
-        raw = str(os.getenv(key) or "").strip()
-        if raw:
-            return Path(raw).expanduser()
-    return DEFAULT_DB
+    return default_sqlite_path()
 
 
 def _load_json(raw) -> dict:

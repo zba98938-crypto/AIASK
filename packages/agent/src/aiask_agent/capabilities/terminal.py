@@ -4,6 +4,8 @@ import os
 import shlex
 import sys
 import tempfile
+
+from aiask_quant_core.runtime_paths import runtime_temp_dir
 from pathlib import Path
 from typing import Any
 
@@ -211,7 +213,7 @@ def build_terminal_handlers(
                     return payload
             if command.lower().startswith("aiask-allow "):
                 command = command[len("aiask-allow ") :].strip()
-            backend_info = backend_status(backend)
+            backend_status(backend)
             if session_id:
                 session_cwds[session_id] = cwd_value
             timeout = bounded_float(arguments.get("timeout_seconds"), default=30.0, minimum=1.0, maximum=300.0)
@@ -346,7 +348,7 @@ def build_terminal_handlers(
                 rationale="Python code execution requires ActionIntent confirmation.",
                 error="python code execution requires ActionIntent confirmation",
             )
-        with tempfile.TemporaryDirectory(prefix="aiask_agent_code_") as tmp:
+        with tempfile.TemporaryDirectory(dir=runtime_temp_dir(), prefix="aiask_agent_code_") as tmp:
             script = Path(tmp) / "snippet.py"
             script.write_text(code, encoding="utf-8")
             next_args = dict(arguments)

@@ -31,33 +31,25 @@ with Python `>=3.10`.
 
 ## Setup
 
-Development uses one conda environment, `aiask` (Python 3.13). See `CLAUDE.md`
-for the rule and the reason. Install the local packages editable in dependency
-order:
+The default market database is `.aiask-local/runtime/data/db/akshare_mcp.sqlite3`.
+The task board lives beside it and Agent state lives under `.aiask-local/agent`.
+A worktree inside `.worktrees/` shares the containing project's private storage.
+See [project-local storage](docs/ops/project-local-state.md).
+
+For development, select this checkout's eight packages and use the existing
+Conda interpreter as a read-only tool.
 
 ```bash
-/opt/miniconda3/envs/aiask/bin/python -m pip install \
-  -e packages/aiask-quant-core \
-  -e packages/strategy-factory \
-  -e packages/akshare-mcp \
-  -e packages/data-mcp \
-  -e packages/finance-mcp-servers \
-  -e packages/aiask-skills \
-  -e packages/reference-host \
-  -e packages/agent
-```
-
-For a standalone deployment, install in the order above (`aiask-quant-core`
-first, it is the base dependency) into any Python 3.12/3.13 environment — a
-conda env is the supported form — and optionally set:
-
-```bash
-export AIASK_CONDA_ENV=aiask                       # conda env name to look for
-# export AIASK_VENV_PYTHON=/path/to/python         # or name it outright
 export AIASK_PROJECT_ROOT="$PWD"
-export AIASK_SQLITE_PATH="$HOME/.aiask/data/db/akshare_mcp.sqlite3"
-export AKSHARE_MCP_SQLITE_PATH="$HOME/.aiask/data/db/akshare_mcp.sqlite3"
+export AIASK_FACTORY_PYTHON=/opt/miniconda3/envs/aiask/bin/python
+source "$AIASK_PROJECT_ROOT/scripts/project_runtime.sh"
+"$AIASK_FACTORY_PYTHON" -B -m strategy_factory.cli.supervisor --dry-run
 ```
+
+Install wheels into a dedicated Python 3.12 or 3.13 Conda prefix under
+`.aiask-local/envs/`. A prefix inside `.aiask-local/` can discover the project
+independently of the current directory. An independently installed host must
+set `AIASK_PROJECT_ROOT` to the project path.
 
 `scripts/run_mcp_stdio.py` resolves the AIASK interpreter in this order:
 `AIASK_VENV_PYTHON`, then an isolated venv at `$AIASK_RUNTIME_HOME/venv`, then
@@ -65,8 +57,7 @@ the conda env named by `AIASK_CONDA_ENV`. If none is found it fails closed
 instead of running under an arbitrary Python. The `.claude/mcp-servers-recommended.json`
 manifest launches every shipped server this way.
 
-All configuration variables are documented in `env.example`. Do not put real
-secrets in this repository.
+All configuration variables are documented in `env.example`. Keep secrets out of version control.
 
 ## Data sources
 

@@ -35,7 +35,8 @@ def _setup_logging(verbose: bool) -> None:
 def _status_path() -> Path:
     explicit = str(os.getenv("AIASK_SIGNAL_TRACKER_STATUS_PATH") or "").strip()
     if explicit:
-        return Path(explicit).expanduser()
+        from aiask_quant_core.runtime_paths import project_path
+        return project_path(explicit, name="AIASK_SIGNAL_TRACKER_STATUS_PATH")
     base = runtime_home()
     return base / "run" / "signal_tracker.status.json"
 

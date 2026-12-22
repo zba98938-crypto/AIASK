@@ -7,6 +7,8 @@ import os
 import socket
 import sys
 import tempfile
+
+from aiask_quant_core.runtime_paths import runtime_temp_dir
 import time
 from pathlib import Path
 from typing import Any
@@ -182,7 +184,7 @@ class _RuntimeCodeToolsMixin:
         tool_call_log: list[dict[str, Any]] = []
         tool_call_count = 0
 
-        with tempfile.TemporaryDirectory(prefix="aiask_agent_code_") as tmp:
+        with tempfile.TemporaryDirectory(dir=runtime_temp_dir(), prefix="aiask_agent_code_") as tmp:
             tmp_path = Path(tmp)
             module_path = tmp_path / "aiask_tools.py"
             script_path = tmp_path / "snippet.py"

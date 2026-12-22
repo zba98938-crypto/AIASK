@@ -9,6 +9,8 @@ import math
 import os
 from pathlib import Path
 import tempfile
+
+from aiask_quant_core.runtime_paths import configured_path, runtime_path
 from typing import Any
 
 
@@ -52,8 +54,10 @@ def write_candidate_archive(run_id: str, phase: str, payload: dict[str, Any]) ->
         separators=(",", ":"), allow_nan=False,
     ).encode("utf-8")
     digest = hashlib.sha256(encoded).hexdigest()
-    runtime = Path(os.getenv("AIASK_RUNTIME_HOME") or Path.home() / ".aiask").expanduser()
-    directory = Path(os.getenv("AIASK_FACTORY_CANDIDATE_ARCHIVE_DIR") or runtime / "artifacts" / "strategy_factory_candidates").expanduser()
+    directory = configured_path(
+        "AIASK_FACTORY_CANDIDATE_ARCHIVE_DIR",
+        runtime_path("artifacts", "strategy_factory_candidates"),
+    )
     directory.mkdir(parents=True, exist_ok=True)
     run_key = hashlib.sha256(str(run_id).encode()).hexdigest()[:24]
     path = directory / f"{run_key}-{digest}.json.gz"

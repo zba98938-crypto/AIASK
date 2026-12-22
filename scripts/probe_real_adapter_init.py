@@ -35,7 +35,8 @@ EXPECTED_TABLES = [
 
 
 async def main() -> int:
-    tmp_dir = Path(tempfile.mkdtemp(prefix="aiask_probe_"))
+    from aiask_quant_core.runtime_paths import runtime_temp_dir
+    tmp_dir = Path(tempfile.mkdtemp(prefix="aiask_probe_", dir=runtime_temp_dir()))
     db_path = tmp_dir / "probe.sqlite3"
     os.environ["AKSHARE_MCP_SQLITE_PATH"] = str(db_path)
     os.environ["AIASK_SQLITE_PATH"] = str(db_path)

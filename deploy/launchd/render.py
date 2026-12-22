@@ -8,6 +8,12 @@ import plistlib
 
 def render(project: Path, python: Path, runtime: Path, output: Path) -> list[Path]:
     """Write fresh files. Never overwrite a prior render or create runtime dirs."""
+    project = project.expanduser().resolve()
+    base = project.parent.parent if project.parent.name == ".worktrees" and (project.parent.parent / ".git").is_dir() else project
+    for name, folder in (("runtime", runtime), ("output", output)):
+        if not folder.expanduser().resolve().is_relative_to(base):
+            raise ValueError(f"{name} must be inside the AIASK project")
+    output = output.expanduser().resolve()
     replacements = {
         "REPLACE_WITH_AIASK_ROOT": str(project.expanduser().resolve()),
         "REPLACE_WITH_AIASK_PYTHON": str(python.expanduser().absolute()),

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
+import runpy
+import subprocess
+import sys
 
 import pytest
 
@@ -44,151 +46,91 @@ def test_direct_script_detection_skips_pytest_import_context(monkeypatch):
     assert rb._is_direct_script_invocation(Path("C:/repo/scripts/factories/run_strategy_factory.py")) is False
 
 
-def test_build_uv_reexec_command_includes_editable_packages(monkeypatch):
+
+@pytest.mark.parametrize("missing", ["numpy", "strategy-factory"])
+def test_missing_runtime_fails_with_remediation_and_never_installs(monkeypatch, tmp_path, missing):
     from strategy_factory import runtime_bootstrap as rb
 
-    monkeypatch.setenv(rb.BOOTSTRAP_PYTHON_ENV_KEY, "3.12")
-    monkeypatch.setenv(rb.BOOTSTRAP_UV_ENV_KEY, "uv")
-    monkeypatch.setenv(rb.BOOTSTRAP_PROJECT_ENV_KEY, "packages/agent")
+    runner = tmp_path / "entry.py"
+    monkeypatch.setattr(sys, "argv", [str(runner), "--once"])
+    monkeypatch.delenv("AIASK_FACTORY_PYTHON", raising=False)
+    monkeypatch.delenv("AIASK_VENV_PYTHON", raising=False)
+    monkeypatch.setattr(rb, "missing_runtime_modules", lambda names: [missing] if missing == "numpy" else [])
+    monkeypatch.setattr(rb, "missing_runtime_distributions", lambda names: [] if missing == "numpy" else [missing])
 
-    command = rb.build_uv_reexec_command(
-        project_root=Path("C:/repo"),
-        script_path=Path("C:/repo/run_strategy_factory.py"),
-        argv=["--once", "--codes", "601288"],
-    )
+    def unexpected(*args, **kwargs):
+        pytest.fail("preflight may not install dependencies or invoke a package manager")
 
-    assert command[:4] == ["uv", "run", "--python", "3.12"]
-    assert command[4:6] == ["--project", str(Path("C:/repo/packages/agent").resolve())]
-    assert "--with-editable" in command
-    assert "packages/strategy-factory" in command
-    assert command[-5:] == [
-        "python",
-        str(Path("C:/repo/run_strategy_factory.py").resolve()),
-        "--once",
-        "--codes",
-        "601288",
-    ]
-
-
-def test_default_editable_packages_exclude_akshare_host_package() -> None:
-    from strategy_factory import runtime_bootstrap as rb
-
-    assert rb.DEFAULT_EDITABLE_PACKAGES == (
-        "packages/strategy-factory",
-        "packages/aiask-quant-core",
-    )
-
-
-def test_ensure_factory_runtime_reexecs_with_uv_when_modules_missing(monkeypatch):
-    from strategy_factory import runtime_bootstrap as rb
-
-    monkeypatch.setattr(rb, "_is_direct_script_invocation", lambda *args, **kwargs: True)
-    monkeypatch.setattr(rb, "missing_runtime_modules", lambda module_names=None: ["numpy"])
-    monkeypatch.setattr(rb, "missing_runtime_distributions", lambda distribution_names=None: [])
-    monkeypatch.setattr(rb.shutil, "which", lambda name: "uv" if name == "uv" else None)
-
-    captured: dict[str, object] = {}
-
-    def _fake_run(command, *, cwd, env, check):
-        captured["command"] = command
-        captured["cwd"] = cwd
-        captured["env"] = env
-        captured["check"] = check
-        return SimpleNamespace(returncode=0)
-
-    monkeypatch.setattr(rb.subprocess, "run", _fake_run)
-
+    monkeypatch.setattr(subprocess, "Popen", unexpected)
+    monkeypatch.setattr(rb.os, "execv", unexpected)
     with pytest.raises(SystemExit) as exc:
-        rb.ensure_factory_runtime(
-            project_root=Path("C:/repo"),
-            script_path=Path("C:/repo/run_strategy_factory.py"),
-            argv=["--once"],
-        )
-
-    assert exc.value.code == 0
-    assert captured["cwd"] == str(Path("C:/repo").resolve())
-    assert captured["env"][rb.BOOTSTRAP_ENV_KEY] == "1"
-    assert captured["command"][:4] == ["uv", "run", "--python", "3.12"]
+        rb.ensure_factory_runtime(tmp_path, runner, argv=["--once"], uv_project="ignored")
+    assert missing in str(exc.value) and sys.executable in str(exc.value)
+    assert "AIASK_FACTORY_PYTHON" in str(exc.value) and "AIASK_VENV_PYTHON" in str(exc.value)
+    assert not list(tmp_path.iterdir())
 
 
-def test_ensure_factory_runtime_reexecs_with_uv_when_distributions_missing(monkeypatch):
+def test_legacy_runtime_preserves_argv_and_reexecs_only_requested_python(monkeypatch, tmp_path):
     from strategy_factory import runtime_bootstrap as rb
 
-    monkeypatch.setattr(rb, "_is_direct_script_invocation", lambda *args, **kwargs: True)
-    monkeypatch.setattr(rb, "missing_runtime_modules", lambda module_names=None: [])
-    monkeypatch.setattr(
-        rb,
-        "missing_runtime_distributions",
-        lambda distribution_names=None: ["strategy-factory"],
-    )
-    monkeypatch.setattr(rb.shutil, "which", lambda name: "uv" if name == "uv" else None)
+    runner = tmp_path / "entry.py"
+    python = str(tmp_path / "chosen interpreter")
+    args = ["--once", "--codes", "601288"]
+    monkeypatch.setenv("AIASK_FACTORY_PYTHON", python)
+    monkeypatch.setenv("AIASK_VENV_PYTHON", "unselected")
+    monkeypatch.setattr(sys, "argv", [str(runner), *args])
+    captured = []
 
-    captured: dict[str, object] = {}
+    def execv(path, argv):
+        captured.append((path, argv))
+        raise SystemExit(0)
 
-    def _fake_run(command, *, cwd, env, check):
-        captured["command"] = command
-        captured["cwd"] = cwd
-        captured["env"] = env
-        captured["check"] = check
-        return SimpleNamespace(returncode=0)
-
-    monkeypatch.setattr(rb.subprocess, "run", _fake_run)
-
+    monkeypatch.setattr(rb.os, "execv", execv)
     with pytest.raises(SystemExit) as exc:
-        rb.ensure_factory_runtime(
-            project_root=Path("C:/repo"),
-            script_path=Path("C:/repo/run_signal_tracker.py"),
-            argv=["--once"],
-            uv_project="packages/agent",
-        )
-
+        rb.ensure_factory_runtime(tmp_path, runner)
     assert exc.value.code == 0
-    assert "--project" in captured["command"]
-    assert str(Path("C:/repo/packages/agent").resolve()) in captured["command"]
+    assert captured == [(python, [python, str(runner), *args])]
 
 
-def test_signal_tracker_launchers_preflight_runtime_before_akshare_imports():
-    launchers = [
-        ROOT / "scripts" / "factories" / "run_signal_tracker.py",
-        ROOT / "packages" / "akshare-mcp" / "scripts" / "run_signal_tracker.py",
-    ]
+def test_standalone_preflight_requires_no_akshare_distribution(monkeypatch):
+    from strategy_factory import runtime_bootstrap as rb
 
-    for path in launchers:
-        text = path.read_text(encoding="utf-8", errors="ignore")
-        assert "from strategy_factory.runtime_bootstrap import ensure_factory_runtime" in text
-        assert "ensure_factory_runtime(" in text
-        if "from akshare_mcp" in text:
-            assert text.index("ensure_factory_runtime(") < text.index("from akshare_mcp")
+    seen = []
+
+    def distribution(name):
+        seen.append(name)
+        if name not in {"strategy-factory", "aiask-quant-core"}:
+            raise rb.importlib.metadata.PackageNotFoundError(name)
+        return object()
+
+    monkeypatch.setattr(rb.importlib.metadata, "distribution", distribution)
+    assert rb.missing_runtime_distributions() == []
+    assert seen == ["strategy-factory", "aiask-quant-core"]
 
 
-def test_root_launchers_use_canonical_strategy_factory_runtimes() -> None:
-    launcher_expectations = {
-        ROOT / "scripts" / "factories" / "run_factor_mining_factory.py": [
-            "from strategy_factory.runtime.factor_mining import get_factor_mining_runtime",
-        ],
-        ROOT / "scripts" / "factories" / "run_incubation_factory.py": [
-            "from strategy_factory.runtime.incubation import build_incubation_runtime",
-        ],
-        ROOT / "scripts" / "factories" / "run_market_event_ingest.py": [
-            "from strategy_factory.runtime.market_event_ingest import get_market_event_ingest_runtime",
-        ],
-        ROOT / "scripts" / "factories" / "run_signal_tracker.py": [
-            "from strategy_factory.runtime.signal_tracker import get_signal_tracker_runtime",
-        ],
-    }
+@pytest.mark.parametrize("path", ["scripts/factories", "packages/akshare-mcp/scripts"])
+def test_signal_tracker_runs_preflight_before_entering_a_cycle(monkeypatch, path):
+    from strategy_factory.cli import _bootstrap, run_signal_tracker
 
-    forbidden_tokens = (
-        "from akshare_mcp.services.factor_mining_factory",
-        "from run_incubation_factory import main as target_main",
-        "run_market_text_source_ingest(",
-        "from run_signal_tracker import main as target_main",
-        'packages/akshare-mcp/scripts/run_incubation_factory.py',
-        'packages/akshare-mcp/scripts/run_signal_tracker.py',
-    )
+    def absent():
+        raise SystemExit("missing fake runtime")
 
-    for path, required_tokens in launcher_expectations.items():
-        text = path.read_text(encoding="utf-8", errors="ignore")
-        for token in required_tokens:
-            assert token in text
-        for token in forbidden_tokens:
-            assert token not in text
+    monkeypatch.setattr(_bootstrap, "require_runtime", absent)
+    monkeypatch.setattr(run_signal_tracker, "_configure_stdio_utf8", lambda: None)
+    monkeypatch.setattr(run_signal_tracker, "_build_runtime", lambda: pytest.fail("started before preflight"))
+    wrapper = runpy.run_path(str(ROOT / path / "run_signal_tracker.py"))
+    assert wrapper["main"] is run_signal_tracker.main
+    with pytest.raises(SystemExit, match="missing fake runtime"):
+        wrapper["main"](["--once"])
+
+
+@pytest.mark.parametrize("entry", [
+    "run_factor_mining_factory", "run_incubation_factory", "run_market_event_ingest",
+    "run_signal_tracker", "run_strategy_factory", "run_strategy_factory_quality_session",
+])
+def test_root_launchers_delegate_to_installed_main(entry):
+    from importlib import import_module
+
+    canonical = import_module(f"strategy_factory.cli.{entry}")
+    wrapper = runpy.run_path(str(ROOT / "scripts/factories" / f"{entry}.py"))
+    assert wrapper["main"] is canonical.main

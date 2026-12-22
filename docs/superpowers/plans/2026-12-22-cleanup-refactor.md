@@ -10,6 +10,10 @@ Tech Stack: Python 3.12/3.13、Conda、pip、Hatchling、FastAPI、MCP、SQLite�
 
 Spec: docs/reviews/项目结构深度解析与重构评估-2026-12-22.md。用户另行确定：全部阶段实施；允许内部破坏性整理；保留全部 Agent 能力；保持外部 MCP/HTTP 和主要命令兼容。
 
+## 后续范围更新
+
+用户要求所有资料和数据只保留在项目文件夹内。运行库、Agent 状态、临时文件、测试工件、构建目录和验收环境统一位于项目的私有目录 `.aiask-local/` 下。后文“仓库外”验收指隔离于源码树的项目内临时目录，清空源码搜索路径。共享环境不再安装项目包或充当交付位置，现有解释器仅作为开发工具读取。已存在的其他独立工作副本不自动合并或删除。
+
 ## Global Constraints
 
 - 开发使用显式 /opt/miniconda3/envs/aiask/bin/python；不创建项目 .venv，不用 uv run，不自动下载/安装运行依赖。
@@ -125,12 +129,12 @@ Deliverable: SubmissionCoordinator 无 submitter 私有回调；决策、写入�
 
 ## Task 12: 产物、全仓与最终复核
 
-- [ ] 仓库外 staging 构建8包 wheel 和skills sdist；一次性仓库外Conda prefix安装，不改变共享aiask。离线安装验收用wheelhouse且记录SHA。
-- [ ] 清除PYTHONPATH/项目根和业务env，在仓库外cwd验8包来源、十一console entry、MCP initialize/list/close、资源；fake provider验证工厂CLI，不靠 --help 代替握手。
+- [ ] 项目私有 staging 构建8包 wheel 和skills sdist；一次性项目内Conda prefix安装，不改变共享aiask。离线安装验收用wheelhouse且记录SHA。
+- [ ] 清除PYTHONPATH/项目根和业务env，在独立于源码的项目内 cwd 验8包来源、十一console entry、MCP initialize/list/close、资源；fake provider验证工厂CLI，不靠 --help 代替握手。
 - [ ] 完成8包pytest和根pytest；如果新旧并存产生失败，修实现/测试patch目标，不能弱化断言。受影响链红绿验证、跨包边界、schema升级、只读未知语义均过门。
 - [ ] 根compile/AST/文档链接和入口目录一致；真实runtime指纹不变；静态服务->工具边归零，未迁移边如客观存在明确列为未完成而非隐藏。
 - [ ] 独立审查全部变更并修复重要问题；按任务提交，交付分支、可用产物与完整测试结果，不自动合并发布或部署真实服务。
-- [ ] 共享aiask环境切换仅在完整验收成立后进行明确的本地可回退安装；若依赖/产物门禁未过，保留原环境并报告具体阻断，不能切到半成品。
+- [ ] 交付环境仅安装在项目私有目录，保留原共享环境；若依赖或产物门禁未过，报告具体阻断。
 
 ## Task sequencing and review
 

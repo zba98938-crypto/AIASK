@@ -9,6 +9,8 @@ import logging
 import os
 import re
 import tempfile
+
+from aiask_quant_core.runtime_paths import runtime_temp_dir
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -165,7 +167,7 @@ async def _execute(run_id: str) -> int:
             stderr = ""
         else:
             command = _runner_command(str(run["factory"]), params)
-            with tempfile.TemporaryDirectory(prefix="aiask-factory-result-") as result_dir:
+            with tempfile.TemporaryDirectory(dir=runtime_temp_dir(), prefix="aiask-factory-result-") as result_dir:
                 result_path = Path(result_dir) / "result.json"
                 child_env = runner_environment()
                 child_env[RESULT_PATH_ENV] = str(result_path)

@@ -48,11 +48,7 @@ async def main(args):
     load_mcp_env(override=False)
 
     # 校验 DB 路径
-    db_path = os.path.expanduser(
-        os.environ.get("AKSHARE_MCP_SQLITE_PATH")
-        or os.environ.get("AIASK_SQLITE_PATH")
-        or str(default_sqlite_path())
-    )
+    db_path = str(default_sqlite_path())
     print(f"[run_tdx_sync] DB        = {db_path}")
     print(f"[run_tdx_sync] DB size   = {os.path.getsize(db_path) / 1024 / 1024:.1f} MB"
           if os.path.exists(db_path) else "[run_tdx_sync] DB    = (will be created)")

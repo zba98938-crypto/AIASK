@@ -36,7 +36,8 @@ def test_sidecar_paths_follow_canonical_runtime_home(monkeypatch, tmp_path, vari
     for key in ("AIASK_RUNTIME_HOME", "AIASK_SIGNAL_TRACKER_STATUS_PATH", "LOCALAPPDATA", "XDG_STATE_HOME"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv(variable, str(tmp_path))
-    home = tmp_path / "hermes-aiask"
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(tmp_path))
+    home = tmp_path / ".aiask-local/runtime"
     assert mcp_control._sidecar_status_path() == run_signal_tracker._status_path() == home / "run/signal_tracker.status.json"
     assert mcp_control._daily_sync_status_path() == home / "run/daily_market_sync.status.json"
     assert supervisor.runtime_home() == home

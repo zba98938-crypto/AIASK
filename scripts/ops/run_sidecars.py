@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Supervise the three AIASK sidecars.
+"""Supervise the four AIASK sidecars.
 
 The four-runtime supervisor owns the factory runtimes; these sidecars are
 separate services.  This process keeps them alive, restarts them after a
@@ -7,6 +7,7 @@ non-zero exit, and writes a status file for the health diagnostic.
 
   - FactorScheduler: daily factor_values / factor_ic_history refresh (18:00)
   - SignalTracker: daily signal cycle (18:30)
+  - Daily market sync: full-market bar refresh and completeness evidence
   - Agent HTTP: the AIASK Agent API on 127.0.0.1:8765
 """
 
@@ -18,17 +19,22 @@ import signal
 import subprocess
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
+if __package__:
+    from .._integration_paths import default_sqlite_path, inject_source_paths, runtime_home
+else:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from _integration_paths import default_sqlite_path, inject_source_paths, runtime_home
+
+if __name__ == "__main__":
+    inject_source_paths(ROOT)
 from aiask_quant_core.runtime_status import pid_alive
 
-
-ROOT = Path(__file__).resolve().parents[2]
-RUNTIME_HOME = Path(
-    os.getenv("AIASK_RUNTIME_HOME") or (Path.home() / ".aiask")
-).expanduser()
+RUNTIME_HOME = runtime_home()
 LOG_DIR = RUNTIME_HOME / "logs" / "sidecars"
 STATUS_PATH = RUNTIME_HOME / "run" / "sidecars.status.json"
 PID_PATH = RUNTIME_HOME / "run" / "sidecars.pid"
@@ -60,18 +66,15 @@ def _now_iso() -> str:
 
 
 def _sqlite_path() -> str:
-    explicit = str(os.getenv("AIASK_SQLITE_PATH") or "").strip()
-    if explicit:
-        return explicit
-    return str(RUNTIME_HOME / "data" / "db" / "akshare_mcp.sqlite3")
+    return str(default_sqlite_path())
 
 
 def _child_env() -> dict[str, str]:
     env = os.environ.copy()
-    env.setdefault("AIASK_RUNTIME_HOME", str(RUNTIME_HOME))
+    env["AIASK_RUNTIME_HOME"] = str(RUNTIME_HOME)
     env.setdefault("AIASK_PROJECT_ROOT", str(ROOT))
-    env.setdefault("AIASK_SQLITE_PATH", _sqlite_path())
-    env.setdefault("AKSHARE_MCP_SQLITE_PATH", env["AIASK_SQLITE_PATH"])
+    env["AIASK_SQLITE_PATH"] = _sqlite_path()
+    env["AKSHARE_MCP_SQLITE_PATH"] = env["AIASK_SQLITE_PATH"]
     env.setdefault("PYTHONIOENCODING", "utf-8")
     env.setdefault("PYTHONUNBUFFERED", "1")
     return env

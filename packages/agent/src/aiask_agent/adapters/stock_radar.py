@@ -7,10 +7,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..numeric import bounded_float
-from ._runtime_paths import configured_sqlite_path, default_aiask_sqlite_path
+from ._runtime_paths import sqlite_readiness
 
 
-DEFAULT_SQLITE_PATH = default_aiask_sqlite_path()
 
 
 def _ensure_monorepo_paths() -> None:
@@ -29,18 +28,11 @@ def _ensure_monorepo_paths() -> None:
 
 
 def _sqlite_status() -> dict[str, Any]:
-    path, path_sources = configured_sqlite_path()
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        probe = path.parent / ".aiask_stock_radar_probe"
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink(missing_ok=True)
-        writable = True
-    except Exception:
-        writable = False
+    path, path_sources, writable, reason = sqlite_readiness()
     return {
         "database_backend": "sqlite",
-        "database_path": str(path),
+        "database_path": str(path) if path is not None else None,
+        **({"database_error": reason} if reason else {}),
         "database_configured": True,
         "database_writable": writable,
         "database_config_sources": path_sources,

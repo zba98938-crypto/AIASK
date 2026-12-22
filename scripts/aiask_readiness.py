@@ -23,6 +23,7 @@ from typing import Any
 from _integration_paths import (
     default_sqlite_path,
     default_venv_python,
+    project_directory,
     resolve_python_interpreter,
     runtime_home,
 )
@@ -310,24 +311,14 @@ def collect_readiness() -> dict[str, Any]:
             path=str(root / rel),
         )
 
-    runtime_inside_source = _path_is_inside(home, root)
-    sqlite_inside_source = _path_is_inside(sqlite_path, root)
-    _check(
-        checks,
-        "runtime_home_external",
-        "fail" if runtime_inside_source else "pass",
-        "critical",
-        "AIASK_RUNTIME_HOME is outside integrations/aiask" if not runtime_inside_source else "AIASK_RUNTIME_HOME points inside the source copy",
-        path=str(home),
-    )
-    _check(
-        checks,
-        "sqlite_path_external",
-        "fail" if sqlite_inside_source else "pass",
-        "critical",
-        "SQLite path is outside integrations/aiask" if not sqlite_inside_source else "SQLite path points inside the source copy",
-        path=str(sqlite_path),
-    )
+    state_root = project_directory()
+    for check_name, location in (("runtime_home_project_local", home), ("sqlite_path_project_local", sqlite_path)):
+        inside = _path_is_inside(location, state_root)
+        _check(
+            checks, check_name, "pass" if inside else "fail", "critical",
+            "Storage is inside this project" if inside else "Storage is outside this project",
+            path=str(location),
+        )
 
     # Business acceptance probe (separate scope, not a critical gate).
     sqlite_probe = _sqlite_business_probe(sqlite_path)
@@ -355,7 +346,7 @@ def collect_readiness() -> dict[str, Any]:
         "runtime_dirs",
         "pass",
         "info",
-        "Runtime directories are resolved under the external runtime home; launchers create them on demand",
+        "Runtime directories are resolved under the project runtime directory; launchers create them on demand",
         directories=runtime_dirs,
     )
 

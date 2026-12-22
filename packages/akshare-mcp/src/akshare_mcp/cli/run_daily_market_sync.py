@@ -14,7 +14,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from aiask_quant_core.runtime_paths import runtime_home
+from aiask_quant_core.runtime_paths import runtime_home, resolve_sqlite_path
 
 RUNTIME_HOME = runtime_home()
 STATUS = RUNTIME_HOME / "run" / "daily_market_sync.status.json"
@@ -42,8 +42,7 @@ def _trading_day(day: date) -> bool:
 def _record_completeness(*, sync_ok: bool, verified_amounts: dict[str, set[str]] | None = None) -> dict:
     import sqlite3
 
-    configured = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    db_path = Path(configured).expanduser() if configured else RUNTIME_HOME / "data/db/akshare_mcp.sqlite3"
+    db_path = resolve_sqlite_path()
     con = sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)
     try:
         con.execute("PRAGMA query_only=ON")

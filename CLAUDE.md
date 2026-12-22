@@ -16,7 +16,7 @@ conda 未加入 PATH，用全路径调用：
 cd packages/akshare-mcp && /opt/miniconda3/envs/aiask/bin/python -m pytest -q
 ```
 
-依赖用 pip 直装到该环境（8 个本地包全部 editable 安装：aiask-quant-core、strategy-factory、akshare-mcp、data-mcp、finance-mcp-servers、aiask-skills、reference-host、agent）。新增依赖后同步更新对应 `pyproject.toml`。
+当前工作区只读取现有 Conda 解释器和第三方依赖。使用源码时先设置 `AIASK_PROJECT_ROOT="$PWD"` 并加载 `scripts/project_runtime.sh`。验收用的 Conda prefix、wheel、测试临时目录、日志、缓存和运行数据均放在项目的 `.aiask-local/` 内，不向共享环境安装本项目。各包依赖以 `pyproject.toml` 为准。详见 [项目内存储](docs/ops/project-local-state.md)。
 
 `reference-host` 曾长期漏装，它唯一的测试正是验证「能否独立导入」，未装时该测试以 `ModuleNotFoundError` 失败。装包后再改测试断言真实隔离属性（导入图不拉入 agent/provider），而不是断言解释器里没装。
 
@@ -100,7 +100,7 @@ cd packages/akshare-mcp && /opt/miniconda3/envs/aiask/bin/python -m pytest -q
 
 **所有 pytest 必须隔离运行时目录。** 根目录和每个包的 `tests/conftest.py`
 都必须先安装 `aiask_quant_core.testing.hermetic`，让 HOME、运行时目录、项目
-`.env` 和 SQLite 连接与真实 `~/.aiask` / `~/.aiask-agent` 隔离。2026-10-29
+`.env` 和 SQLite 连接与项目真实 `.aiask-local/runtime` / `.aiask-local/agent` 以及旧 home 路径隔离。2026-10-29
 根 pytest 曾关闭 9 个真实持仓并写入证据；不能用“测试通常只读”代替隔离。
 新包也必须有包级 conftest，因为逐包 pytest 不会加载仓库根 conftest。
 

@@ -10,7 +10,6 @@ import inspect
 import importlib as _importlib
 import logging
 import os
-import tempfile
 import threading
 from pathlib import Path
 
@@ -183,10 +182,12 @@ def _start_startup_validator_background() -> _AsyncTaskServiceHandle:
 
 
 def _background_services_lock_path() -> Path:
-    raw = str(os.getenv("AKSHARE_MCP_BACKGROUND_SERVICES_LOCK_PATH", "")).strip()
-    if raw:
-        return Path(raw)
-    return Path(tempfile.gettempdir()) / "akshare-mcp-background-services.lock"
+    from aiask_quant_core.runtime_paths import configured_path, runtime_path
+
+    return configured_path(
+        "AKSHARE_MCP_BACKGROUND_SERVICES_LOCK_PATH",
+        runtime_path("run", "akshare-mcp-background-services.lock"),
+    )
 
 
 def _acquire_background_services_leader() -> bool:

@@ -70,4 +70,4 @@ def test_reference_host_declares_no_agent_or_provider_dependency() -> None:
         Path(__file__).resolve().parents[1] / "pyproject.toml"
     ).read_text(encoding="utf-8")
     declared = tomllib.loads(manifest)["project"]["dependencies"]
-    assert declared == ["strategy-factory", "aiask-skills"]
+    assert declared == ["aiask-quant-core", "strategy-factory", "aiask-skills"]

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import json
 import math
 import os
@@ -26,12 +26,13 @@ from zoneinfo import ZoneInfo
 
 
 ROOT = Path(__file__).resolve().parents[2]
-RUNTIME_HOME = Path(os.getenv("AIASK_RUNTIME_HOME") or (Path.home() / ".aiask")).expanduser()
-DB_PATH = Path(
-    os.getenv("AIASK_SQLITE_PATH")
-    or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    or (RUNTIME_HOME / "data" / "db" / "akshare_mcp.sqlite3")
-).expanduser()
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from _integration_paths import runtime_home, default_sqlite_path
+
+
+RUNTIME_HOME = runtime_home()
+DB_PATH = default_sqlite_path()
 LOG_DIR = RUNTIME_HOME / "logs" / "four_runtime_supervisor"
 STATE_PATH = RUNTIME_HOME / "run" / "four_factory_quality_observer.state.json"
 PID_PATH = RUNTIME_HOME / "run" / "four_factory_quality_observer.pid"

@@ -4,9 +4,10 @@
 
 ```sh
 PY=/opt/miniconda3/envs/aiask/bin/python
-REVIEW="$(mktemp -d)"
+mkdir -p "$PWD/.aiask-local/tmp"
+REVIEW="$(mktemp -d "$PWD/.aiask-local/tmp/launchd.XXXXXXXX")"
 "$PY" deploy/launchd/render.py --project "$PWD" --python "$PY" \
-  --runtime "$HOME/.aiask" --output "$REVIEW"
+  --runtime "$PWD/.aiask-local/runtime" --output "$REVIEW"
 plutil -lint "$REVIEW"/*.plist
 ```
 

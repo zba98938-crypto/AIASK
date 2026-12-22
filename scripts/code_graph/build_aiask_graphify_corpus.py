@@ -59,6 +59,9 @@ ALLOWED_SUFFIXES = {
 }
 
 EXCLUDED_DIR_NAMES = {
+    ".aiask-local",
+    ".worktrees",
+    ".superpowers",
     ".aiask_backups",
     ".benchmarks",
     ".claude",

@@ -1,12 +1,8 @@
-"""Path helpers for the copied AIASK integration inside Hermes.
-
-The copied AIASK tree should not write runtime state into the source copy by
-default. Scripts can import this helper to locate the integration root and the
-external runtime home used for databases, logs, temporary files, and caches.
-"""
+"""Interpreter discovery and shared project-local storage for source launchers."""
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import sys
 from pathlib import Path
@@ -49,23 +45,25 @@ def inject_source_paths(root: Path) -> list[str]:
     return sources
 
 
-def runtime_home() -> Path:
-    """Return the external runtime home for this copied integration."""
+def _load_runtime_paths():
+    # A host can start this wrapper with bare Python. Never consult a different
+    # editable checkout or import the rest of the package before handoff.
+    path = Path(__file__).resolve().parents[1] / "packages/aiask-quant-core/src/aiask_quant_core/runtime_paths.py"
+    spec = importlib.util.spec_from_file_location("_aiask_launcher_paths", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"AIASK runtime paths unavailable: {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
-    candidates = (
-        ("AIASK_RUNTIME_HOME", None),
-        ("LOCALAPPDATA", "hermes-aiask"),
-        ("XDG_STATE_HOME", "hermes-aiask"),
-    )
-    for name, suffix in candidates:
-        raw = str(os.getenv(name) or "").strip()
-        if not raw:
-            continue
-        path = Path(raw).expanduser()
-        if suffix:
-            path /= suffix
-        return path.resolve()
-    return (Path.home() / ".aiask").resolve()
+
+_paths = _load_runtime_paths()
+runtime_home = _paths.runtime_home
+runtime_temp_dir = _paths.runtime_temp_dir
+default_sqlite_path = _paths.resolve_sqlite_path
+default_task_board_path = _paths.resolve_task_board_path
+project_path = _paths.project_path
+project_directory = _paths.project_directory
 
 
 def default_venv_dir() -> Path:
@@ -195,27 +193,8 @@ def resolve_python_interpreter() -> tuple[Path, str]:
     return isolated, "AIASK_RUNTIME_HOME venv"
 
 
-def default_sqlite_path() -> Path:
-    """Return the default SQLite path for this copied integration."""
-
-    override = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if override:
-        return Path(override).expanduser().resolve()
-    return runtime_home() / "data" / "db" / "akshare_mcp.sqlite3"
-
-
-def default_task_board_path() -> Path:
-    """Return the default Strategy Factory task board path."""
-
-    override = os.getenv("STRATEGY_FACTORY_TASK_BOARD_PATH")
-    if override:
-        return Path(override).expanduser().resolve()
-    return runtime_home() / "data" / "db" / "strategy_factory_task_board.sqlite3"
-
-
 def ensure_runtime_dirs() -> None:
-    """Create external runtime directories used by copied scripts."""
+    """Create only the managed directories in this project."""
 
-    root = runtime_home()
     for rel in ("data/db", "logs", "tmp", "cache"):
-        (root / rel).mkdir(parents=True, exist_ok=True)
+        _paths.runtime_path(rel).mkdir(parents=True, exist_ok=True, mode=0o700)

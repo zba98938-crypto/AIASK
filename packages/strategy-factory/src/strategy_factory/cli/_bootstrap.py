@@ -8,7 +8,7 @@ import sys
 from importlib import import_module
 from pathlib import Path
 
-from aiask_quant_core.runtime_paths import resolve_sqlite_path, runtime_home
+from aiask_quant_core.runtime_paths import resolve_sqlite_path, runtime_path
 
 from ..runtime_bootstrap import require_runtime
 
@@ -30,9 +30,8 @@ def project_env_file() -> Path | None:
 
 
 def ensure_runtime_dirs() -> None:
-    root = runtime_home()
     for relative in ("data/db", "logs", "tmp", "cache"):
-        (root / relative).mkdir(parents=True, exist_ok=True)
+        runtime_path(relative).mkdir(parents=True, exist_ok=True, mode=0o700)
 
 
 def configure_stdio_utf8() -> None:

@@ -47,7 +47,8 @@ def _aiask_db_path() -> str:
         return str(Path(override).expanduser().resolve())
     if default_sqlite_path is not None:
         return str(default_sqlite_path())
-    return str(Path.home() / ".aiask" / "data" / "db" / "akshare_mcp.sqlite3")
+    from aiask_quant_core.runtime_paths import resolve_sqlite_path
+    return str(resolve_sqlite_path())
 
 # 强制 stdout UTF-8(避免 Windows GBK console 报 UnicodeEncodeError)
 if hasattr(sys.stdout, "reconfigure"):

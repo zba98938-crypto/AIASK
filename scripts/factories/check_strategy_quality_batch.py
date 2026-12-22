@@ -17,6 +17,12 @@ from pathlib import Path
 import sqlite3
 
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from _integration_paths import default_sqlite_path
+
+
 def number(value):
     if value is None or isinstance(value, bool):
         return None
@@ -116,7 +122,7 @@ def collect(conn: sqlite3.Connection, since: str) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--db', type=Path, default=Path.home() / '.aiask/data/db/akshare_mcp.sqlite3')
+    parser.add_argument('--db', type=Path, default=default_sqlite_path())
     parser.add_argument('--since', required=True, help='Inclusive report creation time with explicit UTC offset')
     parser.add_argument('--output', type=Path, help='Optional new JSON evidence file (existing files are never overwritten)')
     args = parser.parse_args()

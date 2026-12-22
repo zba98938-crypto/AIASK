@@ -70,18 +70,7 @@ def _discover_repo_root() -> Path:
     return current.parents[6]
 
 
-def _runtime_home() -> Path:
-    override = os.getenv("AIASK_RUNTIME_HOME")
-    if override:
-        return Path(override).expanduser().resolve()
-    localapp = os.getenv("LOCALAPPDATA")
-    if localapp:
-        return (Path(localapp) / "hermes-aiask").resolve()
-    xdg_state = os.getenv("XDG_STATE_HOME")
-    if xdg_state:
-        return (Path(xdg_state).expanduser() / "hermes-aiask").resolve()
-    return (Path.home() / ".aiask").resolve()
-
+from aiask_quant_core.runtime_paths import runtime_home as _runtime_home
 
 REPO_ROOT = _discover_repo_root()
 REPORTS_ROOT = _runtime_home() / "reports" / "backtests"

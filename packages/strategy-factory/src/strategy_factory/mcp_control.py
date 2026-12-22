@@ -126,7 +126,8 @@ def _runtime_home() -> Path:
 def _sidecar_status_path() -> Path:
     explicit = str(os.getenv("AIASK_SIGNAL_TRACKER_STATUS_PATH") or "").strip()
     if explicit:
-        return Path(explicit).expanduser().resolve()
+        from aiask_quant_core.runtime_paths import project_path
+        return project_path(explicit, name="AIASK_SIGNAL_TRACKER_STATUS_PATH").resolve()
     return _runtime_home() / "run" / "signal_tracker.status.json"
 
 

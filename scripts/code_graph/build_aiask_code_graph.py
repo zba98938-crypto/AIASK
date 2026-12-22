@@ -3,7 +3,6 @@ import json
 import shutil
 import subprocess
 import sys
-import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -60,7 +59,7 @@ def main() -> None:
     run_dir = Path(args.out).resolve() if args.out else workspace / "reports" / "code-graph" / _timestamp()
     graphify_out = run_dir / "graphify-out"
     curated_out = run_dir / "curated"
-    corpus = Path(args.corpus).resolve() if args.corpus else Path(tempfile.gettempdir()) / f"aiask-code-graph-{run_dir.name}" / "corpus"
+    corpus = Path(args.corpus).resolve() if args.corpus else run_dir / "corpus"
 
     if args.clean and run_dir.exists():
         _assert_safe_clean_target(run_dir, workspace)

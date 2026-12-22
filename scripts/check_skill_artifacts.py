@@ -58,7 +58,10 @@ def main() -> None:
         for path in CANONICAL.rglob("*")
         if path.is_file() and not any(part.startswith(".") or part == "__pycache__" for part in path.relative_to(CANONICAL).parts)
     }
-    with tempfile.TemporaryDirectory(prefix="aiask-bundle-check-") as tmp:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from _integration_paths import runtime_temp_dir
+
+    with tempfile.TemporaryDirectory(prefix="aiask-bundle-check-", dir=runtime_temp_dir()) as tmp:
         work = Path(tmp)
         records = discover(PACKAGE / "src", work)
         wheel = build(PACKAGE, work / "direct", "wheel")

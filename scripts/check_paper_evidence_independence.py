@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sqlite3
 from collections import Counter
 from pathlib import Path
@@ -65,12 +64,15 @@ def diagnose(db_path: Path) -> dict:
         con.close()
 
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from _integration_paths import default_sqlite_path
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    default = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if not default:
-        default = str(Path(os.getenv("AIASK_RUNTIME_HOME", Path.home() / ".aiask")).expanduser() / "data/db/akshare_mcp.sqlite3")
-    parser.add_argument("--db", type=Path, default=Path(default))
+    parser.add_argument("--db", type=Path, default=default_sqlite_path())
     args = parser.parse_args()
     print(json.dumps(diagnose(args.db.expanduser().resolve()), ensure_ascii=False, indent=2))
     return 0

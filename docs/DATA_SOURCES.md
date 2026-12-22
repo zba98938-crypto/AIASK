@@ -1,6 +1,10 @@
 # Data sources
 
-Latest measured state (2026-11-04): daily bars reach 2026-11-03 (5,574 codes;
+Use the [project-local path guide](ops/project-local-state.md) for current
+operations. Earlier paths and dataset sizes below are historical measurements.
+They do not establish the existence or freshness of a database on this checkout.
+
+Latest dated measurement (2026-11-04): daily bars reach 2026-11-03 (5,574 codes;
 completeness still partial). Stored real-time quotes remain at 2026-10-18 and
 fund-flow completeness at 2026-10-16. See the
 [current capability review](reviews/项目能力与四工厂审查-当前结论-2026-11-04.md)
@@ -36,7 +40,8 @@ Reproduce data freshness without importing the server:
 /opt/miniconda3/envs/aiask/bin/python - <<'PY'
 import sqlite3
 from pathlib import Path
-db = Path.home()/".aiask/data/db/akshare_mcp.sqlite3"
+from aiask_quant_core.runtime_paths import resolve_sqlite_path
+db = resolve_sqlite_path()
 con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
 print(con.execute("SELECT substr(time,1,10),COUNT(*) FROM kline_1d GROUP BY 1 ORDER BY 1 DESC LIMIT 10").fetchall())
 print(con.execute("SELECT MAX(updated_at),COUNT(*) FROM stock_quotes").fetchone())
@@ -533,9 +538,9 @@ snapshot from akshare sector-fund-flow that has no members in `block_stocks`, an
 43 of whose names duplicate a live board. They are labelled rather than deleted,
 so `block_type='industry'` returns exactly the 128 boards that have members.
 
-## 10. Runtime databases: which file is authoritative
+## 10. Historical database identity and current location
 
-Two SQLite files both live under `~/.aiask` and only one of them is real:
+The earlier deployment used two different locations under `~/.aiask`. This table records that deployment.
 
 | Path | Status | Notes |
 |---|---|---|
@@ -544,7 +549,7 @@ Two SQLite files both live under `~/.aiask` and only one of them is real:
 | `~/.aiask/data/db/strategy_factory_task_board.sqlite3` | authoritative | Task board (762 tasks). Resolved by `STRATEGY_FACTORY_TASK_BOARD_PATH` or `resolve_task_board_path()`. |
 
 The resolver is `aiask_quant_core.runtime_paths.resolve_sqlite_path()`:
-`AIASK_SQLITE_PATH` > `AKSHARE_MCP_SQLITE_PATH` > `<AIASK_RUNTIME_HOME or ~/.aiask>/data/db/akshare_mcp.sqlite3`.
+`AIASK_SQLITE_PATH` > `AKSHARE_MCP_SQLITE_PATH` > `<AIASK_RUNTIME_HOME or PROJECT/.aiask-local/runtime>/data/db/akshare_mcp.sqlite3`.
 
 `factory_cli evidence` now defaults to the resolver (previously it pointed at
 the legacy 0-row shell, which made every evidence count read back as 0).

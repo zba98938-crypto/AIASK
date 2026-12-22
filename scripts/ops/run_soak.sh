@@ -28,8 +28,7 @@ REPO_ROOT="${AIASK_HOST_REPO_ROOT:-$AIASK_ROOT}"
 export AIASK_PROJECT_ROOT="$AIASK_ROOT"
 : "${AIASK_VENV_PYTHON:=$AIASK_ROOT/packages/agent/.venv/bin/python}"
 export AIASK_VENV_PYTHON
-: "${AIASK_RUNTIME_HOME:=$HOME/.aiask}"
-export AIASK_RUNTIME_HOME
+source "$AIASK_ROOT/scripts/project_runtime.sh"
 
 # The plugin needs psutil, which lives in the Hermes venv, not the AIASK one.
 HERMES_PY="$REPO_ROOT/.venv/bin/python"

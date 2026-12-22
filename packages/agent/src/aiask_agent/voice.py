@@ -21,12 +21,12 @@
 from __future__ import annotations
 
 import base64
-import json
 import os
 import tempfile
+
+from aiask_quant_core.runtime_paths import runtime_temp_dir
 from pathlib import Path
 from typing import Any
-from urllib.request import Request, urlopen
 
 from .env_config import load_project_env
 
@@ -207,6 +207,7 @@ async def _tts_openai(text: str, *, voice: str = "alloy", output_path: str | Non
                     Path(output_path).write_bytes(resp.content)
                 else:
                     with tempfile.NamedTemporaryFile(
+                        dir=runtime_temp_dir(),
                         mode="wb",
                         suffix=".mp3",
                         prefix="aiask_tts_",

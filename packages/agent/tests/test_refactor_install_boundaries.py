@@ -118,3 +118,30 @@ def test_explicit_checkout_selects_only_requested_package_roots(monkeypatch, tmp
     monkeypatch.setenv("AIASK_PROJECT_ROOT", str(root))
     env = runner_environment()
     assert env["PYTHONPATH"].split(os.pathsep) == [str(source), "unrelated"]
+
+
+def test_agent_and_reference_storage_stay_inside_selected_project(tmp_path, monkeypatch):
+    from aiask_agent import paths
+    from aiask_agent.mcp_client import default_mcp_config_path, default_mcp_token_dir
+    from aiask_reference_host.host import ReferenceHost
+
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(tmp_path))
+    for name in ("AIASK_RUNTIME_HOME", "AIASK_AGENT_HOME", "AIASK_AGENT_MCP_CONFIG", "AIASK_AGENT_MCP_TOKEN_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    base = tmp_path / ".aiask-local/agent"
+    assert paths.default_state_db_path() == base / "state.sqlite3"
+    assert paths.default_intent_db_path() == base / "action_intents.sqlite3"
+    assert paths.default_quant_research_db_path() == base / "quant_research.sqlite3"
+    assert default_mcp_config_path() == base / "mcp_servers.json"
+    assert default_mcp_token_dir() == base / "mcp-tokens"
+    assert ReferenceHost().state_dir == tmp_path / ".aiask-local/runtime/reference-host"
+    assert not base.exists()
+    for key, resolve in (
+        ("AIASK_AGENT_HOME", paths.aiask_agent_home), ("AIASK_AGENT_INTENT_DB", paths.default_intent_db_path),
+        ("AIASK_AGENT_STATE_DB", paths.default_state_db_path), ("AIASK_AGENT_MCP_CONFIG", default_mcp_config_path),
+        ("AIASK_AGENT_MCP_TOKEN_DIR", default_mcp_token_dir),
+    ):
+        monkeypatch.setenv(key, "../external")
+        with pytest.raises(ValueError, match=key):
+            resolve()
+        monkeypatch.delenv(key)

@@ -7,9 +7,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..numeric import bounded_float, bounded_int
-from ._runtime_paths import configured_sqlite_path, default_aiask_sqlite_path
+from ._runtime_paths import sqlite_readiness
 
-DEFAULT_SQLITE_PATH = default_aiask_sqlite_path()
 SQLITE_ENV_KEYS = ("AKSHARE_MCP_SQLITE_PATH", "AIASK_SQLITE_PATH", "SQLITE_BUSY_TIMEOUT_MS", "SQLITE_JOURNAL_MODE")
 
 
@@ -51,21 +50,14 @@ def _database_config_status() -> tuple[bool, list[str]]:
 
 
 def _sqlite_status() -> dict[str, Any]:
-    path, path_sources = configured_sqlite_path()
+    path, path_sources, writable, reason = sqlite_readiness()
     configured, sources = _database_config_status()
     if path_sources == ["AIASK_RUNTIME_HOME"]:
         sources = path_sources
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        probe = path.parent / ".aiask_sqlite_write_probe"
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink(missing_ok=True)
-        writable = True
-    except Exception:
-        writable = False
     return {
         "database_backend": "sqlite",
-        "database_path": str(path),
+        "database_path": str(path) if path is not None else None,
+        **({"database_error": reason} if reason else {}),
         "database_configured": configured,
         "database_writable": writable,
         "database_config_sources": sources,

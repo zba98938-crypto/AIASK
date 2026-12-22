@@ -13,6 +13,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from aiask_quant_core.runtime_paths import configured_path, runtime_path, runtime_temp_dir
+
 from .analysis import PDF_TEXT_LIMIT, _as_bool, _clean, _positive_int
 
 def _safe_feed_name(url: str) -> str:
@@ -101,8 +103,7 @@ def _looks_like_pdf_url(url: str) -> bool:
 
 
 def _pdf_cache_dir() -> Path:
-    raw = str(os.getenv("AIASK_RADAR_PDF_CACHE_DIR") or "").strip()
-    base = Path(raw).expanduser() if raw else Path.home() / ".aiask" / "stock-radar" / "pdfs"
+    base = configured_path("AIASK_RADAR_PDF_CACHE_DIR", runtime_path("stock-radar", "pdfs"))
     base.mkdir(parents=True, exist_ok=True)
     return base
 
@@ -172,7 +173,7 @@ def _parse_pdf_with_paddleocr(path: Path) -> dict[str, Any]:
     try:
         ocr = PaddleOCR(use_angle_cls=True, lang="ch")
         parts: list[str] = []
-        with tempfile.TemporaryDirectory(prefix="aiask_radar_ocr_") as tmpdir:
+        with tempfile.TemporaryDirectory(prefix="aiask_radar_ocr_", dir=runtime_temp_dir()) as tmpdir:
             with fitz.open(str(path)) as pdf:
                 pages = min(int(getattr(pdf, "page_count", 0) or len(pdf)), max_pages)
                 for page_idx in range(pages):

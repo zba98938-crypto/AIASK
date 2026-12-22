@@ -1,103 +1,141 @@
-"""Canonical runtime path resolution shared by AIASK packages."""
+"""Resolve project-managed state without depending on the operator's home.
 
+This module is stdlib-only so the source-tree launchers and test bootstrap can
+use it before selecting an interpreter or importing the application.
+"""
 from __future__ import annotations
 
 import logging
 import os
+import sys
 from pathlib import Path
-
 
 logger = logging.getLogger(__name__)
 
 
-def runtime_home_with_source() -> tuple[Path, str]:
-    """Return the absolute AIASK runtime home and its winning source."""
+def _project_directory(path: Path) -> Path:
+    """A linked checkout inside .worktrees shares its containing project."""
+    if path.parent.name == ".worktrees" and (path.parent.parent / ".git").is_dir():
+        return path.parent.parent
+    return path
 
-    candidates = (
-        ("AIASK_RUNTIME_HOME", None),
-        ("LOCALAPPDATA", "hermes-aiask"),
-        ("XDG_STATE_HOME", "hermes-aiask"),
-    )
-    for name, suffix in candidates:
-        raw = str(os.getenv(name) or "").strip()
-        if not raw:
-            continue
-        path = Path(raw).expanduser()
-        if suffix:
-            path /= suffix
-        return path.resolve(), name
-    return (Path.home() / ".aiask").resolve(), "HOME"
+
+def _source_project() -> Path | None:
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "packages/aiask-quant-core/src/aiask_quant_core/runtime_paths.py").is_file():
+            return _project_directory(parent)
+        if parent.name == ".aiask-local":
+            return parent.parent
+    return None
+
+
+_SOURCE_PROJECT = _source_project()
+
+
+def project_directory() -> Path:
+    """Resolve the selected checkout, or an explicitly rooted installed host."""
+    selected = os.getenv("AIASK_PROJECT_ROOT", "").strip()
+    if selected:
+        root = _project_directory(Path(selected).expanduser().resolve())
+        if _SOURCE_PROJECT is not None and not root.is_relative_to(_SOURCE_PROJECT):
+            raise ValueError("AIASK_PROJECT_ROOT is outside the active project")
+        return root
+    if _SOURCE_PROJECT is not None:
+        return _SOURCE_PROJECT
+    # Installed wheels may run from a project subdirectory.
+    cwd = Path.cwd().resolve()
+    for parent in (cwd, *cwd.parents):
+        if (parent / "packages/aiask-quant-core/pyproject.toml").is_file():
+            return _project_directory(parent)
+        if parent.name == ".aiask-local":
+            return parent.parent
+    raise ValueError("Set AIASK_PROJECT_ROOT to the project directory for installed AIASK commands")
+
+
+def project_path(value: str | Path, *, name: str = "project path") -> Path:
+    """Resolve a managed path inside the project, including existing symlinks."""
+    root = project_directory()
+    target = Path(value).expanduser()
+    resolved = (root / target).resolve()
+    if not resolved.is_relative_to(root):
+        raise ValueError(f"{name} must remain inside the AIASK project")
+    return resolved
+
+
+def configured_path(name: str, default: str | Path) -> Path:
+    value = os.getenv(name, "").strip()
+    # A test may temporarily clear the entire environment. Keep writes in its
+    # sandbox even when HOME and all the explicit test overrides disappear.
+    if not value and not os.getenv("AIASK_TEST_HERMETIC_HOME"):
+        test_home = getattr(sys.modules.get("aiask_hermetic_test_session"), "test_home", None)
+        if test_home and name in {"AIASK_RUNTIME_HOME", "AIASK_AGENT_HOME"}:
+            subdir = ".aiask" if name == "AIASK_RUNTIME_HOME" else ".aiask-agent"
+            value = str(Path(test_home) / subdir)
+    return project_path(value or default, name=name)
+
+
+def runtime_home_with_source() -> tuple[Path, str]:
+    source = "AIASK_RUNTIME_HOME" if os.getenv("AIASK_RUNTIME_HOME", "").strip() else "project"
+    return configured_path("AIASK_RUNTIME_HOME", ".aiask-local/runtime"), source
 
 
 def runtime_home() -> Path:
-    """Return the canonical absolute AIASK runtime home."""
-
     return runtime_home_with_source()[0]
 
 
-def runtime_db_path(filename: str) -> Path:
-    """Return a database path under the canonical runtime data directory."""
+def runtime_path(*parts: str) -> Path:
+    return project_path(runtime_home().joinpath(*parts), name="AIASK_RUNTIME_HOME")
 
-    return runtime_home() / "data" / "db" / filename
+
+def runtime_temp_dir() -> Path:
+    directory = runtime_path("tmp")
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return directory
+
+
+def runtime_db_path(filename: str) -> Path:
+    return runtime_path("data", "db", filename)
 
 
 def resolve_sqlite_path_with_source(
     filename: str = "akshare_mcp.sqlite3",
 ) -> tuple[Path, str]:
-    """Resolve the primary SQLite path and report the winning config source."""
-
-    aiask_path = str(os.getenv("AIASK_SQLITE_PATH") or "").strip()
-    akshare_path = str(os.getenv("AKSHARE_MCP_SQLITE_PATH") or "").strip()
-    if aiask_path and akshare_path:
-        left = Path(aiask_path).expanduser().resolve()
-        right = Path(akshare_path).expanduser().resolve()
-        if left != right:
-            logger.warning(
-                "AIASK_SQLITE_PATH and AKSHARE_MCP_SQLITE_PATH differ; "
-                "using AIASK_SQLITE_PATH"
-            )
-
-    if aiask_path:
-        return Path(aiask_path).expanduser().resolve(), "AIASK_SQLITE_PATH"
-    if akshare_path:
-        return Path(akshare_path).expanduser().resolve(), "AKSHARE_MCP_SQLITE_PATH"
+    primary = os.getenv("AIASK_SQLITE_PATH", "").strip()
+    alternate = os.getenv("AKSHARE_MCP_SQLITE_PATH", "").strip()
+    if primary:
+        path = project_path(primary, name="AIASK_SQLITE_PATH")
+        if alternate and path != project_path(alternate, name="AKSHARE_MCP_SQLITE_PATH"):
+            logger.warning("AIASK_SQLITE_PATH and AKSHARE_MCP_SQLITE_PATH differ; using AIASK_SQLITE_PATH")
+        return path, "AIASK_SQLITE_PATH"
+    if alternate:
+        return project_path(alternate, name="AKSHARE_MCP_SQLITE_PATH"), "AKSHARE_MCP_SQLITE_PATH"
     return runtime_db_path(filename), "AIASK_RUNTIME_HOME"
 
 
 def resolve_sqlite_path(filename: str = "akshare_mcp.sqlite3") -> Path:
-    """Resolve the primary SQLite path using the canonical precedence."""
-
     return resolve_sqlite_path_with_source(filename)[0]
 
 
 def resolve_task_board_path_with_source() -> tuple[Path, str]:
-    """Resolve the task-board path and report whether it was explicit."""
-
-    raw = str(os.getenv("STRATEGY_FACTORY_TASK_BOARD_PATH") or "").strip()
-    if raw:
-        return Path(raw).expanduser().resolve(), "STRATEGY_FACTORY_TASK_BOARD_PATH"
+    key = "STRATEGY_FACTORY_TASK_BOARD_PATH"
+    if os.getenv(key, "").strip():
+        return configured_path(key, ""), key
     return runtime_db_path("strategy_factory_task_board.sqlite3"), "AIASK_RUNTIME_HOME"
 
 
 def resolve_task_board_path() -> Path:
-    """Resolve the strategy-factory task board beside other runtime databases."""
-
     return resolve_task_board_path_with_source()[0]
 
 
 def legacy_task_board_path() -> Path:
-    """Return the pre-runtime-layout task-board path used by older releases."""
-
+    """Only the old migration reader may inspect a pre-project board."""
     return (Path.home() / ".aiask" / "strategy_factory_task_board.sqlite3").resolve()
 
 
 __all__ = [
-    "resolve_sqlite_path",
-    "resolve_sqlite_path_with_source",
-    "resolve_task_board_path",
-    "resolve_task_board_path_with_source",
-    "legacy_task_board_path",
-    "runtime_db_path",
-    "runtime_home",
-    "runtime_home_with_source",
+    "configured_path", "project_directory", "project_path",
+    "resolve_sqlite_path", "resolve_sqlite_path_with_source",
+    "resolve_task_board_path", "resolve_task_board_path_with_source",
+    "legacy_task_board_path", "runtime_db_path", "runtime_home",
+    "runtime_home_with_source", "runtime_path", "runtime_temp_dir",
 ]

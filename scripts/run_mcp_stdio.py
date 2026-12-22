@@ -72,11 +72,13 @@ def main() -> None:
 
     if root is not None:
         os.environ["AIASK_PROJECT_ROOT"] = str(root)
-    os.environ.setdefault("AIASK_RUNTIME_HOME", str(runtime_home()))
+    os.environ["AIASK_RUNTIME_HOME"] = str(runtime_home())
     ensure_runtime_dirs()
     sqlite_path = default_sqlite_path()
-    os.environ.setdefault("AIASK_SQLITE_PATH", str(sqlite_path))
-    os.environ.setdefault("AKSHARE_MCP_SQLITE_PATH", os.environ["AIASK_SQLITE_PATH"])
+    os.environ["AIASK_SQLITE_PATH"] = str(sqlite_path)
+    os.environ["AKSHARE_MCP_SQLITE_PATH"] = str(sqlite_path)
+    for name in ("TMPDIR", "TEMP", "TMP"):
+        os.environ[name] = str(_paths.runtime_temp_dir())
 
     venv_python, source = resolve_python_interpreter()
     # Do not resolve either path: venv entrypoints commonly symlink to the base

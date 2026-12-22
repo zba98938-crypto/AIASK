@@ -18,16 +18,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="${AIASK_PROJECT_ROOT:-$SCRIPT_DIR}"
 cd "$PROJECT_DIR" || exit 1
 export AIASK_PROJECT_ROOT="$PROJECT_DIR"
-if [ -z "${AIASK_RUNTIME_HOME:-}" ]; then
-    if [ -n "${LOCALAPPDATA:-}" ]; then
-        AIASK_RUNTIME_HOME="$LOCALAPPDATA/hermes-aiask"
-    else
-        AIASK_RUNTIME_HOME="$HOME/.aiask"
-    fi
-fi
-export AIASK_RUNTIME_HOME
-export AIASK_SQLITE_PATH="${AIASK_SQLITE_PATH:-$AIASK_RUNTIME_HOME/data/db/akshare_mcp.sqlite3}"
-export AKSHARE_MCP_SQLITE_PATH="${AKSHARE_MCP_SQLITE_PATH:-$AIASK_SQLITE_PATH}"
+# Resolve and validate paths before any mkdir, logging or PID writes.
+source "$PROJECT_DIR/scripts/project_runtime.sh"
 mkdir -p "$AIASK_RUNTIME_HOME/data/db"
 
 # Python command. Prefer an explicit override, then the package venv, then the

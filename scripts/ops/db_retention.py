@@ -40,7 +40,6 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
-import os
 import sqlite3
 import sys
 from datetime import datetime, timezone
@@ -52,7 +51,7 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _integration_paths import default_sqlite_path, runtime_home
+from _integration_paths import default_sqlite_path, project_path, runtime_home
 
 # Per-table retention policy. ts_col is the column used for age comparison.
 # Only operational / experiment / event-log tables are eligible. Market-data
@@ -122,10 +121,7 @@ def _now() -> str:
 
 def _resolve_db_path(explicit: str | None) -> Path:
     if explicit:
-        return Path(explicit).expanduser().resolve()
-    env = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if env:
-        return Path(env).expanduser().resolve()
+        return project_path(explicit, name="--db")
     return default_sqlite_path()
 
 

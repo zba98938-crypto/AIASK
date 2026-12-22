@@ -40,6 +40,9 @@ import sys
 from pathlib import Path
 import logging
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _integration_paths import runtime_home as resolve_runtime_home
+
 logger = logging.getLogger(__name__)
 
 SCRIPT = Path(__file__).resolve()
@@ -165,9 +168,7 @@ def check_isolated_venv() -> list[tuple[str, str, str]]:
     mutate what it measures.
     """
 
-    runtime_home = Path(
-        os.getenv("AIASK_RUNTIME_HOME") or (Path.home() / ".aiask")
-    ).expanduser()
+    runtime_home = resolve_runtime_home()
     venv = runtime_home / "venv"
     rows: list[tuple[str, str, str]] = []
 
@@ -244,9 +245,7 @@ def check_databases() -> list[tuple[str, str, str]]:
 
     import sqlite3
 
-    runtime_home = Path(
-        os.getenv("AIASK_RUNTIME_HOME") or (Path.home() / ".aiask")
-    ).expanduser()
+    runtime_home = resolve_runtime_home()
     candidates = [
         runtime_home / "data" / "db" / "akshare_mcp.sqlite3",  # canonical default
         runtime_home / "akshare_mcp.sqlite3",  # pre-runtime-layout leftover

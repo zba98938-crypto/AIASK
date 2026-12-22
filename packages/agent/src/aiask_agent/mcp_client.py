@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-import base64
-import hashlib
 import json
 import os
-import secrets
 from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import Any
@@ -87,17 +84,15 @@ def _financial_manager_internal_mcp_allowlist() -> dict[str, frozenset[str] | No
 
 
 def default_mcp_config_path() -> Path:
-    raw = str(os.getenv("AIASK_AGENT_MCP_CONFIG", "")).strip()
-    if raw:
-        return Path(raw).expanduser()
-    return aiask_agent_home() / "mcp_servers.json"
+    from aiask_quant_core.runtime_paths import configured_path
+
+    return configured_path("AIASK_AGENT_MCP_CONFIG", aiask_agent_home() / "mcp_servers.json")
 
 
 def default_mcp_token_dir() -> Path:
-    raw = str(os.getenv("AIASK_AGENT_MCP_TOKEN_DIR", "")).strip()
-    if raw:
-        return Path(raw).expanduser()
-    return aiask_agent_home() / "mcp-tokens"
+    from aiask_quant_core.runtime_paths import configured_path
+
+    return configured_path("AIASK_AGENT_MCP_TOKEN_DIR", aiask_agent_home() / "mcp-tokens")
 
 
 def _safe_slug(value: str) -> str:

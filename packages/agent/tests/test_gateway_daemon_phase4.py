@@ -315,7 +315,7 @@ class TestVoiceModule:
 
         def named_temporary_file(**kwargs):
             calls.append(dict(kwargs))
-            return real_named_temporary_file(dir=tmp_path, **kwargs)
+            return real_named_temporary_file(**kwargs)
 
         monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
         monkeypatch.setattr(
@@ -330,19 +330,20 @@ class TestVoiceModule:
         )
         with patch.dict(
             os.environ,
-            {"OPENAI_API_KEY": "sk-test", "AIASK_AGENT_LOAD_PROJECT_ENV": ""},
+            {"OPENAI_API_KEY": "sk-test", "AIASK_AGENT_LOAD_PROJECT_ENV": "", "AIASK_RUNTIME_HOME": str(tmp_path)},
             clear=True,
         ):
             result = await voice_module.synthesize("Hello world")
 
         output_path = voice_module.Path(result["path"])
         assert result["success"] is True
-        assert output_path.parent == tmp_path
+        assert output_path.parent == tmp_path / "tmp"
         assert output_path.read_bytes() == b"synthetic mp3"
         if os.name != "nt":
             assert output_path.stat().st_mode & 0o777 == 0o600
         assert calls == [
             {
+                "dir": tmp_path / "tmp",
                 "mode": "wb",
                 "suffix": ".mp3",
                 "prefix": "aiask_tts_",

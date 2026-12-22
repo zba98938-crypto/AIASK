@@ -5,6 +5,8 @@ import os
 import json
 import numpy as np
 
+from aiask_quant_core.runtime_paths import runtime_temp_dir
+
 from .utils import _compute_slippage_rate
 from .strategies import (
     _backtest_ma_cross_jit,
@@ -139,6 +141,7 @@ if RAY_AVAILABLE:
             """批量并行回测 - 优化版"""
             if not ray.is_initialized():
                 ray.init(
+                    _temp_dir=str(runtime_temp_dir() / "ray"),
                     ignore_reinit_error=True,
                     num_cpus=os.cpu_count(),
                     object_store_memory=2 * 1024 * 1024 * 1024,
@@ -146,7 +149,7 @@ if RAY_AVAILABLE:
                         "max_io_workers": 4,
                         "object_spilling_config": json.dumps({
                             "type": "filesystem",
-                            "params": {"directory_path": "/tmp/ray_spill"}
+                            "params": {"directory_path": str(runtime_temp_dir() / "ray_spill")}
                         })
                     }
                 )

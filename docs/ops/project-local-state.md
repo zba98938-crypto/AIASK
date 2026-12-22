@@ -1,0 +1,34 @@
+# 项目内存储
+
+源码根目录与运行资料分开管理，二者都在同一项目文件夹中。普通检出以仓库根为项目目录，位于 `.worktrees/<分支>/` 的检出使用外层项目。安装在项目 `.aiask-local/` 下的包可直接识别项目。其他安装方式需要显式指定 `AIASK_PROJECT_ROOT`，或者从能识别的项目目录启动。
+
+| 相对项目根的目录 | 用途 |
+|---|---|
+| `.aiask-local/agent/` | Agent 会话、行动意图、研究记录、网关及 MCP 配置 |
+| `.aiask-local/runtime/data/db/` | 行情与工厂数据库、任务板 |
+| `.aiask-local/runtime/` | 日志、进程状态、缓存、候选归档、研究报告、ReferenceHost |
+| `.aiask-local/tmp/` | 测试 HOME、测试数据库和隔离进程的临时资料 |
+| `.aiask-local/envs/`、`.aiask-local/releases/` | 项目专用安装环境和可交付产物 |
+| `.aiask-local/evidence/`、`.aiask-local/refactor/` | 本地核对记录、重构过程与验收工件 |
+
+`.aiask-local/` 已被 Git 忽略。限制本机访问权限，不要强制提交或把该目录加入代码索引。执行 Git 清理前要检查范围，尤其避免 `git clean -fdx`。删除此目录可能造成真实数据永久丢失。
+
+## 启动
+
+从准备使用的源码检出根目录启动。以下命令只显示进程计划。
+
+```bash
+export AIASK_PROJECT_ROOT="$PWD"
+export AIASK_FACTORY_PYTHON=/opt/miniconda3/envs/aiask/bin/python
+source "$AIASK_PROJECT_ROOT/scripts/project_runtime.sh"
+"$AIASK_FACTORY_PYTHON" -B -m strategy_factory.cli.supervisor --dry-run
+```
+
+在安装模式下使用项目内独立 Conda prefix 的 Python，清除源码 `PYTHONPATH`。如需覆盖，`AIASK_RUNTIME_HOME`、`AIASK_AGENT_HOME`、`AIASK_SQLITE_PATH`、`AKSHARE_MCP_SQLITE_PATH` 和 `STRATEGY_FACTORY_TASK_BOARD_PATH` 使用项目内绝对路径或相对项目的路径。路径解析会拒绝指向项目外的软链接或父目录。不要将旧部署中的机器路径复制到新配置。
+
+## 迁移与检查
+
+1. 先确认相关进程、数据库连接和写入任务都已退出。完整保留数据库以及同名 WAL、SHM、附件和配置，逐文件核对内容与目录清单。
+2. 行情库和 Agent 会话库用途不同。发现旧路径缺失时先确认来源，不要把验收库、样例或旧快照当成生产数据。
+3. `scripts/diagnostics/` 中的位置与信号监控以只读方式开库。缺库时先核实路径和数据来源。历史部署的命令及测量结果见 [数据源记录](../DATA_SOURCES.md)。
+4. 使用新检出或已验收产物启动。同机旧副本和旧版命令可能仍使用旧路径。此目录策略覆盖项目管理的文件，调用者提供的外部工具和任意终端命令仍需单独约束。

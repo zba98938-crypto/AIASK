@@ -522,7 +522,10 @@ def run_self_test(*, timeout: float = 15.0) -> dict[str, Any]:
     and stores Agent/SQLite state under a temporary directory.
     """
     _add_repo_src_paths()
-    with tempfile.TemporaryDirectory(prefix="aiask-live-smoke-") as tmp:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from _integration_paths import runtime_temp_dir
+
+    with tempfile.TemporaryDirectory(prefix="aiask-live-smoke-", dir=runtime_temp_dir()) as tmp:
         tmp_path = Path(tmp)
         control_token = "self-test-control-token"
         sqlite_path = str(tmp_path / "akshare_mcp.sqlite3")

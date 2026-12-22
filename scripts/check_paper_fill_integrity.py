@@ -11,17 +11,17 @@ import argparse
 import json
 import sqlite3
 from collections import Counter, defaultdict
-from datetime import date
 from pathlib import Path
 
 
-def _db_path() -> Path:
-    import os
+import sys
 
-    explicit = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if explicit:
-        return Path(explicit).expanduser().resolve()
-    return (Path(os.getenv("AIASK_RUNTIME_HOME", Path.home() / ".aiask")).expanduser() / "data/db/akshare_mcp.sqlite3").resolve()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from _integration_paths import default_sqlite_path
+
+
+def _db_path() -> Path:
+    return default_sqlite_path()
 
 
 def audit(db_path: Path, since: str | None = None) -> dict:
