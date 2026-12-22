@@ -76,7 +76,12 @@ class StrategySubmitter:
     async def submit(self, candidates: list[dict], snapshot: dict, db, *, read_only: bool = False) -> dict:
         # A separate failure queue and diagnostic budget are scoped to each batch.
         coordinator = self._coordinator(db, persistence=StrategyUpsertService())
-        return await submit_batch(coordinator, candidates, snapshot, read_only=read_only)
+        try:
+            return await submit_batch(coordinator, candidates, snapshot, read_only=read_only)
+        finally:
+            # Successful reports consume their own failures. A cancelled or failed
+            # batch has no result, so retain its undelivered entries for callers.
+            self.persistence.recover_failures(coordinator.persistence)
 
     async def _submit_one(self, candidate: dict, snapshot: dict, db, *, read_only: bool = False) -> dict:
         coordinator = self._coordinator(db, persistence=self.persistence)

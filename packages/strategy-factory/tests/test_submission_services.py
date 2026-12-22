@@ -136,3 +136,64 @@ async def test_diagnostic_budget_is_per_batch_and_parallel_claims_are_atomic(mon
     assert await second.claim(fingerprint="0")
     assert not await second.claim(fingerprint="0")
     assert await second.claim(fingerprint="1")
+
+
+@pytest.mark.asyncio
+async def test_cancelled_batch_recovers_already_failed_writes_without_crossing_batches(monkeypatch):
+    from strategy_factory.application.submission.coordinator import (
+        SubmissionCoordinator,
+    )
+    from strategy_factory.application.submitter import StrategySubmitter
+
+    subject = StrategySubmitter()
+    blocked = asyncio.Event()
+
+    async def reject(*args):
+        raise OSError("no space")
+
+    async def execute(coordinator, candidate, snapshot, *, read_only):
+        await coordinator.persistence.save_metric_with_retry(
+            coordinator.repository.connection, candidate["id"], "backtest", {"value": 0}, attempts=1
+        )
+        if candidate["id"] == "interrupted":
+            blocked.set()
+            await asyncio.Event().wait()
+        return None
+
+    monkeypatch.setattr(SubmissionCoordinator, "execute", execute)
+    db = SimpleNamespace(save_strategy_metrics=reject)
+    pending = asyncio.create_task(subject.submit([{"id": "interrupted"}], {}, db))
+    try:
+        await asyncio.wait_for(blocked.wait(), 3)
+        other = await subject.submit([{"id": "normal"}], {}, db)
+        assert [item["strategy_id"] for item in other["persistence_dlq"]] == ["normal"]
+        assert subject.drain_persistence_dlq() == []
+    finally:
+        pending.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await pending
+    recovered = subject.drain_persistence_dlq()
+    assert [item["strategy_id"] for item in recovered] == ["interrupted"]
+    assert recovered[0]["payload"] == {"value": 0}
+    assert subject.drain_persistence_dlq() == []
+
+
+@pytest.mark.asyncio
+async def test_failed_aggregation_recovers_batch_errors_and_reraises(monkeypatch):
+    from strategy_factory.application import submitter
+
+    async def reject(*args):
+        raise OSError("busy")
+
+    async def fail(coordinator, candidates, snapshot, *, read_only):
+        await coordinator.persistence.save_metric_with_retry(
+            coordinator.repository.connection, "incomplete", "risk", {"value": None}, attempts=1
+        )
+        raise ValueError("invalid report")
+
+    monkeypatch.setattr(submitter, "submit_batch", fail)
+    subject = submitter.StrategySubmitter()
+    with pytest.raises(ValueError, match="invalid report"):
+        await subject.submit([], {}, SimpleNamespace(save_strategy_metrics=reject))
+    assert [item["strategy_id"] for item in subject.drain_persistence_dlq()] == ["incomplete"]
+    assert subject.drain_persistence_dlq() == []

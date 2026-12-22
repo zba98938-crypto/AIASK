@@ -222,9 +222,7 @@ async def submit_batch(
         }
     )
 
-    # PR-S3: 排空持久化 DLQ，附在 submit_result 中供 cycle runner 摘要暴露
-    persistence_dlq = coordinator.persistence.drain_failures()
-    return {
+    summary = {
         "created": created,
         "created_total": created_total,
         "created_strategy_pool": created_strategy_pool,
@@ -257,6 +255,9 @@ async def submit_batch(
         "incubation_budget_summary": incubation_budget_summary,
         "admission_decision_counts": dict(admission_decision_counts),
         "strategies": submitted_items,
-        "persistence_dlq_count": len(persistence_dlq),
-        "persistence_dlq": persistence_dlq,
     }
+    # Drain last so report construction errors leave the entries recoverable.
+    persistence_dlq = coordinator.persistence.drain_failures()
+    summary["persistence_dlq_count"] = len(persistence_dlq)
+    summary["persistence_dlq"] = persistence_dlq
+    return summary

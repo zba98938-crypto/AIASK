@@ -26,6 +26,10 @@ class StrategyUpsertService:
         items, self._failures = self._failures, []
         return items
 
+    def recover_failures(self, batch: StrategyUpsertService) -> None:
+        """Collect pending writes from a completed batch exactly once."""
+        self._failures.extend(batch.drain_failures())
+
     async def persist_candidate(
         self,
         *,
