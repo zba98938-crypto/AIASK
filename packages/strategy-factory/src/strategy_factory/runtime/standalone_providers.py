@@ -365,11 +365,14 @@ def build_standalone_provider_kwargs() -> dict[str, Any]:
     """The full required provider set, implemented without any host package."""
     db = standalone_db_provider
 
+    def factor_support(*args, db_provider=db, **kwargs):
+        return StandaloneFactorMiningSupport(db_provider)
+
     return {
         "db_provider": db,
         "factor_scheduler": lambda *a, **k: None,
-        "factor_mining_factory": lambda *a, **k: StandaloneFactorMiningSupport(db),
-        "factor_mining_support_factory": lambda *a, **k: StandaloneFactorMiningSupport(db),
+        "factor_mining_factory": factor_support,
+        "factor_mining_support_factory": factor_support,
         "factor_pool_gateway": lambda *a, **k: None,
         "factor_research_queries": _UnavailableFactorQueries(),
         "runtime_warmup_runner": lambda *a, **k: {"status": "skipped", "reason": STANDALONE_MARKER},

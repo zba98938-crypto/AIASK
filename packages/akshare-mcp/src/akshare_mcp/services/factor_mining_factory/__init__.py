@@ -14,16 +14,22 @@ Architecture:
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import TYPE_CHECKING, Any, Callable, Optional
+
+if TYPE_CHECKING:
+    from .factory import FactorMiningFactory
 
 _factory_instance: Optional["FactorMiningFactory"] = None
 
 
-def get_factor_mining_factory() -> "FactorMiningFactory":
-    """获取因子挖掘工厂全局单例。"""
+def get_factor_mining_factory(*, db_provider: Callable[[], Any] | None = None) -> "FactorMiningFactory":
+    """显式传入数据库时单独创建工厂，兼容无参单例入口。"""
+    from .factory import FactorMiningFactory
+
     global _factory_instance
+    if db_provider is not None:
+        return FactorMiningFactory(db_provider=db_provider)
     if _factory_instance is None:
-        from .factory import FactorMiningFactory
         _factory_instance = FactorMiningFactory()
     return _factory_instance
 

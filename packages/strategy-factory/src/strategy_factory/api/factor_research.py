@@ -8,7 +8,7 @@ from ..runtime.composition import compatibility_providers
 class FactorResearchBuilder(_Builder):
     @classmethod
     async def build(cls, db, snapshot):
-        providers = compatibility_providers()
+        providers = compatibility_providers(db=db)
         scheduler = providers.factor_scheduler
         return await _Builder(
             scheduler=scheduler() if callable(scheduler) else scheduler,

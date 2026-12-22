@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Callable
 
 from .quality import unmeasured_seed_reason
 
@@ -23,13 +23,15 @@ class FactorPoolGateway:
             ).get_factor_pool_gateway()
     """
 
-    def __init__(self):
+    def __init__(self, *, db_provider: Callable[[], Any] | None = None):
+        self._db_provider = db_provider
         self._factory = None
 
     def _get_factory(self):
         if self._factory is None:
             from . import get_factor_mining_factory
-            self._factory = get_factor_mining_factory()
+            self._factory = (get_factor_mining_factory(db_provider=self._db_provider)
+                             if self._db_provider is not None else get_factor_mining_factory())
         return self._factory
 
     @staticmethod
@@ -354,7 +356,7 @@ class FactorPoolGateway:
         from .feedback.performance_writer import FactorPerformanceFeedbackWriter
         from ...storage import get_db
 
-        db = get_db()
+        db = self._db_provider() if self._db_provider is not None else get_db()
         writer = FactorPerformanceFeedbackWriter()
         await writer.write_factor_performance(
             db,
@@ -376,6 +378,8 @@ class FactorPoolGateway:
         from strategy_factory.runtime.default_bootstrap import ensure_default_runtime_services
         from strategy_factory.runtime.factor_mining import get_factor_mining_runtime
 
+        if self._db_provider is not None:
+            return await self._get_factory().run_mining_cycle(trigger=trigger, engines=engines)
         ensure_default_runtime_services()
         runtime = get_factor_mining_runtime()
         return await runtime.run_once(trigger=trigger, engines=engines)
@@ -390,9 +394,11 @@ class FactorPoolGateway:
 _gateway: FactorPoolGateway | None = None
 
 
-def get_factor_pool_gateway() -> FactorPoolGateway:
-    """获取因子池 Gateway 单例。"""
+def get_factor_pool_gateway(*, db_provider: Callable[[], Any] | None = None) -> FactorPoolGateway:
+    """显式数据库使用独立因子池，未指定时复用默认网关。"""
     global _gateway
+    if db_provider is not None:
+        return FactorPoolGateway(db_provider=db_provider)
     if _gateway is None:
         _gateway = FactorPoolGateway()
     return _gateway

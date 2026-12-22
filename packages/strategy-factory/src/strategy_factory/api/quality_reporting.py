@@ -75,7 +75,8 @@ async def run_gated_submission_pipeline(*args, **kwargs):
     from ..runtime.composition import compatibility_providers
     from .runtime_components import StrategySubmitter
 
-    providers = compatibility_providers()
+    db = args[2] if len(args) > 2 else kwargs.get("db")
+    providers = compatibility_providers(db=db)
     kwargs.setdefault("dsl_compiler", providers.strategy_dsl_compiler)
     if kwargs.get("submitter") is None:
         kwargs["submitter"] = StrategySubmitter(providers=providers)

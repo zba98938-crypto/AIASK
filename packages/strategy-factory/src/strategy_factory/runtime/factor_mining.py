@@ -11,9 +11,7 @@ from typing import Any
 from ..contracts.dependencies import RuntimeProviders, require_provider
 
 from ..application.factor_mining import FactorMiningOrchestrator
-from ..infrastructure.runtime_services import (
-    get_factor_mining_support_factory,
-)
+from .composition import bind_database_argument, compatibility_providers
 from .provider_adapters import LegacyFactorMiningProvider
 
 
@@ -105,8 +103,10 @@ class FactorMiningRuntime:
 
 def build_factor_mining_runtime(*, support: Any | None = None, providers: RuntimeProviders | None = None) -> FactorMiningRuntime:
     if support is None:
-        factory = require_provider(providers.factor_mining_support_factory, "factor_mining_support_factory") if providers is not None else get_factor_mining_support_factory()
-        support = factory()
+        if providers is None:
+            providers = compatibility_providers()
+        factory = require_provider(providers.factor_mining_support_factory, "factor_mining_support_factory")
+        support = bind_database_argument(factory, providers.db_provider)()
     return FactorMiningRuntime(support)
 
 

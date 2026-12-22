@@ -11,7 +11,7 @@ from ..runtime.composition import compatibility_providers, legacy_scheduler_depe
 
 class DataCollector(_Collector):
     def __init__(self, *, sentiment_analyzer_factory=None, index_kline_provider=None, providers=None):
-        host = providers if providers is not None else compatibility_providers()
+        host = compatibility_providers(providers=providers)
         sentiment = host.sentiment_analyzer
         if sentiment_analyzer_factory is None and sentiment is not None:
             def sentiment_analyzer_factory():
@@ -27,7 +27,7 @@ class StrategySubmitter(_Submitter):
     def __init__(self, *, validation_gateway=None, risk_gateway=None, incubation_gateway=None,
                  factor_pool_gateway=None, providers=None):
         super().__init__(
-            providers=providers if providers is not None else compatibility_providers(),
+            providers=compatibility_providers(providers=providers),
             validation_gateway=validation_gateway,
             risk_gateway=risk_gateway,
             incubation_gateway=incubation_gateway,

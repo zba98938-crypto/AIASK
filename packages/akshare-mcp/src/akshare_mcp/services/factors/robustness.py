@@ -6,26 +6,18 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 from scipy import stats
 
-from akshare_mcp.services.factor_analysis import FactorAnalyzer as ICFactorAnalyzer
-from akshare_mcp.services.slippage import SlippageCalculator
-from akshare_mcp.services.validation import FactorValidationPipeline, bootstrap_ic_ci
 from akshare_mcp.storage import get_db
 from akshare_mcp.utils import fail, ok
 
 from akshare_mcp.services.factors.definitions import (
-    DEFAULT_FACTOR_LOOKBACK,
     SUPPORTED_FACTORS,
     _QUANT_PERF_BREAKDOWN_ENABLED,
     _normalize_factor_name,
     _to_bool,
 )
 from akshare_mcp.services.factors.engine import (
-    _SLIPPAGE_MODEL_MAP,
     _build_perf_breakdown,
-    _build_tradability_mask_local,
     _calculate_factor_value,
-    _compute_trade_return_with_costs,
-    _extract_style_exposures,
     _get_or_build_market_panel,
     _new_perf_tracker,
     _new_run_cache,
@@ -177,6 +169,8 @@ async def run_factor_robustness_check(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     include_perf_breakdown: bool = True,
+    *,
+    db: Any = None,
 ) -> Dict[str, Any]:
     """P2-2: 多窗口 IC 稳定性 + 参数敏感性 + 子样本一致性。"""
     factor_name = _normalize_factor_name(factor)
@@ -189,7 +183,8 @@ async def run_factor_robustness_check(
     perf = _new_perf_tracker(_to_bool(include_perf_breakdown, _QUANT_PERF_BREAKDOWN_ENABLED))
     windows = windows or [5, 10, 20, 60]
     param_variations = param_variations or [10, 20, 40, 60]
-    db = get_db()
+    if db is None:
+        db = get_db()
     requires_financials = SUPPORTED_FACTORS[factor_name]["requires_financials"]
     factor_min_history = _minimum_factor_history(factor_name)
     max_lookback = max(

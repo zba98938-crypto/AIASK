@@ -4,6 +4,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
+from functools import cache, partial
+from inspect import Parameter, signature
 from typing import Any
 
 from ..contracts.dependencies import Clock, CloseCallback, RuntimeDependencies, RuntimeProviders, require_provider
@@ -11,8 +13,38 @@ from ..infrastructure.runtime_adapters import build_runtime_adapters
 from ..infrastructure.runtime_services import registered_runtime_providers, registered_scheduler_dependencies
 
 
-def compatibility_providers() -> RuntimeProviders:
-    return RuntimeProviders.from_registered(registered_runtime_providers())
+def bind_database_argument(callback, db_provider):
+    """Opt in by declaring db_provider. Preserve legacy callback signatures."""
+    if callback is None or db_provider is None:
+        return callback
+    try:
+        argument = signature(callback).parameters.get("db_provider")
+    except (TypeError, ValueError):
+        return callback
+    if argument is None or argument.kind not in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.KEYWORD_ONLY):
+        return callback
+    if argument.default is db_provider:
+        return callback
+    return partial(callback, db_provider=db_provider)
+
+
+def _bind_host(providers: RuntimeProviders, db_provider) -> RuntimeProviders:
+    pool = bind_database_argument(providers.factor_pool_gateway, db_provider)
+    if pool is not providers.factor_pool_gateway:
+        # A bound pool retains evaluation state for just this scheduler.
+        pool = cache(pool)
+    return replace(
+        providers,
+        db_provider=db_provider,
+        index_kline_provider=bind_database_argument(providers.index_kline_provider, db_provider),
+        factor_pool_gateway=pool,
+    )
+
+
+def compatibility_providers(*, db=None, providers: RuntimeProviders | None = None) -> RuntimeProviders:
+    if providers is None:
+        providers = RuntimeProviders.from_registered(registered_runtime_providers())
+    return _bind_host(providers, providers.db_provider if db is None else lambda: db)
 
 
 def _resolve(factory):
@@ -53,8 +85,13 @@ def compose_runtime(
     database = require_provider(providers.db_provider, "db_provider")() if db is None else db
     if database is None:
         raise RuntimeError("strategy-factory requires a database; missing_provider=db_provider")
+
+    def bound_database():
+        return database
+
+    providers = _bind_host(providers, bound_database)
     return RuntimeDependencies(
-        providers=providers, db_provider=lambda: database, adapters=_adapters_for(providers, database), clock=clock,
+        providers=providers, db_provider=bound_database, adapters=_adapters_for(providers, database), clock=clock,
         cancelled=cancelled if cancelled is not None else lambda: False,
         close_callbacks=close_callbacks,
     )
@@ -68,7 +105,7 @@ def legacy_scheduler_dependencies(
     options: dict[str, Any], *, db: Any = None, shared: bool = True, require_database: bool = False,
 ) -> RuntimeDependencies:
     """Snapshot direct constructor arguments and registered defaults at the public boundary."""
-    providers = compatibility_providers()
+    providers = RuntimeProviders.from_registered(registered_runtime_providers())
     explicit = {name: value for name, value in options.items() if value is not None}
     source = explicit.get("db_provider", providers.db_provider)
     if source is None and db is None and require_database:
@@ -82,7 +119,7 @@ def legacy_scheduler_dependencies(
             return database
 
         selected = explicit.get("db_provider", bound_database if database is not None else _missing_database)
-        host = replace(providers, db_provider=selected)
+        host = _bind_host(providers, selected)
         adapters = explicit.get("runtime_adapters")
         if adapters is None:
             adapters = _adapters_for(host, database)

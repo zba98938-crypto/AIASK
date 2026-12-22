@@ -22,7 +22,9 @@ def get_strategy_factory_db_provider() -> Callable[[], Any]:
     return get_db
 
 
-async def _get_index_kline_from_db(index_code: str, period: str = "daily", limit: int = 60) -> dict[str, Any]:
+async def _get_index_kline_from_db(
+    index_code: str, period: str = "daily", limit: int = 60, *, db_provider: Callable[[], Any] | None = None,
+) -> dict[str, Any]:
     if str(period or "daily").lower() not in {"daily", "day", "1d", "d"}:
         return {
             "success": False,
@@ -31,7 +33,7 @@ async def _get_index_kline_from_db(index_code: str, period: str = "daily", limit
             "degraded": True,
             "message": "only daily index klines are synchronized to SQLite",
         }
-    db = get_strategy_factory_db_provider()()
+    db = db_provider() if db_provider is not None else get_strategy_factory_db_provider()()
     rows = await db.get_index_klines(str(index_code or ""), limit=max(1, int(limit or 60)))
     return {
         "success": bool(rows),

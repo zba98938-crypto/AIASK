@@ -4,7 +4,6 @@ import time
 from typing import Any, Dict, List, Optional
 
 import numpy as np
-from scipy import stats
 
 from akshare_mcp.services.factor_analysis import FactorAnalyzer as ICFactorAnalyzer
 from akshare_mcp.services.slippage import SlippageCalculator
@@ -39,7 +38,11 @@ from akshare_mcp.services.factors.engine import (
 # IC Analysis
 # ---------------------------------------------------------------------------
 
-from akshare_mcp.services.factors.robustness import *
+from akshare_mcp.services.factors.robustness import (
+    _build_factor_return_panels,
+    run_factor_robustness_check as run_factor_robustness_check,
+)
+
 
 async def run_factor_ic_analysis(
     codes: list,
@@ -336,6 +339,8 @@ async def run_factor_group_backtest(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     include_perf_breakdown: bool = True,
+    *,
+    db: Any = None,
 ) -> Dict[str, Any]:
     factor_name = _normalize_factor_name(factor)
     if factor_name not in SUPPORTED_FACTORS:
@@ -356,7 +361,8 @@ async def run_factor_group_backtest(
 
     run_cache = _new_run_cache()
     perf = _new_perf_tracker(_to_bool(include_perf_breakdown, _QUANT_PERF_BREAKDOWN_ENABLED))
-    db = get_db()
+    if db is None:
+        db = get_db()
     per_code_data: Dict[str, Dict[str, Any]] = {}
     period_results: List[Dict[str, Any]] = []
     long_short_returns: List[float] = []
@@ -685,6 +691,7 @@ async def run_factor_oos_validation(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     include_perf_breakdown: bool = True,
+    db: Any = None,
 ) -> Dict[str, Any]:
     """P0-A: 统一样本外验证工具（Walk-Forward + Purged KFold + Bootstrap CI）。"""
     factor_name = _normalize_factor_name(factor)
@@ -710,7 +717,8 @@ async def run_factor_oos_validation(
 
     run_cache = _new_run_cache()
     perf = _new_perf_tracker(_to_bool(include_perf_breakdown, _QUANT_PERF_BREAKDOWN_ENABLED))
-    db = get_db()
+    if db is None:
+        db = get_db()
     panel_resp = await _build_factor_return_panels(
         codes=codes,
         factor_name=factor_name,

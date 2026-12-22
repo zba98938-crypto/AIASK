@@ -132,3 +132,30 @@ async def test_direct_pipeline_keeps_explicit_submitter(registry):
                                         submitter=SimpleNamespace(submit=submit),
                                         deduplicator=SimpleNamespace(deduplicate=deduplicate))
     assert calls == [db]
+
+
+@pytest.mark.asyncio
+async def test_mining_respects_explicit_db_and_preserves_legacy_factory_signatures(registry):
+    from strategy_factory.api.runtime import RuntimeProviders, compose_runtime
+    from strategy_factory.runtime import build_factor_mining_runtime
+    from strategy_factory.runtime.standalone_providers import build_standalone_provider_kwargs
+
+    db = object()
+    arguments = build_standalone_provider_kwargs()
+    arguments["db_provider"] = lambda: db
+    providers = RuntimeProviders(**arguments)
+    standalone = build_factor_mining_runtime(providers=providers)
+    assert await standalone._provider.get_db() is db
+
+    async def index(code, *, limit):
+        return [code, limit]
+
+    legacy = RuntimeProviders(db_provider=lambda: db, factor_mining_support_factory=lambda: standalone._support,
+                              index_kline_provider=index, factor_pool_gateway=lambda: "pool")
+    assert build_factor_mining_runtime(providers=legacy)._support is standalone._support
+    bound = compose_runtime(legacy)
+    try:
+        assert await bound.providers.index_kline_provider("code", limit=7) == ["code", 7]
+        assert bound.providers.factor_pool_gateway() == "pool"
+    finally:
+        await bound.aclose()
