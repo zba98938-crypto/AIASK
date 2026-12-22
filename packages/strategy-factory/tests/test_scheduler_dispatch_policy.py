@@ -19,6 +19,7 @@ def test_shadow_readonly_skips_paper_trading_cycle(monkeypatch) -> None:
 
     scheduler = StrategyFactoryScheduler()
     cycle_calls: list[dict] = []
+    paired_batches = []
 
     async def _cycle_once(
         self,
@@ -28,10 +29,12 @@ def test_shadow_readonly_skips_paper_trading_cycle(monkeypatch) -> None:
         execution_mode,
         parity_role="primary",
         read_only=False,
+        replay=None,
         run_id=None,
         trace_id=None,
         target_codes=None,
     ):
+        paired_batches.append(replay)
         cycle_calls.append({"parity_role": parity_role, "read_only": read_only})
         return (
             {
@@ -59,6 +62,7 @@ def test_shadow_readonly_skips_paper_trading_cycle(monkeypatch) -> None:
     assert result["paper_trading_cycle"]["status"] == "skipped"
     assert result["paper_trading_cycle"]["reason"] == "shadow_readonly"
     assert result["summary"]["paper_trading_cycle"]["reason"] == "shadow_readonly"
+    assert paired_batches[0] is not None and paired_batches[0] is paired_batches[1]
     assert cycle_calls == [
         {"parity_role": "primary", "read_only": False},
         {"parity_role": "shadow", "read_only": True},
@@ -89,6 +93,7 @@ def test_gate3_record_only_skips_paper_trading_cycle(monkeypatch) -> None:
         execution_mode,
         parity_role="primary",
         read_only=False,
+        replay=None,
         run_id=None,
         trace_id=None,
         target_codes=None,

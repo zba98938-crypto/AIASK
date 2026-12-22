@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 
@@ -20,8 +22,6 @@ def test_trade_quality_panel_grade_ladder_supports_s_tiers(score, expected):
 
     assert _grade_for_total_score(score) == expected
 
-import asyncio
-from types import MethodType
 
 
 def _semantic_ready_strategy(strategy_type: str = "ma_cross") -> dict:
@@ -288,9 +288,7 @@ def test_factor_pool_broad_validation_expands_narrow_diagnostic_targets():
 
 def test_factor_pool_validation_summary_is_advisory_not_strategy_evidence():
     """Factor-level IC must not replace the strategy's own OOS validation."""
-    from strategy_factory.application._submitter_actions.runner import (
-        _StrategySubmitterActionsMixin,
-    )
+    from strategy_factory.application.submission.quality import SubmissionQuality
 
     params = {
         "factor_name": "gp_factor_5",
@@ -340,7 +338,7 @@ def test_factor_pool_validation_summary_is_advisory_not_strategy_evidence():
         "purged_kfold": {"measurable": True, "oos_rank_ic_mean": 0.0},
         "bootstrap_ci": {"ci_lower": -0.01, "ci_upper": 0.01},
     }
-    report = _StrategySubmitterActionsMixin._factor_pool_validation_report_from_params(
+    report = SubmissionQuality._factor_pool_validation_report_from_params(
         params,
         {"strategy_type": "momentum", "factor_pool_metadata": {"factor_name": "gp_factor_5"}},
         own,
@@ -362,11 +360,9 @@ def test_factor_pool_validation_summary_is_advisory_not_strategy_evidence():
 
 
 def test_factor_pool_summary_does_not_fabricate_missing_strategy_validation():
-    from strategy_factory.application._submitter_actions.runner import (
-        _StrategySubmitterActionsMixin,
-    )
+    from strategy_factory.application.submission.quality import SubmissionQuality
 
-    report = _StrategySubmitterActionsMixin._factor_pool_validation_report_from_params(
+    report = SubmissionQuality._factor_pool_validation_report_from_params(
         {
             "factor_pool_validation_summary": {
                 "quality_status": "promoted",
@@ -384,12 +380,10 @@ def test_factor_pool_summary_does_not_fabricate_missing_strategy_validation():
 
 
 def test_factor_pool_validation_summary_does_not_override_qc_blocked_summary():
-    from strategy_factory.application._submitter_actions.runner import (
-        _StrategySubmitterActionsMixin,
-    )
+    from strategy_factory.application.submission.quality import SubmissionQuality
 
     base = {"factor_name": "strategy:momentum"}
-    report = _StrategySubmitterActionsMixin._factor_pool_validation_report_from_params(
+    report = SubmissionQuality._factor_pool_validation_report_from_params(
         {
             "factor_pool_validation_summary": {
                 "quality_status": "promoted",
@@ -411,23 +405,22 @@ def test_factor_pool_validation_summary_does_not_override_qc_blocked_summary():
     assert report is base
 
 
-def test_research_task_timeout_skips_without_local_fallback(monkeypatch):
-    from strategy_factory.application.factory_scheduler import StrategyFactoryScheduler
+def test_research_task_timeout_skips_without_local_fallback():
+    from strategy_factory.application.scheduling.executor import generate_for_research_task
+    from strategy_factory.application.scheduling.policy import ProviderCapacity, ResearchLimits
 
     class SlowGateway:
         async def generate_factory_candidates(self, *args, **kwargs):
             await asyncio.sleep(0.05)
             return {"generation": {"candidates": [{"id": "late_local_candidate"}]}}
 
-    scheduler = StrategyFactoryScheduler(db_provider=lambda: object())
-    scheduler._resolve_research_task_timeout_sec = MethodType(lambda self: 0.001, scheduler)
-
     cycle = asyncio.run(
-        scheduler._generate_for_research_task(
+        generate_for_research_task(
             SlowGateway(),
             object(),
             {"date": "2026-05-22"},
             {"task_id": "timeout_task", "task_source": "snapshot", "generation_limit": 1},
+            limits=ResearchLimits(task_timeout=.001), capacity=ProviderCapacity(),
         )
     )
 
@@ -440,13 +433,12 @@ def test_research_task_timeout_skips_without_local_fallback(monkeypatch):
 
 
 def test_bulk_research_tasks_get_longer_timeout(monkeypatch):
-    from strategy_factory.application.factory_scheduler import StrategyFactoryScheduler
+    from strategy_factory.application.scheduling.policy import ProviderCapacity, ResearchLimits
 
-    scheduler = StrategyFactoryScheduler()
     monkeypatch.setenv("STRATEGY_FACTORY_BULK_RESEARCH_TASK_TIMEOUT_SEC", "360")
 
-    timeout_sec = scheduler._resolve_effective_research_task_timeout_sec(
-        object(),
+    timeout_sec = ResearchLimits.from_env().timeout(
+        ProviderCapacity(),
         {"task_id": "bulk_matrix_2026-05-22_600000_value_factor", "task_source": "bulk_stock_matrix"},
         base_timeout=180.0,
     )
@@ -627,7 +619,7 @@ def test_success_summary_maps_llm_provider_diagnostics_into_status_counts():
 
 
 def test_scheduler_feedback_uses_gate3_failure_results():
-    from strategy_factory.application._factory_scheduler_loop import (
+    from strategy_factory.application.scheduling.feedback import (
         update_scheduler_family_gate_feedback,
     )
 
@@ -663,7 +655,7 @@ def test_scheduler_feedback_uses_gate3_failure_results():
 
 
 def test_scheduler_feedback_exploration_reset_skips_cycle_zero():
-    from strategy_factory.application._factory_scheduler_loop import (
+    from strategy_factory.application.scheduling.feedback import (
         update_scheduler_family_gate_feedback,
     )
 

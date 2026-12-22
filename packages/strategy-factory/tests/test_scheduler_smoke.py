@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
-from pathlib import Path
 from types import SimpleNamespace
 from types import MethodType
 
@@ -85,9 +84,9 @@ def test_event_theme_maintenance_runs_default_steps_off_hours(monkeypatch):
     monkeypatch.setattr(theme_exposure_builder, "ThemeExposureBuilder", FakeExposureBuilder)
     monkeypatch.setattr(theme_response_regression, "ThemeResponseRegression", FakeRegression)
     monkeypatch.setattr(
-        scheduler,
+        scheduler._maintenance,
         "_drain_event_outbox_maintenance",
-        MethodType(fake_outbox, scheduler),
+        MethodType(fake_outbox, scheduler._maintenance),
     )
 
     result = asyncio.run(scheduler._run_event_theme_maintenance_if_due(db))
@@ -106,7 +105,7 @@ def test_event_theme_maintenance_runs_default_steps_off_hours(monkeypatch):
         "outbox_drain",
         "theme_regression_run",
     ]
-    assert scheduler._last_event_theme_maintenance_result is result
+    assert scheduler._maintenance._last_event_theme_maintenance_result is result
 
 
 def test_event_theme_maintenance_skips_market_hours(monkeypatch):
@@ -252,13 +251,16 @@ def test_factor_research_refresh_remains_explicit_when_auto_refresh_disabled(mon
     assert artifact["freshness_repair"]["refresh_status"] == "disabled"
 
 
-def test_cycle_runner_keeps_factor_self_heal_env_gated_by_default():
-    root = Path(__file__).resolve().parents[3]
-    module_path = root / "packages/strategy-factory/src/strategy_factory/application/cycle_runner.py"
-    text = module_path.read_text(encoding="utf-8", errors="ignore")
+def test_cycle_runner_keeps_factor_self_heal_env_gated_by_default(monkeypatch):
+    from strategy_factory.application.cycle_runner import factor_refresh_snapshot
 
-    assert 'os.getenv("STRATEGY_FACTORY_FACTOR_REFRESH_SELF_HEAL", "0")' in text
-    assert '"_factor_refresh_self_heal": factor_refresh_self_heal' in text
+    original = {"date": "2026-05-24"}
+    monkeypatch.delenv("STRATEGY_FACTORY_FACTOR_REFRESH_SELF_HEAL", raising=False)
+    assert factor_refresh_snapshot(original, read_only=False)["_factor_refresh_self_heal"] is False
+    monkeypatch.setenv("STRATEGY_FACTORY_FACTOR_REFRESH_SELF_HEAL", "true")
+    assert factor_refresh_snapshot(original, read_only=False)["_factor_refresh_self_heal"] is True
+    assert factor_refresh_snapshot(original, read_only=True)["_factor_refresh_self_heal"] is False
+    assert original == {"date": "2026-05-24"}
 
 
 def test_scheduler_run_once_heartbeats_task_board_during_long_cycle(tmp_path, monkeypatch):

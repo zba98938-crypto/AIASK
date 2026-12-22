@@ -106,49 +106,13 @@ class RecordingSubmitter:
         }
 
 
-class RecordingScheduler:
-    def __init__(self):
-        self.deduplicator = RecordingDeduplicator()
-        self.submitter = RecordingSubmitter()
-
-    def _now(self):
-        return datetime(2026, 11, 4, 9, tzinfo=timezone.utc)
-
-    def _with_stage_meta(self, stage, trace_id, payload, **kwargs):
-        return {**payload, "stage": stage, "trace_id": trace_id, **kwargs}
-
-    def _apply_run_audit(self, results, persistence_failures=None):
-        return results
-
-    def _get_factor_research_gateway(self):
-        return object()
-
-    def _compact_factor_research_snapshot(self, payload):
-        return {"summary": payload.get("summary", {})}
-
-    def _build_deduplicator(self, pkg):
-        return self.deduplicator
-
-    def _build_submitter(self, pkg):
-        return self.submitter
-
-    def _aggregate_vector_submission_metrics(self, payload):
-        return {}
-
-    def _aggregate_backtest_audit_metrics(self, payload):
-        return {}
-
-    def _aggregate_submission_audit_metrics(self, payload):
-        return {}
-
-
 def _runner(monkeypatch, candidates, *, db=None, read_only=False, execution_mode="stock_first_observe_primary"):
     class Collector:
-        async def collect(self, db):
+        async def collect(self, db, *, read_only=False):
             return {"date": "2026-11-03", "fg_level": "neutral"}
 
     class Eliminator:
-        async def check(self, db, level):
+        async def check(self, db, level, *, read_only=False):
             return []
 
     db = db or RecordingDB()
@@ -156,12 +120,24 @@ def _runner(monkeypatch, candidates, *, db=None, read_only=False, execution_mode
         name: object()
         for name in ("repository", "vector_search", "autonomy", "factor_research", "incubation", "validation", "risk")
     })
-    scheduler = RecordingScheduler()
-    runner = FactoryCycleRunner(scheduler, FactoryRunContext(
+    from strategy_factory.application.cycle_runner import FactoryCycleDependencies
+    from strategy_factory.application.research.runner import ResearchServices
+    from strategy_factory.application.services.candidate_pipeline import CandidateServices
+
+    dependencies = FactoryCycleDependencies(
+        now=lambda: datetime(2026, 11, 4, 9, tzinfo=timezone.utc),
+        collector=lambda pkg: pkg.DataCollector(),
+        factor_gateway=adapters.factor_research,
+        research=ResearchServices(read_only=read_only),
+        candidates=CandidateServices(
+            deduplicator=lambda pkg: RecordingDeduplicator(), submitter=lambda pkg: RecordingSubmitter(),
+        ),
+    )
+    runner = FactoryCycleRunner(dependencies, FactoryRunContext(
         db=db,
         factory_pkg=SimpleNamespace(DataCollector=Collector, BacktestFilter=ScoringFilter, EliminationChecker=Eliminator),
         runtime_adapters=adapters,
-        start=scheduler._now(),
+        start=dependencies.now(),
         trace_id="trace-full-recording",
         run_id="run-full-recording",
         read_only=read_only,
@@ -188,7 +164,7 @@ def test_canonical_cycle_records_all_generated_and_rejected_candidates(archive_d
 
     outcome = asyncio.run(runner.run())
 
-    assert outcome.result["status"] == "success", outcome.result.get("error")
+    assert outcome.result["status"] == "success_observe_only", outcome.result.get("error")
     recording = outcome.result["candidate_recording"]
     assert recording["complete"] is True
     generated = read_candidate_archive(recording["generated"])
@@ -236,7 +212,7 @@ def test_readonly_and_shadow_do_not_write_candidate_archives(archive_dir, monkey
     runner, db = _runner(monkeypatch, _candidates(), read_only=read_only, execution_mode=mode)
     outcome = asyncio.run(runner.run())
 
-    assert outcome.result["status"] == "success", outcome.result.get("error")
+    assert outcome.result["status"] == "success_observe_only", outcome.result.get("error")
     assert "candidate_recording" not in outcome.result
     assert db.artifacts == []
     assert not archive_dir.exists()
@@ -372,7 +348,7 @@ def test_real_backtest_filter_preserves_raw_tail_evidence_for_cycle_archive(
     monkeypatch.setattr(BacktestFilter, "_test_one", evaluate)
     outcome = asyncio.run(runner.run())
 
-    assert outcome.result["status"] == "success", outcome.result.get("error")
+    assert outcome.result["status"] == "success_observe_only", outcome.result.get("error")
     evaluated = read_candidate_archive(outcome.result["candidate_recording"]["evaluated"])
     raw = evaluated["backtest_candidate_results"]
     assert len(raw) == 20

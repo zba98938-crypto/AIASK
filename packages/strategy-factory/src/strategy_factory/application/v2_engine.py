@@ -8,9 +8,9 @@
 from __future__ import annotations
 
 import warnings
-from typing import Any
 
-from .cycle_runner import FactoryCycleOutcome, FactoryCycleRunner, FactoryRunContext
+
+from .cycle_runner import FactoryCycleDependencies, FactoryCycleOutcome, FactoryCycleRunner, FactoryRunContext
 
 
 class FactoryV2Engine:
@@ -34,16 +34,14 @@ class FactoryV2Engine:
         "summary_persist",
     )
 
-    def __init__(self, scheduler: Any, context: FactoryRunContext):
+    def __init__(self, dependencies: FactoryCycleDependencies, context: FactoryRunContext):
         warnings.warn(
             "FactoryV2Engine is deprecated and will be removed. "
             "Use FactoryCycleRunner directly.",
             DeprecationWarning,
             stacklevel=2,
         )
-        self._scheduler = scheduler
-        self._context = context
-        self._runner = FactoryCycleRunner(scheduler, context)
+        self._runner = FactoryCycleRunner(dependencies, context)
 
     async def run(self) -> FactoryCycleOutcome:
         outcome = await self._runner.run()

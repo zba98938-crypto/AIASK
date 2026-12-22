@@ -20,7 +20,7 @@ from akshare_mcp.services._strategy_generators_generate import (
     _build_pipeline_fallback_breakdown,
     classify_staged_pipeline_reason,
 )
-from strategy_factory.application._factory_scheduler_loop import (
+from strategy_factory.application.scheduling.executor import (
     ResearchTaskTimeoutKind,
     _classify_research_task_timeout_kind,
 )

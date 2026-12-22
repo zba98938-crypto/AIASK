@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
 
-from strategy_factory.application.services.candidate_pipeline import CandidatePipeline
+from strategy_factory.application.services.candidate_pipeline import CandidatePipeline, CandidateServices
 
 
 class FakeBacktestFilter:
@@ -102,35 +101,6 @@ class FakeSubmitter:
         }
 
 
-class FakeScheduler:
-    def __init__(self) -> None:
-        self.deduplicator = FakeDeduplicator()
-        self.submitter = FakeSubmitter()
-
-    def _now(self):
-        return datetime(2026, 5, 20, 12, 0, tzinfo=timezone.utc)
-
-    def _with_stage_meta(self, stage, trace_id, payload, **kwargs):
-        data = dict(payload or {})
-        data.update({"stage": stage, "trace_id": trace_id, **kwargs})
-        return data
-
-    def _build_layered_run_summary(self, summary, _submit=None):
-        return dict(summary or {})
-
-    async def _run_startup_warmup(self):
-        return {"status": "skipped", "ok": True, "failed": 0}
-
-    def _apply_run_audit(self, results, persistence_failures=None):
-        return results
-
-    def _build_deduplicator(self, pkg):
-        return self.deduplicator
-
-    def _build_submitter(self, pkg):
-        return self.submitter
-
-
 class FakePkg:
     BacktestFilter = FakeBacktestFilter
 
@@ -170,7 +140,8 @@ class FakeDb:
 
 def test_observe_first_pipeline_records_evidence_without_blocking_intake(monkeypatch) -> None:
     monkeypatch.setenv("STRATEGY_FACTORY_OBSERVE_FIRST_ENABLED", "1")
-    scheduler = FakeScheduler()
+    submitter = FakeSubmitter()
+    services = CandidateServices(deduplicator=lambda pkg: FakeDeduplicator(), submitter=lambda pkg: submitter)
     candidates = [
         {"candidate_id": "c1", "params": {"family": "trend"}},
         {"candidate_id": "c2", "params": {"family": "quality"}, "backtest_pass": False},
@@ -178,7 +149,7 @@ def test_observe_first_pipeline_records_evidence_without_blocking_intake(monkeyp
 
     pkg = FakePkg()
     result = asyncio.run(
-        CandidatePipeline(pkg, scheduler).run(
+        CandidatePipeline(pkg, services).run(
             candidates,
             {"date": "2026-06-04"},
             FakeDb(),
@@ -209,16 +180,17 @@ def test_observe_first_pipeline_records_evidence_without_blocking_intake(monkeyp
     assert result.gate_artifact["legacy_funnel_executed"] is False
     assert result.gate_artifact["evidence_scoring_mode"] == "observe_first_backtest_evidence_screen"
     assert pkg.gated_filter_calls == 0
-    assert all(candidate["observe_first_intake"] for candidate in scheduler.submitter.seen)
+    assert all(candidate["observe_first_intake"] for candidate in submitter.seen)
     assert {
-        candidate["incubation_budget"]["track"] for candidate in scheduler.submitter.seen
+        candidate["incubation_budget"]["track"] for candidate in submitter.seen
     } == {"observe_incubation"}
-    assert [candidate["candidate_id"] for candidate in scheduler.submitter.seen] == ["c1", "c2"]
+    assert [candidate["candidate_id"] for candidate in submitter.seen] == ["c1", "c2"]
 
 
 def test_stock_first_execution_mode_enables_observe_first_without_env(monkeypatch) -> None:
     monkeypatch.delenv("STRATEGY_FACTORY_OBSERVE_FIRST_ENABLED", raising=False)
-    scheduler = FakeScheduler()
+    submitter = FakeSubmitter()
+    services = CandidateServices(deduplicator=lambda pkg: FakeDeduplicator(), submitter=lambda pkg: submitter)
     candidates = [
         {"candidate_id": "c1", "params": {"family": "trend"}},
         {"candidate_id": "c2", "params": {"family": "quality"}},
@@ -226,7 +198,7 @@ def test_stock_first_execution_mode_enables_observe_first_without_env(monkeypatc
 
     pkg = FakePkg()
     result = asyncio.run(
-        CandidatePipeline(pkg, scheduler).run(
+        CandidatePipeline(pkg, services).run(
             candidates,
             {"date": "2026-06-04"},
             FakeDb(),
@@ -238,7 +210,7 @@ def test_stock_first_execution_mode_enables_observe_first_without_env(monkeypatc
     assert result.quality_gate_report["observe_first"]["legacy_gate_executed"] is False
     assert result.quality_gate_report["observe_first"]["execution_mode"] == "stock_first_observe_primary"
     assert pkg.gated_filter_calls == 0
-    assert len(scheduler.submitter.seen) == 2
+    assert len(submitter.seen) == 2
 
 
 def test_candidate_pipeline_attaches_snapshot_prediction_context_before_evidence_scoring(monkeypatch) -> None:
@@ -246,7 +218,8 @@ def test_candidate_pipeline_attaches_snapshot_prediction_context_before_evidence
     from strategy_factory.contracts.trade_prediction_contract import TRADE_PREDICTION_CONTRACT_READY
 
     monkeypatch.setenv("STRATEGY_FACTORY_OBSERVE_FIRST_ENABLED", "0")
-    scheduler = FakeScheduler()
+    submitter = FakeSubmitter()
+    services = CandidateServices(deduplicator=lambda pkg: FakeDeduplicator(), submitter=lambda pkg: submitter)
     candidates = [
         {
             "id": "runtime-candidate",
@@ -273,7 +246,7 @@ def test_candidate_pipeline_attaches_snapshot_prediction_context_before_evidence
 
     pkg = FakePkg()
     asyncio.run(
-        CandidatePipeline(pkg, scheduler).run(
+        CandidatePipeline(pkg, services).run(
             candidates,
             {"date": "2026-06-05"},
             FakeDb(),
@@ -284,7 +257,7 @@ def test_candidate_pipeline_attaches_snapshot_prediction_context_before_evidence
     # The promotion gate is never called now, so assert on the candidate that
     # actually reached intake: the snapshot prediction context must already be
     # attached by then.
-    submitted_candidate = scheduler.submitter.seen[0]
+    submitted_candidate = submitter.seen[0]
     assert submitted_candidate["prediction_as_of"] == "2026-06-05"
     assert submitted_candidate["params"]["prediction_as_of"] == "2026-06-05"
 

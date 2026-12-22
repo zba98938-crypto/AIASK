@@ -1121,7 +1121,7 @@ class DataCollector:
             "event_source_counts": event_source_counts,
             "source_tier_counts": source_tier_counts,
         }
-    async def collect(self, db) -> dict:
+    async def collect(self, db, *, read_only: bool = False) -> dict:
         factory_pkg = get_strategy_factory_package()
         snapshot: Dict[str, Any] = {"date": str(date.today())}
         # ``date`` stays the collection-day key (snapshot storage and the
@@ -1285,7 +1285,7 @@ class DataCollector:
                 details={"expected_factors": FACTORY_RESEARCH_FACTORS},
             )
 
-        event_runtime_mode = resolve_event_runtime_mode()
+        event_runtime_mode = "readonly" if read_only else resolve_event_runtime_mode()
         event_refresh_attempted = False
         event_refresh_summary = {
             "engine": "local_db_rule_v1",
@@ -1545,6 +1545,8 @@ class DataCollector:
             asof_time=collected_at,
         )
 
+        if read_only:
+            return snapshot
         try:
             await db.save_daily_snapshot(date.today(), snapshot)
         except Exception as exc:

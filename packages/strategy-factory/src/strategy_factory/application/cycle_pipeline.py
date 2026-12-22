@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-import inspect
+from datetime import datetime
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable
+from typing import TYPE_CHECKING, Any, Awaitable, Callable
+
+if TYPE_CHECKING:
+    from .cycle_runner import FactoryCycleOutcome, FactoryRunContext
 
 from .factory_execution import build_artifact_refs, build_run_artifacts
 from .run_models import FactoryRunStatus, StageStatus, normalize_stage_status
@@ -53,28 +56,19 @@ class FactoryStageResult:
 
 
 class FactoryCyclePipeline:
-    """Preflight and compatibility wrapper around the current cycle body."""
+    """Validate a run context, then normalize its observed stages in contract order."""
 
-    def __init__(
-        self,
-        runner: Any,
-        *,
-        legacy_run: Callable[..., Awaitable[Any]],
-    ) -> None:
-        self._runner = runner
-        self._legacy_run = legacy_run
+    def __init__(self, context: FactoryRunContext, now: Callable[[], datetime]) -> None:
+        self._context = context
+        self._now = now
 
-    async def run(self):
-        report = validate_strategy_factory_runtime(
-            self._runner._context.db,
-            self._runner._context.runtime_adapters,
-        )
+    async def run(
+        self, run_stages: Callable[[], Awaitable[FactoryCycleOutcome]],
+    ) -> FactoryCycleOutcome:
+        report = validate_strategy_factory_runtime(self._context.db, self._context.runtime_adapters)
         if not report.ok:
             return self._runtime_boundary_failed(report)
-        if inspect.ismethod(self._legacy_run):
-            outcome = await self._legacy_run()
-        else:
-            outcome = await self._legacy_run(self._runner)
+        outcome = await run_stages()
         result = outcome.result if isinstance(outcome.result, dict) else {}
         result["cycle_pipeline"] = self._pipeline_metadata(result.get("stages") or {})
         summary = dict(result.get("summary") or {})
@@ -145,9 +139,8 @@ class FactoryCyclePipeline:
     def _runtime_boundary_failed(self, report: RuntimeBoundaryReport):
         from .cycle_runner import FactoryCycleOutcome
 
-        context = self._runner._context
-        scheduler = self._runner._scheduler
-        now = scheduler._now()
+        context = self._context
+        now = self._now()
         elapsed = round((now - context.start).total_seconds(), 1)
         report_payload = report.to_dict()
         stage = {

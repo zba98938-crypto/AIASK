@@ -1,63 +1,55 @@
-"""TaskOrchestrator – schedules and runs autonomy research tasks.
-
-Wraps the core logic of StrategyFactoryScheduler._run_autonomy_batches,
-providing a service boundary for the research task execution phase.
-
-P4 refactor: this service owns "what tasks to run and how to run them",
-decoupled from the scheduling loop.
-"""
+"""Turn a dispatch plan and its execution into a typed research batch."""
 
 from __future__ import annotations
 
-import logging
-from typing import Any, Optional
+from copy import deepcopy
+from dataclasses import dataclass
+from typing import Any
 
-from ...domain.research_tasks import ResearchBatchResult, ResearchTaskSpec, ResearchTaskStatus
+from ...domain.research_tasks import ResearchBatchResult, ResearchTaskResult, ResearchTaskSpec, ResearchTaskStatus
+from ..scheduling.executor import TaskExecutor
+from ..scheduling.planner import DispatchPlanner
+from ..scheduling.policy import provider_health
 
-logger = logging.getLogger(__name__)
+
+@dataclass(slots=True)
+class AutonomyReplay:
+    """One in-memory copy shared only by a primary run and its read-only comparison."""
+
+    batch: dict[str, Any] | None = None
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
 class TaskOrchestrator:
-    """Runs a batch of autonomy research tasks via the scheduler helpers.
+    planner: DispatchPlanner
+    executor: TaskExecutor
+    read_only: bool = False
+    replay: AutonomyReplay | None = None
 
-    This is a thin coordination layer that delegates actual execution to the
-    existing ``StrategyFactoryScheduler._run_autonomy_batches`` method while
-    exposing the ``ResearchBatchResult`` domain model as the return type.
+    async def run(self, db: Any, snapshot: dict[str, Any]) -> ResearchBatchResult:
+        if self.read_only:
+            # The production autonomy gateway also writes experiments, task
+            # state and domain events. Never invoke it for a shadow run.
+            raw = deepcopy(self.replay.batch) if self.replay else None
+            if raw is None:
+                raw = {"stage": {"status": "skipped", "skip_reason": "read_only_no_primary_batch"}}
+        else:
+            self.executor.check_cancelled()
+            health = provider_health(self.executor.autonomy_gateway)
+            plan = await self.planner.plan(db, snapshot, health)
+            raw = await self.executor.execute(db, snapshot, plan)
+            if self.replay is not None:
+                self.replay.batch = deepcopy(raw)
+        return self._batch_result(raw)
 
-    Usage::
-
-        orchestrator = TaskOrchestrator(scheduler)
-        batch = await orchestrator.run(db, snapshot)
-        # batch.generated_candidates, batch.completed_count, etc.
-    """
-
-    def __init__(self, scheduler: Any) -> None:
-        self._scheduler = scheduler
-
-    async def run(
-        self,
-        db: Any,
-        snapshot: dict[str, Any],
-    ) -> ResearchBatchResult:
-        """Execute all autonomy tasks for this factory cycle.
-
-        Args:
-            db: Repository adapter.
-            snapshot: Current market snapshot.
-
-        Returns:
-            ResearchBatchResult with typed access to candidates, experiments
-            and task-level metrics.
-        """
-        raw = await self._scheduler._run_autonomy_batches(db, snapshot)
+    @staticmethod
+    def _batch_result(raw: dict[str, Any]) -> ResearchBatchResult:
         stage = dict(raw.get("stage") or {})
         candidates = list(raw.get("candidates") or [])
         experiments = list(raw.get("experiments") or [])
         full_market_topn = dict(raw.get("full_market_topn") or {})
         full_market_score_rows = [
-            dict(item or {})
-            for item in list(raw.get("full_market_score_rows") or [])
-            if isinstance(item, dict)
+            dict(item or {}) for item in list(raw.get("full_market_score_rows") or []) if isinstance(item, dict)
         ]
         persistence_failures = list(stage.get("persistence_failures") or [])
 
@@ -121,9 +113,4 @@ class TaskOrchestrator:
         return specs, source_counts
 
 
-# Re-export for convenience
-from ...domain.research_tasks import ResearchTaskResult  # noqa: E402
-
-__all__ = [
-    "TaskOrchestrator",
-]
+__all__ = ["AutonomyReplay", "TaskOrchestrator"]
