@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from copy import deepcopy
 from datetime import datetime, time
 from functools import partial
@@ -49,9 +49,10 @@ from .scheduling.executor import TaskExecutor
 from .scheduling.factories import CycleFactories
 from .scheduling.governance import attach_runtime_governance
 from .scheduling.lease import claim_cycle
+from .scheduling.lifecycle import PrimaryRun
 from .scheduling.maintenance import EventMaintenance
 from .scheduling.modes import run_in_mode
-from .scheduling.persistence import persist_full_market_topn, persist_run_result, persist_run_status_marker
+from .scheduling.persistence import persist_full_market_topn, persist_run_result
 from .scheduling.planner import DispatchPlanner
 from .scheduling.policy import DispatchLimits, ResearchLimits, SchedulingPolicy, seconds
 from .scheduling.state import SchedulerState
@@ -104,6 +105,7 @@ class StrategyFactoryScheduler:
             runtime_adapters = dependencies.adapters
         self._db_provider = db_provider
         self._runtime_adapters = runtime_adapters
+        self._bound_db = getattr(getattr(runtime_adapters, "repository", None), "raw", None)
         self._vector_gateway = vector_gateway or getattr(runtime_adapters, "vector_search", None)
         self._validation_gateway = validation_gateway or getattr(runtime_adapters, "validation", None)
         self._risk_gateway = risk_gateway or getattr(runtime_adapters, "risk", None)
@@ -158,12 +160,25 @@ class StrategyFactoryScheduler:
     def _circuit_open_until(self) -> datetime | None:
         return self._state.circuit_open_until
 
-    def _load_db(self):
-        if self._db_provider is None:
-            raise RuntimeError(
-                "strategy-factory requires runtime providers for full cycle execution; missing_provider=db_provider"
-            )
-        return self._db_provider()
+    def _load_db(self, db=None):
+        """A scheduler owns a single store, including its bound gateways and durable cursor."""
+        if self._bound_db is None:
+            repository = getattr(self._runtime_adapters, "repository", None)
+            # The public no-provider compatibility constructor exposes an
+            # unbound adapter until the first explicit run_once(db=...).
+            unbound = repository is not None and getattr(repository, "raw", repository) is None
+            if self._db_provider is not None and (db is None or not unbound):
+                selected = self._db_provider()
+            else:
+                selected = db
+            if selected is None:
+                raise RuntimeError(
+                    "strategy-factory requires runtime providers for full cycle execution; missing_provider=db_provider"
+                )
+            self._bound_db = selected
+        if db is not None and db is not self._bound_db:
+            raise ValueError("factory scheduler bound to a different database; use that store's scheduler")
+        return self._bound_db
 
     def _now(self) -> datetime:
         return self._clock()
@@ -327,6 +342,7 @@ class StrategyFactoryScheduler:
         trace_id: str | None = None,
         target_codes: list[str] | None = None,
         replay: AutonomyReplay | None = None,
+        lifecycle: PrimaryRun | None = None,
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         self._check_cancelled()
         start = self._now()
@@ -373,34 +389,13 @@ class StrategyFactoryScheduler:
                 replay=replay,
             ),
         )
-        marker = dict(
-            run_id=context.run_id,
-            started_at=start,
-            execution_mode=mode.value,
-            engine_version=context.engine_version,
-            trace_id=trace,
-            parity_role=context.parity_role,
-            read_only=read_only,
-        )
-        try:
-            await persist_run_status_marker(resolved_db, **marker, status="running", reason="cycle_started")
+        scope = PrimaryRun(resolved_db, self._now) if lifecycle is None else nullcontext(lifecycle)
+        async with scope as run:
+            await run.begin(context)
             outcome = await FactoryCycleRunner(services, context).run()
-        except (asyncio.CancelledError, Exception) as exc:
-            cancelled = isinstance(exc, asyncio.CancelledError)
-            completed = self._now()
-            await persist_run_status_marker(
-                resolved_db,
-                **marker,
-                status="interrupted" if cancelled else "failed",
-                completed_at=completed,
-                elapsed_seconds=round((completed - start).total_seconds(), 1),
-                error="StrategyFactory run_once cancelled before completion" if cancelled else str(exc),
-                reason="cancelled" if cancelled else type(exc).__name__,
-            )
-            raise
-        results = dict(outcome.result or {})
-        attach_runtime_governance(results, previous_result=previous_result)
-        return results, list(outcome.persistence_failures or [])
+            results = dict(outcome.result or {})
+            attach_runtime_governance(results, previous_result=previous_result)
+            return results, list(outcome.persistence_failures or [])
 
     async def _execute_factory_run_once_mode(
         self,
@@ -409,10 +404,15 @@ class StrategyFactoryScheduler:
         previous_result,
         execution_mode,
         target_codes=None,
+        lifecycle: PrimaryRun | None = None,
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         return await run_in_mode(
             resolved_db,
-            execute_cycle=self._execute_factory_cycle_once,
+            execute_cycle=(
+                partial(self._execute_factory_cycle_once, lifecycle=lifecycle)
+                if lifecycle
+                else self._execute_factory_cycle_once
+            ),
             paper_timeout_sec=self._queue.limits.paper_timeout,
             previous_result=previous_result,
             execution_mode=execution_mode,
@@ -438,43 +438,52 @@ class StrategyFactoryScheduler:
         if not standalone_shadow:
             await self._state.restore(db, now=self._now())
         self._check_cancelled()
-        async with claim_cycle(
-            None if parallel or standalone_shadow else self._task_board,
-            execution_mode=execution_mode.value,
-            dispatch_id=dispatch_id,
-            target_codes=target_codes,
-        ) as lease:
+        async with (
+            claim_cycle(
+                None if parallel or standalone_shadow else self._task_board,
+                execution_mode=execution_mode.value,
+                dispatch_id=dispatch_id,
+                target_codes=target_codes,
+            ) as lease,
+            PrimaryRun(db, self._now) as lifecycle,
+        ):
             timeout = self._resolve_run_once_timeout_sec()
+            deadline = asyncio.timeout(timeout)
             try:
-                results, failures = await asyncio.wait_for(
-                    self._execute_factory_run_once_mode(
+                async with deadline:
+                    results, failures = await self._execute_factory_run_once_mode(
                         db,
                         previous_result=self.last_result,
                         execution_mode=execution_mode,
                         target_codes=target_codes,
-                    ),
-                    timeout=timeout,
-                )
-            except asyncio.TimeoutError as exc:
+                        lifecycle=lifecycle,
+                    )
+                    if standalone_shadow:
+                        return results
+                    if parallel:
+                        results["summary"] = {
+                            **(results.get("summary") or {}),
+                            "parallel_full_cycle": True,
+                            "scheduler_feedback_update_skipped": "parallel_full_cycle",
+                        }
+                    else:
+                        pending = self._state.stage_cycle(results)
+                    if dispatch_id:
+                        results["summary"]["dispatch_id"] = dispatch_id
+                    if lease:
+                        lease.heartbeat()
+                    lifecycle.saving = True
+                    await self._persist_run_result(db, results, persistence_failures=failures)
+                    lifecycle.saved(failures)
+                    if not parallel and lifecycle.write_error is None:
+                        self._state.publish_cycle(pending)
+            except TimeoutError as exc:
+                if not deadline.expired():
+                    raise
                 operation = "parallel dispatch" if parallel else "run_once"
                 raise TimeoutError(f"StrategyFactory {operation} exceeded {timeout:g}s") from exc
-            if standalone_shadow:
-                return results
-            if parallel:
-                results["summary"] = {
-                    **(results.get("summary") or {}),
-                    "parallel_full_cycle": True,
-                    "scheduler_feedback_update_skipped": "parallel_full_cycle",
-                }
-            else:
-                self._state.record_cycle(results)
-            if dispatch_id:
-                results["summary"]["dispatch_id"] = dispatch_id
-            if lease:
-                lease.heartbeat()
             self.last_run = self._now()
             self.last_result = results
-            await self._persist_run_result(db, results, persistence_failures=failures)
             if lease:
                 lease.complete(results)
             if not parallel:
@@ -491,7 +500,7 @@ class StrategyFactoryScheduler:
     ) -> dict[str, Any]:
         """Join matching serial runs without dropping an unrelated target-code request."""
         self._ensure_open()
-        resolved_db = self._load_db() if db is None else db
+        resolved_db = self._load_db(db)
         mode = resolve_factory_execution_mode(execution_mode, default=self.execution_mode)
         codes = _normalize_target_codes(target_codes or [], limit=64)
         key = (id(resolved_db), mode, dispatch_id, tuple(codes))
@@ -541,7 +550,7 @@ class StrategyFactoryScheduler:
     ) -> dict[str, Any]:
         self._ensure_open()
         return await self._queue.enqueue(
-            self._load_db() if db is None else db,
+            self._load_db(db),
             mode=resolve_factory_execution_mode(execution_mode, default=self.execution_mode),
             engine=self.engine_version,
             target_codes=_normalize_target_codes(target_codes or [], limit=64),
@@ -550,7 +559,7 @@ class StrategyFactoryScheduler:
 
     async def get_dispatch_status(self, dispatch_id: str, db=None) -> Optional[dict[str, Any]]:
         self._ensure_open()
-        repository = self._load_db() if db is None else db
+        repository = self._load_db(db)
         read = asyncio.create_task(self._queue.get(repository, dispatch_id), name="factory-dispatch-status")
         self._status_reads.add(read)
         try:

@@ -63,7 +63,7 @@ def runner_for(db, monkeypatch):
     for name in ("_run_recompile_remediation", "_run_rejected_strategy_position_cleanup", "_run_stale_paper_position_closure", "_run_execution_audit_acceptance", "_start_paper_trading_daemons", "_stop_paper_trading_daemons"):
         setattr(runner, name, AsyncMock(return_value={}))
     runner._run_pipeline = AsyncMock(return_value={"count": 1, "auto_promoted": 0, "stage_counts": {"observe": 1}})
-    runner._settle_strategy_orders = AsyncMock(return_value={"filled_count": 0})
+    runner._settle_strategy_orders = AsyncMock(return_value={"filled_count": 0, "rejected_count": 0})
     return runner
 
 

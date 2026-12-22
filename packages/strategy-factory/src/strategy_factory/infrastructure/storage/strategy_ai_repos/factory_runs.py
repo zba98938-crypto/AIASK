@@ -44,6 +44,7 @@ class _FactoryRunsMixin:
                     artifact_refs = EXCLUDED.artifact_refs,
                     parity_result = EXCLUDED.parity_result,
                     error = EXCLUDED.error
+                WHERE $15 OR strategy_factory_runs.status = 'running'
                 """,
                 run_id,
                 str(run.get("status") or "unknown"),
@@ -62,6 +63,9 @@ class _FactoryRunsMixin:
                 json.dumps(run.get("artifact_refs") or [], ensure_ascii=False, default=str),
                 json.dumps(run.get("parity_result") or {}, ensure_ascii=False, default=str),
                 run.get("error"),
+                # A delayed marker may only close a running row. Full results
+                # retain their existing upsert behavior, even after timeout.
+                not bool((run.get("summary") or {}).get("run_status_marker")),
             )
 
     def _decode_factory_run_artifact(self, row: dict) -> dict:

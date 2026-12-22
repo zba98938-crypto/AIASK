@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from copy import deepcopy
 from datetime import datetime
 from typing import Any, Awaitable, Callable
 from uuid import uuid4
@@ -24,6 +25,7 @@ class DispatchQueue:
         self.running: dict[str, None] = {}
         self.latest_id: str | None = None
         self.closed = False
+        self._shadows: dict[str, dict[str, Any]] = {}
         self._admission = asyncio.Lock()
         self._workers = asyncio.Semaphore(limits.capacity)
 
@@ -46,7 +48,10 @@ class DispatchQueue:
         token = str(dispatch_id or "").strip()
         if not token:
             return None
-        row = await _call_optional_async(db, "get_strategy_factory_dispatch", token, default=None)
+        if token.startswith("factory_dispatch_shadow_"):
+            row = deepcopy(self._shadows.get(token))
+        else:
+            row = await _call_optional_async(db, "get_strategy_factory_dispatch", token, default=None)
         if row is None:
             return None
         result = dict(row)
@@ -63,7 +68,9 @@ class DispatchQueue:
         target_codes: list[str],
         run: Callable[..., Awaitable[dict[str, Any]]],
     ) -> dict[str, Any]:
-        key = f"factory_dispatch_{uuid4().hex[:12]}"
+        shadow = mode == FactoryExecutionMode.STOCK_FIRST_OBSERVE_SHADOW
+        prefix = "factory_dispatch_shadow_" if shadow else "factory_dispatch_"
+        key = f"{prefix}{uuid4().hex[:12]}"
         metadata = {
             "engine_version": engine,
             "dispatch_concurrency_limit": self.limits.capacity,
@@ -81,16 +88,17 @@ class DispatchQueue:
 
         async def update(status: str, message: str, *, fields: dict[str, Any] | None = None, **kwargs) -> None:
             stamp = "started_at" if status == "running" else "completed_at"
-            await _call_optional_async(
-                db,
-                "update_strategy_factory_dispatch",
-                key,
-                status=status,
-                **{stamp: self.now().isoformat()},
-                message=message,
-                metadata={**metadata, **(fields or {})},
+            changes = {
+                "status": status,
+                stamp: self.now().isoformat(),
+                "message": message,
+                "metadata": {**metadata, **(fields or {})},
                 **kwargs,
-            )
+            }
+            if shadow:
+                self._shadows[key].update(deepcopy(changes))
+                return
+            await _call_optional_async(db, "update_strategy_factory_dispatch", key, **changes)
 
         async def fail(exc: BaseException) -> None:
             cancelled = isinstance(exc, asyncio.CancelledError)
@@ -136,14 +144,22 @@ class DispatchQueue:
             finally:
                 self.running.pop(key, None)
                 self.tasks.pop(key, None)
+                if shadow and len(self._shadows) > 256:
+                    # Bound completed history without evicting pending workers.
+                    oldest = next(item for item in self._shadows if item not in self.tasks)
+                    self._shadows.pop(oldest)
 
         async with self._admission:
             if self.closed:
                 raise RuntimeError("factory scheduler closed")
             try:
-                persisted = await _call_optional_async(
-                    db, "create_strategy_factory_dispatch", payload, default=payload
-                )
+                if shadow:
+                    self._shadows[key] = deepcopy(payload)
+                    persisted = deepcopy(payload)
+                else:
+                    persisted = await _call_optional_async(
+                        db, "create_strategy_factory_dispatch", payload, default=payload
+                    )
                 if self.closed:
                     raise asyncio.CancelledError()
             except asyncio.CancelledError as exc:

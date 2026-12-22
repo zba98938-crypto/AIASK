@@ -46,6 +46,16 @@ async def run_in_mode(
         if isinstance(primary_result.get("summary"), dict):
             primary_result["summary"]["paper_trading_cycle"] = payload
 
+    if (primary_result.get("summary") or {}).get("error") == "runtime_boundary_failed":
+        _set_paper_trading_cycle(
+            {
+                "status": "skipped",
+                "skipped": True,
+                "reason": "runtime_boundary_failed",
+                "write_path": "paper_trading_cycle",
+            }
+        )
+        return primary_result, persistence_failures
     if paired or standalone_shadow:
         _set_paper_trading_cycle(
             {

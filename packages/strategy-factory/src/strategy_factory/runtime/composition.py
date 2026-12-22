@@ -119,7 +119,9 @@ def legacy_scheduler_dependencies(
             return database
 
         selected = explicit.get("db_provider", bound_database if database is not None else _missing_database)
-        host = _bind_host(providers, selected)
+        # Pin direct-constructor factor/index callbacks to the same host as
+        # the repository, even when the supplied provider is a moving lookup.
+        host = _bind_host(providers, bound_database if database is not None else selected)
         adapters = explicit.get("runtime_adapters")
         if adapters is None:
             adapters = _adapters_for(host, database)

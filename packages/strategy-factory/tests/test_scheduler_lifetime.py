@@ -289,3 +289,84 @@ async def test_shutdown_waits_for_inflight_status_reader_and_rejects_future_repo
     assert db.events == ["read-done", "close"] and db.unexpected_io == []
     with pytest.raises(RuntimeError, match="closed"):
         await scheduler.get_dispatch_status("probe")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("parallel", [False, True])
+async def test_standalone_shadow_dispatch_keeps_status_in_memory_without_database_io(parallel):
+    scheduler, db = host(parallel=parallel)
+    arrived, release = asyncio.Event(), asyncio.Event()
+
+    async def execute(store, **kwargs):
+        assert store is db
+        arrived.set()
+        await release.wait()
+        return outcome(status="success_observe_only")
+
+    scheduler._execute_factory_run_once_mode = execute
+    try:
+        accepted = await scheduler.dispatch_run(execution_mode="stock_first_observe_shadow", target_codes=["600000"])
+        key = accepted["dispatch_id"]
+        worker = scheduler._dispatch_tasks[key]
+        await arrived.wait()
+        running = await scheduler.get_dispatch_status(key)
+        assert running["status"] == "running" and running["background_task_active"]
+        running["metadata"]["target_codes"].clear()
+        release.set()
+        await worker
+        row = await scheduler.get_dispatch_status(key)
+        assert row["metadata"]["target_codes"] == ["600000"]
+        assert row["status"] == "success" and row["metadata"]["result_status"] == "success_observe_only"
+        assert accepted["status"] == "queued"
+        assert not db.rows and not db.events
+        scheduler._persist_run_result.assert_not_called()
+    finally:
+        release.set()
+        await scheduler.shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entry", ["run_once", "dispatch_run", "get_dispatch_status"])
+async def test_bound_scheduler_rejects_another_database_before_any_io(entry):
+    scheduler, first = host()
+    second = OwnedStore()
+    first.load_scheduler_state = AsyncMock(return_value={"cycle_count": 10})
+    second.load_scheduler_state = AsyncMock(return_value={"cycle_count": 300})
+    scheduler._execute_factory_run_once_mode = AsyncMock(return_value=outcome())
+    try:
+        with pytest.raises(ValueError, match="database"):
+            if entry == "get_dispatch_status":
+                await scheduler.get_dispatch_status("other", db=second)
+            else:
+                await getattr(scheduler, entry)(db=second)
+        assert not (first.events or second.events)
+        first.load_scheduler_state.assert_not_awaited()
+        second.load_scheduler_state.assert_not_awaited()
+        await scheduler.run_once(db=first)
+        assert scheduler.status()["cycle_count"] == 11
+        with pytest.raises(ValueError, match="database"):
+            await scheduler.run_once(db=second)
+        assert not second.events
+        assert scheduler.status()["cycle_count"] == 11
+    finally:
+        await scheduler.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_scheduler_without_a_provider_captures_explicit_database_before_first_await():
+    scheduler = StrategyFactoryScheduler()
+    scheduler._task_board = None
+    a, b = OwnedStore(), OwnedStore()
+    a.load_scheduler_state = AsyncMock(return_value={"cycle_count": 10})
+    b.load_scheduler_state = AsyncMock(return_value={"cycle_count": 300})
+    scheduler._execute_factory_run_once_mode = AsyncMock(return_value=outcome())
+    try:
+        await scheduler.run_once(db=a)
+        with pytest.raises(ValueError, match="database"):
+            await scheduler.run_once(db=b)
+        b.load_scheduler_state.assert_not_awaited()
+        assert scheduler.status()["cycle_count"] == 11 and not b.events
+        await scheduler.run_once()
+        assert scheduler.status()["cycle_count"] == 12
+    finally:
+        await scheduler.shutdown()

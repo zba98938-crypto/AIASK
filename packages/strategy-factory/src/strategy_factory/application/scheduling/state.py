@@ -6,7 +6,7 @@ import asyncio
 import inspect
 import logging
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -172,6 +172,20 @@ class SchedulerState:
         if isinstance(cursor, dict) and isinstance(cursor.get("summary"), dict):
             self._cursor = _cursor_snapshot(cursor)
             self._restored_cursor = bool(self._cursor)
+
+    def stage_cycle(self, result: dict[str, Any]) -> SchedulerState:
+        """Compute summary feedback without exposing an uncommitted cursor to other requests."""
+        pending = replace(self, family_gate_feedback=deepcopy(self.family_gate_feedback), budget=deepcopy(self.budget))
+        pending.record_cycle(result)
+        return pending
+
+    def publish_cycle(self, pending: SchedulerState) -> None:
+        # Timer counters and circuit state have separate owners.
+        self.cycle_count = pending.cycle_count
+        self.family_gate_feedback = pending.family_gate_feedback
+        self.budget = pending.budget
+        self._cursor = pending._cursor
+        self._restored_cursor = pending._restored_cursor
 
     def record_cycle(self, result: dict[str, Any]) -> None:
         """Capture one completed serial cycle. Parallel diagnostics never consume this cursor."""
