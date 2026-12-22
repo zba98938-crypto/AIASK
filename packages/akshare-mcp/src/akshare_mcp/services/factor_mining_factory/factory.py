@@ -899,7 +899,7 @@ class FactorMiningFactory:
                 str(item)
                 for item in list(governance.get("admission_block_reasons") or [])
             )
-        from strategy_factory.application.factor_mining.quality_summary import pool_admission_decision
+        from strategy_factory.api.factor_mining import pool_admission_decision
 
         pool_decision = pool_admission_decision(candidate, strict_passed=strict_gate_passed)
         if not pool_decision.get("admitted") and pool_decision.get("reason"):

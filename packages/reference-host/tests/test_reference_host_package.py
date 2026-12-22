@@ -42,6 +42,7 @@ def test_reference_host_imports_without_pulling_in_agent_or_data_provider(tmp_pa
         Path(__file__).resolve().parents[1] / "src",
         Path(__file__).resolve().parents[2] / "strategy-factory" / "src",
         Path(__file__).resolve().parents[2] / "aiask-quant-core" / "src",
+        Path(__file__).resolve().parents[2] / "aiask-skills" / "src",
     ]
     env = os.environ.copy()
     existing_pythonpath = env.get("PYTHONPATH", "")
@@ -69,4 +70,4 @@ def test_reference_host_declares_no_agent_or_provider_dependency() -> None:
         Path(__file__).resolve().parents[1] / "pyproject.toml"
     ).read_text(encoding="utf-8")
     declared = tomllib.loads(manifest)["project"]["dependencies"]
-    assert declared == ["strategy-factory"]
+    assert declared == ["strategy-factory", "aiask-skills"]

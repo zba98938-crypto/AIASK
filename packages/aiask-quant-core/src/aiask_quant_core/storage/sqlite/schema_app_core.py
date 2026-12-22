@@ -12,6 +12,19 @@ _APP_CORE_SOURCE_MODULE = "packages/akshare-mcp/app_core_migrations"
 _APP_CORE_MIGRATIONS_DIR = Path(__file__).resolve().parent / "app_core_migrations"
 
 
+class SchemaMigrationDrift(RuntimeError):
+    """An applied version no longer matches its immutable SQL source."""
+
+    def __init__(self, migration_key: str, recorded: str, expected: str):
+        self.migration_key = migration_key
+        self.recorded_checksum = recorded
+        self.expected_checksum = expected
+        super().__init__(
+            f"app_core migration {migration_key} has changed after application; "
+            "restore the original SQL and add a new version instead of rewriting the ledger"
+        )
+
+
 async def ensure_schema_migration_table(conn) -> None:
     await conn.execute(
         f"""
@@ -112,21 +125,7 @@ async def run_app_core_migrations(conn) -> None:
         if existing and str(existing["checksum"]) == checksum:
             continue
         if existing and str(existing["checksum"]) != checksum:
-            logger.info("Refreshing normalized SQLite app_core migration checksum: %s", migration_key)
-            await conn.execute(
-                f"""
-                UPDATE {_SCHEMA_MIGRATION_TABLE}
-                   SET checksum = $3,
-                       source_module = $4
-                 WHERE namespace = $1
-                   AND migration_key = $2
-                """,
-                _APP_CORE_NAMESPACE,
-                migration_key,
-                checksum,
-                _APP_CORE_SOURCE_MODULE,
-            )
-            continue
+            raise SchemaMigrationDrift(migration_key, str(existing["checksum"]), checksum)
 
         logger.info("Applying MCP-owned app_core migration: %s", migration_key)
         async with conn.transaction():

@@ -81,7 +81,9 @@ def main() -> None:
     current = Path(os.path.abspath(sys.executable))
     expected = Path(os.path.abspath(str(venv_python)))
     if venv_python.exists() and current != expected:
-        os.execv(str(venv_python), [str(venv_python), "-m", module, *module_args])
+        # Re-enter this launcher so source selection is identical before and
+        # after interpreter handoff. Running the module here skips path setup.
+        os.execv(str(venv_python), [str(venv_python), str(Path(__file__).resolve()), module, *module_args])
     if not venv_python.exists() and not _allow_current_python():
         raise SystemExit(
             f"{source} not found: {venv_python}. "
@@ -99,6 +101,9 @@ def main() -> None:
         "packages/akshare-mcp/src",
         "packages/finance-mcp-servers/src",
         "packages/agent/src",
+        "packages/data-mcp/src",
+        "packages/aiask-skills/src",
+        "packages/reference-host/src",
     ):
         path = str(root / rel)
         if path not in sys.path:
