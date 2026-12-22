@@ -41,20 +41,29 @@ def runner_python(explicit: str | None = None, *, require_explicit: bool = False
 
 
 def runner_environment() -> dict[str, str]:
-    """Forward source package locations, never parent site-packages, to child Python."""
+    """Installed launches use the child interpreter. Source launches select one tree."""
     env = os.environ.copy()
-    root = env.get("AIASK_PROJECT_ROOT", "").strip()
-    sources: list[str] = []
-    for package in ("aiask_quant_core", "strategy_factory", "akshare_mcp", "aiask_data_mcp", "aiask_agent"):
-        spec = find_spec(package)
-        if spec is None or not spec.origin:
-            continue
-        location = Path(spec.origin).resolve().parent.parent
-        if location.name == "src" and (location.parent / "pyproject.toml").is_file():
-            sources.append(str(location))
-    if sources:
-        existing = [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]
-        # Explicit source launches select the checkout ahead of stale editable roots.
-        paths = [*sources, *existing] if root else [*existing, *sources]
-        env["PYTHONPATH"] = os.pathsep.join(dict.fromkeys(paths))
+    raw = env.get("AIASK_PROJECT_ROOT", "").strip()
+    if not raw:
+        return env
+    root = Path(raw).expanduser().resolve()
+    env["AIASK_PROJECT_ROOT"] = str(root)
+    packages = root / "packages"
+    selected = {
+        src.parent.name: str(src)
+        for src in sorted(packages.glob("*/src"))
+        if src.is_dir() and (src.parent / "pyproject.toml").is_file()
+        and src.resolve().is_relative_to(packages)
+    }
+    if selected:
+        existing = []
+        for value in env.get("PYTHONPATH", "").split(os.pathsep):
+            if not value:
+                continue
+            path = Path(value)
+            if (path.name == "src" and path.parent.name in selected
+                    and path.parent.parent.name == "packages"):
+                continue
+            existing.append(value)
+        env["PYTHONPATH"] = os.pathsep.join(dict.fromkeys([*selected.values(), *existing]))
     return env

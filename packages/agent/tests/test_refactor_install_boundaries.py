@@ -93,3 +93,28 @@ def test_mcp_launcher_only_selects_source_for_an_explicit_project(tmp_path, monk
     assert len(roots) == 8
     assert set(paths[:8]) == set(roots)
     assert env["PYTHONPATH"].split(os.pathsep) == [*paths[:8], str(tmp_path)]
+
+
+def test_installed_runner_does_not_export_parent_editables(monkeypatch):
+    from strategy_factory.api.runner_commands import runner_environment
+
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    monkeypatch.delenv("AIASK_PROJECT_ROOT", raising=False)
+    assert "PYTHONPATH" not in runner_environment()
+    monkeypatch.setenv("PYTHONPATH", "caller-choice")
+    assert runner_environment()["PYTHONPATH"] == "caller-choice"
+
+
+def test_explicit_checkout_selects_only_requested_package_roots(monkeypatch, tmp_path):
+    import os
+    from strategy_factory.api.runner_commands import runner_environment
+
+    root = tmp_path / "selected"
+    source = root / "packages/strategy-factory/src"
+    source.mkdir(parents=True)
+    (source.parent / "pyproject.toml").touch()
+    legacy = ROOT / "packages/strategy-factory/src"
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join([str(legacy), "unrelated"]))
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(root))
+    env = runner_environment()
+    assert env["PYTHONPATH"].split(os.pathsep) == [str(source), "unrelated"]

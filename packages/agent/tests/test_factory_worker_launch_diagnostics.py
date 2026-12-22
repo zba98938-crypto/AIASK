@@ -44,11 +44,13 @@ def test_worker_env_makes_the_package_importable() -> None:
 
 
 def test_worker_env_preserves_existing_pythonpath(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(Path(__file__).resolve().parents[3]))
     monkeypatch.setenv("PYTHONPATH", "/already/present")
     env = _worker_env()
     entries = env["PYTHONPATH"].split(os.pathsep)
-    assert entries[0] == "/already/present", "caller-supplied path must keep priority"
-    assert len(entries) > 1, "package roots must still be appended"
+    assert entries[-1] == "/already/present", "preserve unrelated caller paths"
+    selected = str(Path(__file__).resolve().parents[3] / "packages/agent/src")
+    assert entries.count(selected) == 1 and entries.index(selected) < entries.index("/already/present")
 
 
 def test_worker_module_runs_as_a_subprocess() -> None:
