@@ -105,10 +105,10 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
         """清空所有缓存。"""
         self._cache.clear()
 
-    async def _load_factory_pool_factors(self) -> list[dict[str, Any]]:
+    async def _load_factory_pool_factors(self, *, read_only: bool = False) -> list[dict[str, Any]]:
         """从因子挖掘工厂的活跃池加载因子（带缓存）。"""
         cache_key = "factory_pool_factors"
-        cached = self._cache_get(cache_key)
+        cached = None if read_only else self._cache_get(cache_key)
         if cached is not None:
             return cached
 
@@ -116,18 +116,22 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
             gateway = self.pool_provider() if self.pool_provider is not None else None
             if gateway is None:
                 return []
-            factors = await gateway.get_active_factors(limit=50)
+            # Never fall back to a write-capable legacy call in shadow mode.
+            options = {"read_only": True} if read_only else {}
+            factors = await gateway.get_active_factors(limit=50, **options)
             if not factors:
                 pool_rows = await gateway.get_active_factors(
                     limit=100,
                     include_quarantine=True,
+                    **options,
                 )
                 factors = [
                     dict(item or {})
                     for item in list(pool_rows or [])
                     if self._is_eligible_active_pool_factor(item)
                 ][:50]
-            self._cache_set(cache_key, factors, ttl_category="governed_pool")
+            if not read_only:
+                self._cache_set(cache_key, factors, ttl_category="governed_pool")
             return factors
         except Exception:
             # 工厂不可用时静默降级
@@ -480,7 +484,7 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
             budget_feedback_root=budget_feedback_root,
         )
 
-    async def build(self, db, snapshot: dict[str, Any]) -> dict[str, Any]:
+    async def build(self, db, snapshot: dict[str, Any], *, read_only: bool = False) -> dict[str, Any]:
         factor_ic = dict(snapshot.get("factor_ic") or {})
         factor_trend = dict(snapshot.get("factor_ic_trend") or {})
         lightweight_mock_fallback = self._should_use_lightweight_mock_fallback(db, snapshot)
@@ -507,7 +511,7 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
         budget_feedback_root = runtime_context["budget_feedback_root"]
 
         # ── Factor Mining Factory Pool 集成 ──────────────────────────
-        factory_pool_factors = await self._load_factory_pool_factors()
+        factory_pool_factors = await self._load_factory_pool_factors(read_only=read_only)
         if factory_pool_factors:
             eligible_factory_pool_factors = self._rank_active_pool_factors(
                 [

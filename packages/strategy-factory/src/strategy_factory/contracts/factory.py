@@ -521,6 +521,8 @@ class FactorResearchGateway(Protocol):
         self,
         db: StrategyFactoryRepository,
         snapshot: Mapping[str, Any],
+        *,
+        read_only: bool = False,
     ) -> JSONDict: ...
 
     def status(self) -> Mapping[str, Any]: ...
@@ -543,6 +545,7 @@ class FactorPoolGateway(Protocol):
         min_grade: str = "B",
         limit: int = 50,
         include_quarantine: bool = False,
+        read_only: bool = False,
     ) -> list[JSONDict]: ...
 
     async def get_factor_weights(

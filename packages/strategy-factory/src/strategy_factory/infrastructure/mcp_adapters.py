@@ -432,16 +432,19 @@ class MCPFactorResearchGatewayImpl:
     def raw_builder(self) -> Any:
         return self._builder
 
-    async def build_artifact(self, db: StrategyFactoryRepository, snapshot: Mapping[str, Any]):
+    async def build_artifact(
+        self, db: StrategyFactoryRepository, snapshot: Mapping[str, Any], *, read_only: bool = False,
+    ):
         db = adapt_repository(db)
+        options = {"read_only": True} if read_only else {}
         builder = self._builder
         if builder is None:
             return {}
         build = getattr(builder, "build", None)
         if callable(build):
-            return await _maybe_await(build(db, dict(snapshot or {})))
+            return await _maybe_await(build(db, dict(snapshot or {}), **options))
         if callable(builder):
-            return await _maybe_await(builder(db, dict(snapshot or {})))
+            return await _maybe_await(builder(db, dict(snapshot or {}), **options))
         return {}
 
     def status(self):

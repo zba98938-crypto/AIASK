@@ -105,13 +105,30 @@ class FactorPoolGateway:
         min_grade: str = "B",
         limit: int = 50,
         include_quarantine: bool = False,
+        read_only: bool = False,
     ) -> list[dict[str, Any]]:
-        """获取活跃因子列表。"""
-        factory = self._get_factory()
-        factory._ensure_initialized()
+        """Read existing rows in a shadow without initializing the host or its working pool."""
         try:
-            db = await factory._get_db()
-            await factory._ensure_persistent_pool(db)
+            if read_only:
+                if self._db_provider is None:
+                    return []
+                from .pool.storage import has_existing_factor_pool
+
+                db = self._db_provider()
+                if not await has_existing_factor_pool(db):
+                    return []
+                if not include_quarantine:
+                    from .pool.active_pool import ActiveFactorPool
+                    from .pool.storage import load_active_pool_from_db
+
+                    pool = ActiveFactorPool()
+                    pool.hydrate(await load_active_pool_from_db(db))
+            else:
+                factory = self._get_factory()
+                factory._ensure_initialized()
+                db = await factory._get_db()
+                await factory._ensure_persistent_pool(db)
+                pool = getattr(factory, "_active_pool", None)
             if include_quarantine:
                 from .pool.storage import load_factor_pool_from_db
 
@@ -132,7 +149,7 @@ class FactorPoolGateway:
                     logger.warning("FactorPoolGateway: excluded unmeasured seeds: %s", [row.get("factor_id") for row in excluded])
                 rows = [row for row in rows if not unmeasured_seed_reason(row)]
                 return rows[:limit]
-            rows = await factory._active_pool.get_active_factors(
+            rows = await pool.get_active_factors(
                 families=families,
                 min_grade=min_grade,
                 limit=max(int(limit or 50) * 4, int(limit or 50)),

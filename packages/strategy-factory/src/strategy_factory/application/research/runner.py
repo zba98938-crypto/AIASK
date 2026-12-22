@@ -104,7 +104,10 @@ class ResearchPlaneRunner:
                 else ("self_heal_enabled" if self_heal_refresh_enabled else "manual_disabled")
             ),
         }
-        artifact = dict(await factor_gateway.build_artifact(gateway_db, snapshot) or {})
+        # The host must know a shadow is read-only before it inspects the
+        # factor pool. Loading the pool can otherwise run migrations.
+        options = {"read_only": True} if self._services.read_only else {}
+        artifact = dict(await factor_gateway.build_artifact(gateway_db, snapshot, **options) or {})
         summary = dict(artifact.get("summary") or {})
         refresh_trigger = resolve_factor_refresh_trigger(artifact, factor_summary=summary)
         refresh = getattr(factor_gateway, "refresh", None)
