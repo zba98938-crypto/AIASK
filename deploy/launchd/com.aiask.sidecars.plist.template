@@ -5,7 +5,7 @@
   <key>Label</key><string>com.aiask.sidecars</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/opt/miniconda3/envs/aiask/bin/python</string>
+    <string>REPLACE_WITH_AIASK_PYTHON</string>
     <string>-u</string>
     <string>REPLACE_WITH_AIASK_ROOT/scripts/ops/run_sidecars.py</string>
   </array>

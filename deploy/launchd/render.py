@@ -1,0 +1,53 @@
+"""Render reviewable launchd plists without installing or loading an agent."""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import plistlib
+
+
+def render(project: Path, python: Path, runtime: Path, output: Path) -> list[Path]:
+    """Write fresh files. Never overwrite a prior render or create runtime dirs."""
+    replacements = {
+        "REPLACE_WITH_AIASK_ROOT": str(project.expanduser().resolve()),
+        "REPLACE_WITH_AIASK_PYTHON": str(python.expanduser().absolute()),
+        "REPLACE_WITH_RUNTIME_HOME": str(runtime.expanduser().resolve()),
+    }
+
+    def substitute(value):
+        if isinstance(value, str):
+            for marker, path in replacements.items():
+                if value.startswith(marker):
+                    return path + value[len(marker):]
+        if isinstance(value, list):
+            return [substitute(item) for item in value]
+        if isinstance(value, dict):
+            return {key: substitute(item) for key, item in value.items()}
+        return value
+
+    rendered = {}
+    for source in sorted(Path(__file__).parent.glob("*.plist.template")):
+        config = substitute(plistlib.loads(source.read_bytes()))
+        command = config["ProgramArguments"]
+        for path in (command[0], command[2]):
+            if not Path(path).is_file():
+                raise FileNotFoundError(path)
+        destination = output / source.name.removesuffix(".template")
+        if destination.exists():
+            raise FileExistsError(destination)
+        rendered[destination] = plistlib.dumps(config, sort_keys=False)
+    if not rendered:
+        raise FileNotFoundError("No launchd templates found")
+    output.mkdir(parents=True, exist_ok=True)
+    for destination, data in rendered.items():
+        with destination.open("xb") as stream:
+            stream.write(data)
+    return list(rendered)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for option in ("project", "python", "runtime", "output"):
+        parser.add_argument(f"--{option}", required=True, type=Path)
+    for rendered_path in render(**vars(parser.parse_args())):
+        print(rendered_path)
