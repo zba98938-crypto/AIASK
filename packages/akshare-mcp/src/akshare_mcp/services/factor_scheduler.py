@@ -27,7 +27,7 @@ from typing import Any, List, Optional
 from uuid import uuid4
 
 from ..env_loader import load_mcp_env
-from .factors.research import FactorResearch
+from .factors.research import FactorResearch, ResearchResult
 
 logger = logging.getLogger(__name__)
 
@@ -750,9 +750,9 @@ class FactorScheduler:
                     "blocked_active_count_after_run": 0,
                 }
             else:
+                generation_start = datetime.now().astimezone()
                 try:
                     research = FactorResearch(db)
-                    generation_start = datetime.now().astimezone()
                     outcome = await research.generate({
                         "codes": self.universe,
                         "allow_fallback": bool(llm_provider_gate.get("allow_local_rule_fallback")),
@@ -768,7 +768,12 @@ class FactorScheduler:
                     logger.info("FactorScheduler: LLM mining completed")
                 except Exception as e:
                     logger.warning("FactorScheduler: LLM mining failed: %s", e)
-                    llm_mining_result = {"error": str(e)}
+                    finished = datetime.now().astimezone()
+                    llm_mining_result = ResearchResult.failure(str(e)).report()
+                    llm_mining_result.update(
+                        timestamp=finished.isoformat(),
+                        latency_ms=max(0, int((finished - generation_start).total_seconds() * 1000)),
+                    )
                     llm_validation_result = {
                         "status": "failed",
                         "validation_attempted": False,

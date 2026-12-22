@@ -261,3 +261,44 @@ async def test_execute_retrain_dry_run_never_mutates_any_artifact(monkeypatch):
     assert direct["run"]["status"] == "dry_run"
     assert direct["run"]["execution_summary"]["target_model_count"] == 1
     assert direct["run"]["execution_summary"]["registry_update_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_mining_exception_preserves_scheduler_status_and_sync_result(monkeypatch):
+    from akshare_mcp import storage
+    from akshare_mcp.services import factor_scheduler
+    from akshare_mcp.services.factors.research import FactorResearch
+    from akshare_mcp.tools.managers import quant_mgr_scheduler as adapter
+
+    scheduler = factor_scheduler.FactorScheduler(universe=["000001"])
+    scheduler._skip_dynamic_universe = True
+
+    async def prepare(**kwargs):
+        return {"status": "ready", "before": {"ready": True}}
+
+    async def batch(*args):
+        return {"computed_count": 1, "error_count": 0}
+
+    async def raise_error(*args):
+        raise RuntimeError("test generation failed")
+
+    monkeypatch.setenv("FACTOR_LLM_ENABLED", "1")
+    monkeypatch.setenv("FACTOR_SCHEDULER_LLM_MINING", "1")
+    monkeypatch.setattr(storage, "get_db", object)
+    monkeypatch.setattr(factor_scheduler, "get_factor_scheduler", lambda: scheduler)
+    monkeypatch.setattr(scheduler, "_prepare_llm_provider", prepare)
+    monkeypatch.setattr(scheduler, "_provider_status", lambda: {"ready": True})
+    monkeypatch.setattr(scheduler, "_compute_factor_batch", batch)
+    monkeypatch.setattr(FactorResearch, "generate", raise_error)
+    monkeypatch.setattr(adapter, "_RUN_NOW_TASK", None)
+    monkeypatch.setattr(adapter, "_RUN_NOW_THREAD", None)
+    sync = await adapter.handle_scheduler_run_now(ok=dict, kw={"run_async": False})
+    status = await adapter.handle_scheduler_status(ok=dict)
+    for result in (sync["result"], status["last_result"]):
+        mining = result["llm_mining"]
+        assert mining["error"] == "test generation failed"
+        assert mining["success"] is False and mining["data"] is None
+        assert mining["meta"]["source_chain"] == ["quant_manager"]
+        assert mining["provider_health"]["ready"] is True
+        assert result["llm_validation"]["status"] == "failed"
+    assert sync["result"]["llm_mining"] == status["last_result"]["llm_mining"]
