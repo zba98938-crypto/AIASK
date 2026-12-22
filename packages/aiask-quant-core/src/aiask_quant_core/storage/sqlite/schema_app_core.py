@@ -122,14 +122,29 @@ async def run_app_core_migrations(conn) -> None:
     errors = file_errors(scripts, manifest)
     if errors or not manifest:
         raise SchemaMigrationDrift(errors[0] if errors else "empty_manifest", "source", "reviewed_manifest")
-    await ensure_schema_migration_table(conn)
-    rows = await conn.fetch(LEDGER_SQL)
+    objects = await conn.fetch(OBJECTS_SQL)
+    present = {f"{row['type']}:{row['name']}" for row in objects}
+    if f"table:{_SCHEMA_MIGRATION_TABLE}" in present:
+        # Even CREATE INDEX IF NOT EXISTS could mutate a damaged ledger.
+        # Verify before *any* DDL or attempted upgrade.
+        await _verify_objects(conn, load_manifest("ledger"))
+        rows = await conn.fetch(LEDGER_SQL)
+    else:
+        rows = []
+    if not rows:
+        owned = {name for version in manifest.values() for name in version["objects"]}
+        orphaned = sorted(present & owned)
+        if orphaned:
+            raise SchemaMigrationDrift(orphaned[0], "no_ledger", "versioned_object")
+        await ensure_schema_migration_table(conn)
     keys = sorted(manifest)
     expected = {}
     # Reject a gap, a new unsupported version, or any mismatch before running
     # pending SQL. A historically refreshed checksum alone proves nothing.
     for index, row in enumerate(rows):
         key = row["migration_key"]
+        if not isinstance(key, str):
+            raise SchemaMigrationDrift("invalid_migration_key", "non_text", "text")
         if index >= len(keys) or key != keys[index]:
             raise SchemaMigrationDrift(key, "unexpected_version", "ordered_prefix")
         checksum = manifest[key]["sha256"]

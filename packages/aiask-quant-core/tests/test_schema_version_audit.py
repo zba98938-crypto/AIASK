@@ -130,3 +130,44 @@ async def test_checkpoint_cannot_modify_an_app_migration(tmp_path):
             assert await conn.fetch("SELECT * FROM mcp_schema_migrations WHERE namespace='app_core'") == before
     finally:
         await adapter.close()
+
+
+@pytest.mark.asyncio
+async def test_existing_damaged_ledger_is_never_repaired_before_rejection(tmp_path):
+    adapter = SQLiteAdapter(path=tmp_path / "absent-index.sqlite")
+    await adapter.initialize()
+    await adapter.close()
+    with closing(sqlite3.connect(adapter.path)) as raw, raw:
+        raw.execute("DROP INDEX idx_mcp_schema_migrations_namespace_applied")
+        raw.execute("UPDATE mcp_schema_migrations SET checksum='changed' WHERE namespace='app_core'")
+        before = raw.execute("SELECT * FROM mcp_schema_migrations").fetchall()
+    with pytest.raises(migrations.SchemaMigrationDrift):
+        await adapter.initialize()
+    with closing(sqlite3.connect(adapter.path)) as raw:
+        assert raw.execute("SELECT * FROM mcp_schema_migrations").fetchall() == before
+        assert raw.execute("SELECT 1 FROM sqlite_schema WHERE name='idx_mcp_schema_migrations_namespace_applied'").fetchone() is None
+
+
+@pytest.mark.asyncio
+async def test_unversioned_objects_are_not_assumed_to_have_applied_migrations(tmp_path):
+    adapter = SQLiteAdapter(path=tmp_path / "ownerless.sqlite")
+    with closing(sqlite3.connect(adapter.path)) as raw:
+        raw.execute("CREATE TABLE app_users(id TEXT PRIMARY KEY)")
+    with pytest.raises(migrations.SchemaMigrationDrift, match="app_users"):
+        await adapter.initialize()
+    with closing(sqlite3.connect(adapter.path)) as raw:
+        assert raw.execute("SELECT name FROM sqlite_schema WHERE type='table'").fetchall() == [("app_users",)]
+
+
+@pytest.mark.asyncio
+async def test_non_text_migration_keys_are_reported_as_invalid(tmp_path):
+    from aiask_quant_core.storage.sqlite.schema_audit import audit_database
+
+    adapter = SQLiteAdapter(path=tmp_path / "invalid-key.sqlite")
+    await adapter.initialize()
+    await adapter.close()
+    with closing(sqlite3.connect(adapter.path)) as raw, raw:
+        raw.execute("UPDATE mcp_schema_migrations SET migration_key=? WHERE migration_key='004_session_mfa_verified'", (b"bad",))
+    assert "invalid_migration_key" in audit_database(adapter.path)["blocking_reasons"]
+    with pytest.raises(migrations.SchemaMigrationDrift):
+        await adapter.initialize()

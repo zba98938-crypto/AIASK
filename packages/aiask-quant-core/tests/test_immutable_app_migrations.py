@@ -18,7 +18,8 @@ def sample_versions(monkeypatch):
             "objects": {"table:sample": "b47b6b80a370db7217b2f6b8d3626e44098c82b1be4e7a737c5f6f2387eb61ef"},
         },
     }
-    monkeypatch.setattr(migrations, "load_manifest", lambda name: versions)
+    original = migrations.load_manifest
+    monkeypatch.setattr(migrations, "load_manifest", lambda name: versions if name == "app_core" else original(name))
     return versions
 
 

@@ -58,6 +58,9 @@ def _read_report(conn: sqlite3.Connection, factory: Mapping[str, str] | None) ->
         reasons.append("migration_ledger_missing")
     else:
         for key, value in conn.execute(LEDGER_SQL):
+            if not isinstance(key, str):
+                reasons.append("invalid_migration_key")
+                continue
             if key in applied:
                 reasons.append(f"duplicate_migration:{key}")
             applied[key] = value
