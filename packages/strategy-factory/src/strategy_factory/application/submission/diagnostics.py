@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import re
+from dataclasses import dataclass
 from typing import Any, Optional
 
 from ...domain.targets import _normalize_target_codes
@@ -18,9 +19,6 @@ from .._runtime_toggles import (
 )
 from .._runtime_toggles import (
     diagnostic_observation_enabled as _diagnostic_observation_enabled,
-)
-from .._runtime_toggles import (
-    diagnostic_observation_final_status as _diagnostic_observation_final_status,
 )
 from .._runtime_toggles import (
     diagnostic_observation_health_guard_enabled as _diagnostic_observation_health_guard_enabled,
@@ -37,7 +35,6 @@ from .._runtime_toggles import (
 from .._runtime_toggles import (
     diagnostic_observation_ttl_days as _diagnostic_observation_ttl_days,
 )
-from .._runtime_toggles import observe_first_enabled as _observe_first_enabled
 from .evidence import _compact_unique
 from .repository import optional_call
 
@@ -373,48 +370,11 @@ def _is_diagnostic_observation_candidate(
     return False, None
 
 
-def _diagnostic_observation_submission_action(
-    base_action: Optional[dict[str, Any]],
-    *,
-    reason: str,
-) -> dict[str, Any]:
-    ttl_days = _diagnostic_observation_ttl_days()
-    final_status = _diagnostic_observation_final_status()
-    trigger_reason = "observe_first_intake" if _observe_first_enabled() else "diagnostic_observation_gate3_failed"
-    action = dict(base_action or {})
-    nested = dict(action.get("submission_action") or {})
-    nested.update(
-        {
-            "type": "diagnostic",
-            "trigger_reason": trigger_reason,
-            "next_step": "diagnostic_observation",
-            "submission_lane": "diagnostic_observation",
-            "final_status": final_status,
-            "completed": False,
-            "diagnostic_observation": True,
-            "diagnostic_reason": reason,
-            "diagnostic_ttl_days": ttl_days,
-            "admission_layer": "diagnostic",
-        }
-    )
-    action.update(
-        {
-            "submission_action": nested,
-            "submission_action_type": "diagnostic",
-            "submission_action_trigger": trigger_reason,
-            "submission_action_next_step": "diagnostic_observation",
-            "submission_action_completed": False,
-            "submission_lane": "diagnostic_observation",
-            "final_status": final_status,
-            "admission_decision": "diagnostic",
-            "admission_layer": "diagnostic",
-            "diagnostic_observation": True,
-            "diagnostic_reason": reason,
-            "diagnostic_reason_code": reason,
-            "diagnostic_ttl_days": ttl_days,
-        }
-    )
-    return action
+@dataclass(frozen=True, slots=True)
+class DiagnosticReservation:
+    reason: str
+    fingerprint: str
+    guard: dict[str, Any]
 
 
 class DiagnosticAdmission:
@@ -493,63 +453,29 @@ class DiagnosticAdmission:
 
         return guard
 
-    async def consider(self, db, *, gate, candidate, metrics, refresh_existing, read_only, submission_action):
-        submission_lane = str(submission_action.get("submission_lane") or "deferred_submission")
-        final_status = str(submission_action.get("final_status") or "submitted")
-        diagnostic_ok, diagnostic_reason = (False, None)
-        if not bool(submission_action.get("wide_intake_admitted")):
-            diagnostic_ok, diagnostic_reason = _is_diagnostic_observation_candidate(
-                gate,
-                candidate,
-                metrics,
-                refresh_existing=refresh_existing,
-                read_only=read_only,
-            )
-        diagnostic_guard: dict[str, Any] = {}
-        diagnostic_fingerprint = ""
-        if diagnostic_ok:
-            diagnostic_reason = diagnostic_reason or "diagnostic_observation"
-            diagnostic_fingerprint = _diagnostic_observation_fingerprint(candidate, diagnostic_reason)
-            diagnostic_guard = await self.guard(
-                db,
-                candidate=candidate,
-                reason=diagnostic_reason,
-                fingerprint=diagnostic_fingerprint,
-            )
-        if (
-            diagnostic_ok
-            and bool(diagnostic_guard.get("allowed"))
-            and await self.claim(fingerprint=diagnostic_fingerprint)
-        ):
-            submission_action = _diagnostic_observation_submission_action(
-                submission_action,
-                reason=diagnostic_reason,
-            )
-            submission_lane = str(submission_action.get("submission_lane") or "diagnostic_observation")
-            final_status = str(submission_action.get("final_status") or "submitted")
-            diagnostic_params = {
-                "admission_layer": "diagnostic",
-                "diagnostic_observation": True,
-                "diagnostic_fingerprint": diagnostic_fingerprint,
-                "diagnostic_guard": dict(diagnostic_guard or {}),
-                "diagnostic_reason": diagnostic_reason,
-                "diagnostic_reason_code": diagnostic_reason,
-                "diagnostic_ttl_days": _diagnostic_observation_ttl_days(),
-                "source_lane": "diagnostic_observation",
-            }
-            nested_action = dict(submission_action.get("submission_action") or {})
-            nested_action.update(diagnostic_params)
-            submission_action = {
-                **dict(submission_action or {}),
-                **diagnostic_params,
-                "submission_action": nested_action,
-            }
-            candidate = {
-                **dict(candidate or {}),
-                **diagnostic_params,
-                "params": {
-                    **dict(candidate.get("params") or {}),
-                    **diagnostic_params,
-                },
-            }
-        return candidate, submission_action, submission_lane, final_status
+    async def reserve(
+        self,
+        db,
+        *,
+        gate: dict,
+        candidate: dict,
+        metrics: dict,
+    ) -> DiagnosticReservation | None:
+        """Check diagnostic evidence, health and duplication before spending a slot."""
+        if not _diagnostic_observation_enabled():
+            return None
+        eligible, reason = _is_diagnostic_observation_candidate(
+            gate,
+            candidate,
+            metrics,
+            refresh_existing=False,
+            read_only=False,
+        )
+        if not eligible:
+            return None
+        reason = reason or "diagnostic_observation"
+        fingerprint = _diagnostic_observation_fingerprint(candidate, reason)
+        guard = await self.guard(db, candidate=candidate, reason=reason, fingerprint=fingerprint)
+        if not guard.get("allowed") or not await self.claim(fingerprint=fingerprint):
+            return None
+        return DiagnosticReservation(reason, fingerprint, guard)

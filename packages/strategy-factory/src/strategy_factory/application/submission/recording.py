@@ -492,9 +492,10 @@ class ExperimentRecorder:
         status: str,
         planned_submission_lane: str,
         planned_final_status: str,
-    ) -> Optional[dict]:
-        if not hasattr(db, "save_factory_task_evidence"):
-            return None
+    ) -> dict:
+        writer = optional_method(db, "save_factory_task_evidence")
+        if writer is None:
+            return {"gate3_audit_evidence_status": "unsupported"}
         research_task = _normalize_research_task_contract(candidate.get("research_task") or {})
         target_symbols = _normalize_target_codes(candidate.get("target_symbols") or [])
         task_key = str(
@@ -547,13 +548,22 @@ class ExperimentRecorder:
             },
         }
         try:
-            result = db.save_factory_task_evidence(payload)
+            result = writer(payload)
             if inspect.isawaitable(result):
                 result = await result
-            return dict(result or {}) if isinstance(result, dict) else None
         except Exception as exc:
             logger.warning("StrategySubmitter: record gate3 audit evidence failed for %s: %s", strategy_id, exc)
-            return None
+            return {
+                "gate3_audit_evidence_status": "failed",
+                "gate3_audit_evidence_error_type": type(exc).__name__,
+            }
+        if not isinstance(result, dict) or not result:
+            return {"gate3_audit_evidence_status": "unconfirmed"}
+        return {
+            "gate3_audit_evidence_id": result.get("id"),
+            "gate3_audit_evidence_persisted": True,
+            "gate3_audit_evidence_status": "persisted",
+        }
 
     @classmethod
     async def _save_strategy_lineage_record(
@@ -881,7 +891,7 @@ class ExperimentRecorder:
                 planned_submission_lane=planned_submission_lane,
                 planned_final_status=planned_final_status,
             )
-            if evidence_record:
-                post_gate["gate3_audit_evidence_id"] = evidence_record.get("id")
-                post_gate["gate3_audit_evidence_persisted"] = True
+            post_gate.update(evidence_record)
+        else:
+            post_gate["gate3_audit_evidence_status"] = "read_only"
         return post_gate

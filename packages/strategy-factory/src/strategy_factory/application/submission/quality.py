@@ -7,6 +7,7 @@ from typing import Any, Callable, Optional
 
 from ...contracts.factory import RiskGateway, ValidationGateway
 from ...contracts.submission import SubmissionContext, SubmissionDecision
+from ..services.admission_authority import SubmissionAdmissionAuthority
 from .diagnostics import DiagnosticAdmission
 from .evidence import _enrich_quality_report_v2
 from .identity import CandidateIdentity
@@ -438,15 +439,18 @@ class SubmissionQuality:
             incubation_budget_track=incubation_budget_track,
             read_only=read_only,
         )
-        candidate, submission_action, submission_lane, final_status = await diagnostics.consider(
-            db,
+        candidate, submission_action = await SubmissionAdmissionAuthority.finalize_diagnostics(
+            submission_action,
+            diagnostics=diagnostics,
+            db=db,
             gate=gate,
             candidate=candidate,
             metrics=metrics,
             refresh_existing=refresh_existing,
             read_only=read_only,
-            submission_action=submission_action,
         )
+        submission_lane = submission_action["submission_lane"]
+        final_status = submission_action["final_status"]
         candidate = self._bind_decision(
             candidate,
             submission_action,

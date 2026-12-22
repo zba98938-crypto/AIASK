@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import pytest
-
+from strategy_factory.application.services.admission_authority import (
+    SubmissionAdmissionAuthority,
+)
 from strategy_factory.application.submission.diagnostics import (
     DiagnosticAdmission,
     _diagnostic_observation_fingerprint,
-    _diagnostic_observation_submission_action,
     _is_diagnostic_observation_candidate,
 )
 
@@ -106,7 +107,7 @@ def test_hard_exclusions_do_not_enter_diagnostic_observation(gate, candidate, kw
 def test_diagnostic_submission_action_marks_isolated_lane(monkeypatch):
     monkeypatch.setenv("STRATEGY_FACTORY_DIAGNOSTIC_OBSERVATION_TTL_DAYS", "9")
 
-    action = _diagnostic_observation_submission_action(
+    action = SubmissionAdmissionAuthority._diagnostic_action(
         {
             "submission_action": {
                 "type": "reject",
@@ -132,7 +133,7 @@ def test_diagnostic_submission_action_marks_isolated_lane(monkeypatch):
 def test_diagnostic_submission_action_can_rollback_status(monkeypatch):
     monkeypatch.setenv("STRATEGY_FACTORY_DIAGNOSTIC_OBSERVATION_STATUS", "submitted")
 
-    action = _diagnostic_observation_submission_action({}, reason="weak_wf_ic_ir")
+    action = SubmissionAdmissionAuthority._diagnostic_action({}, reason="weak_wf_ic_ir")
 
     assert action["final_status"] == "submitted"
     assert action["submission_action"]["final_status"] == "submitted"

@@ -132,6 +132,9 @@ def build_pending_gate_3_report(pending_count: int) -> Dict[str, Any]:
 def build_completed_gate_3_report(submission_result: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     payload = dict(submission_result or {})
     counts = _normalized_gate_3_counts(payload)
+    evidence = {}
+    if "gate3_audit_evidence_counts" in payload:
+        evidence = {"gate3_audit_evidence_counts": dict(payload["gate3_audit_evidence_counts"] or {})}
     return {
         "gate_3": {
             "status": "completed_submission_gate",
@@ -149,6 +152,7 @@ def build_completed_gate_3_report(submission_result: Optional[Dict[str, Any]] = 
             "diagnostic_recorded_count": int(payload.get("gate3_record_diagnostic_only_count") or 0),
             "failure_reason_topn": list(payload.get("gate_3_failure_reason_topn") or []),
             "gate3_audit_failed_count": int(payload.get("gate3_audit_failed_count") or counts["failed_count"]),
+            **evidence,
             "observe_admitted_count": int(payload.get("observe_admitted_count") or 0),
             "pre_observe_hard_reject_count": int(payload.get("pre_observe_hard_reject_count") or 0),
             "formal_incubation_count": int(payload.get("formal_incubation_count") or 0),
@@ -172,6 +176,7 @@ def build_completed_gate_3_report(submission_result: Optional[Dict[str, Any]] = 
             ),
             "diagnostic_recorded_count": int(payload.get("gate3_record_diagnostic_only_count") or 0),
             "gate3_audit_failed_count": int(payload.get("gate3_audit_failed_count") or counts["failed_count"]),
+            **evidence,
             "observe_admitted_count": int(payload.get("observe_admitted_count") or 0),
             "pre_observe_hard_reject_count": int(payload.get("pre_observe_hard_reject_count") or 0),
             "formal_incubation_count": int(payload.get("formal_incubation_count") or 0),
@@ -497,7 +502,6 @@ def _gate_2_selection_signature(candidate: dict) -> str:
 def _gate_2_priority_adjustments(candidate: dict, research_task: dict, gate_1_score: float) -> dict[str, Any]:
     payload = dict(candidate or {})
     tags = _candidate_tags(payload)
-    strategy_type = str(payload.get("strategy_type") or "").strip().lower()
     target_codes = _extract_target_codes_from_payload(payload, limit=12)
     target_count = len(target_codes)
     validation_focus = str(research_task.get("validation_focus") or "").strip().lower()
@@ -909,8 +913,8 @@ def _estimate_liquidity_proxy(candidate: dict, research_task: dict, target_codes
 
     turnover_values = []
     for summary in matched:
-        for field in ("avg_daily_turnover", "daily_turnover", "avg_turnover", "turnover", "amount"):
-            value = _safe_float(summary.get(field), 0.0)
+        for metric in ("avg_daily_turnover", "daily_turnover", "avg_turnover", "turnover", "amount"):
+            value = _safe_float(summary.get(metric), 0.0)
             if value > 0:
                 turnover_values.append(value)
                 break

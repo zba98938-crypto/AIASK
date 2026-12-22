@@ -197,3 +197,119 @@ async def test_failed_aggregation_recovers_batch_errors_and_reraises(monkeypatch
         await subject.submit([], {}, SimpleNamespace(save_strategy_metrics=reject))
     assert [item["strategy_id"] for item in subject.drain_persistence_dlq()] == ["incomplete"]
     assert subject.drain_persistence_dlq() == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("hard_reason", ["temporal_coherence_audit_failed", "broker_write", "lookahead"])
+async def test_structural_rejection_cannot_consume_the_only_diagnostic_slot_or_enqueue(monkeypatch, hard_reason):
+    from unittest.mock import AsyncMock
+
+    from _admission_helpers import _runtime_ready_candidate
+    from strategy_factory.application.submission.diagnostics import DiagnosticAdmission
+    from strategy_factory.application.submission.lifecycle_actions import (
+        ObservationActions,
+    )
+    from strategy_factory.application.submitter import StrategySubmitter
+    from strategy_factory.contracts.submission import SubmissionExecutionOptions
+
+    monkeypatch.setenv("STRATEGY_FACTORY_DIAGNOSTIC_OBSERVATION_ENABLED", "1")
+    monkeypatch.setenv("STRATEGY_FACTORY_DIAGNOSTIC_OBSERVATION_BATCH_LIMIT", "1")
+    monkeypatch.setenv("STRATEGY_FACTORY_DIAGNOSTIC_OBSERVATION_TTL_DAYS", "8")
+    monkeypatch.setenv("STRATEGY_FACTORY_DIAGNOSTIC_OBSERVATION_HEALTH_GUARD_ENABLED", "1")
+    monkeypatch.setenv("STRATEGY_FACTORY_OBSERVE_FIRST_ENABLED", "0")
+    monkeypatch.setenv("STRATEGY_FACTORY_WIDE_INTAKE_OBSERVE_ENABLED", "0")
+    db = SimpleNamespace(
+        get_incubation_factory_health=AsyncMock(return_value={"healthy": True}),
+        update_strategy_status=AsyncMock(),
+    )
+    forbidden = AsyncMock(return_value={})
+    monkeypatch.setattr(ObservationActions, "enqueue_diagnostic_observation", forbidden)
+    monkeypatch.setattr(ObservationActions, "enqueue_paper_observation", forbidden)
+    subject = StrategySubmitter()
+    diagnostic = DiagnosticAdmission()
+    coordinator = subject._coordinator(db, persistence=subject.persistence)
+    candidate = _runtime_ready_candidate(
+        "hard",
+        name="hard",
+        backtest_metrics={"trade_count": 4, "max_drawdown": 0.12},
+        dedup_result={"duplicate": False},
+        backtest_outcome={"passed": True, "reason_code": "passed"},
+    )
+    options = SubmissionExecutionOptions()
+    context = await coordinator.identity.prepare(candidate, {}, db, options=options)
+    gate = {"passed": False, "reason_codes": [hard_reason, "weak_wf_ic_ir"]}
+    monkeypatch.setattr(subject.quality, "assess", AsyncMock(return_value=(gate, {}, {})))
+    decision = await subject.quality.resolve(context, db, diagnostic)
+    await subject.lifecycle.handle_new_candidate(
+        strategy_id=context.strategy_id,
+        name=context.name,
+        candidate=decision.candidate,
+        data=decision.data,
+        gate=gate,
+        quality_report=decision.quality_report,
+        backtest_metrics=context.metrics,
+        snapshot={},
+        validation_report={},
+        risk_report={},
+        db=db,
+        submission_lane=decision.lane,
+        submission_action=decision.action,
+        options=options,
+    )
+    assert decision.lane == decision.final_status == "rejected"
+    assert decision.action["admission_decision"] == "reject"
+    assert hard_reason in decision.action["pre_observe_hard_reject_reasons"]
+    db.get_incubation_factory_health.assert_not_awaited()
+    forbidden.assert_not_awaited()
+
+    soft_gate = {"passed": False, "reason_codes": ["weak_wf_ic_ir"]}
+    monkeypatch.setattr(subject.quality, "assess", AsyncMock(return_value=(soft_gate, {}, {})))
+    allowed = await subject.quality.resolve(context, db, diagnostic)
+    assert allowed.lane == "diagnostic_observation"
+    assert (
+        allowed.action["admission_decision"]
+        == allowed.action["submission_action"]["admission_decision"]
+        == "diagnostic"
+    )
+    assert allowed.action["planned_submission_lane"] == "formal_incubation"
+    assert allowed.action["planned_final_status"] == "incubating"
+    assert allowed.candidate["params"]["diagnostic_ttl_days"] == 8
+    assert allowed.action["diagnostic_guard"]["allowed"]
+    assert allowed.action["diagnostic_fingerprint"]
+    db.get_incubation_factory_health.assert_awaited_once()
+    assert not await diagnostic.claim(fingerprint="extra")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["failed", "unconfirmed", "unsupported", "persisted", "read_only"])
+async def test_record_only_reports_evidence_outcome_separately_from_qualification(monkeypatch, mode):
+    from unittest.mock import AsyncMock
+
+    from _admission_helpers import _runtime_ready_candidate
+    from strategy_factory.application.submitter import StrategySubmitter
+
+    monkeypatch.setenv("STRATEGY_FACTORY_GATE3_RECORD_ONLY_ENABLED", "1")
+    monkeypatch.setenv("STRATEGY_FACTORY_MIN_VALIDATION_GRADE", "S")
+    writer = AsyncMock(return_value={"id": 123} if mode == "persisted" else None)
+    if mode == "failed":
+        writer.side_effect = OSError("unavailable")
+    db = SimpleNamespace()
+    if mode != "unsupported":
+        db.save_factory_task_evidence = writer
+    subject = StrategySubmitter()
+    gate = {"passed": True, "validation_grade": "S", "effective_validation_grade": "S"}
+    monkeypatch.setattr(subject.quality, "assess", AsyncMock(return_value=(gate, {}, {})))
+    result = await subject.submit([_runtime_ready_candidate("audit")], {}, db, read_only=mode == "read_only")
+    (record,) = result["strategies"]
+    assert record["gate3_audit_evidence_status"] == mode
+    assert record["gate3_audit_evidence_persisted"] is (mode == "persisted")
+    assert result["gate3_record_quality_qualified_count"] == int(mode != "read_only")
+    assert result["gate3_audit_failed_count"] == 0
+    for report in (result, result["gate_report"]["gate_3"], result["gate_report"]["final_decision"]):
+        assert report["gate3_audit_evidence_counts"] == {mode: 1}
+    if mode == "failed":
+        assert record["gate3_audit_evidence_error_type"] == "OSError"
+    if mode in {"read_only", "unsupported"}:
+        writer.assert_not_awaited()
+    else:
+        writer.assert_awaited_once()

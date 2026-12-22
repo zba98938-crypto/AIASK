@@ -36,6 +36,7 @@ async def submit_batch(
     gate_3_provisional_passed = 0
     gate_3_recorded = 0
     gate3_quality_recorded = 0
+    audit_evidence_counts: Counter[str] = Counter()
     gate3_record_quality_qualified_count = 0
     gate3_record_diagnostic_only_count = 0
     gate_3_failure_codes: Counter[str] = Counter()
@@ -142,6 +143,8 @@ async def submit_batch(
                 if normalized:
                     gate_3_failure_codes[normalized] += 1
         summary = dict(result["summary"] or {})
+        if status := summary.get("gate3_audit_evidence_status"):
+            audit_evidence_counts[status] += 1
         submission_lane = str(summary.get("submission_lane") or "").strip().lower()
         if submission_lane:
             submission_lane_counts[submission_lane] += 1
@@ -205,6 +208,7 @@ async def submit_batch(
             "gate3_record_quality_qualified_count": gate3_record_quality_qualified_count,
             "gate3_record_diagnostic_only_count": gate3_record_diagnostic_only_count,
             "gate3_audit_failed_count": gate3_audit_failed_count,
+            "gate3_audit_evidence_counts": dict(audit_evidence_counts),
             "gate_3_provisional_passed": gate_3_provisional_passed,
             "gate_3_failure_reason_topn": [
                 {"reason_code": reason_code, "count": count}
@@ -238,6 +242,7 @@ async def submit_batch(
         "gate3_record_quality_qualified_count": gate3_record_quality_qualified_count,
         "gate3_record_diagnostic_only_count": gate3_record_diagnostic_only_count,
         "gate3_audit_failed_count": gate3_audit_failed_count,
+        "gate3_audit_evidence_counts": dict(audit_evidence_counts),
         "gate_3_provisional_passed": gate_3_provisional_passed,
         "gate_3_failure_reason_topn": gate_report["gate_3"]["failure_reason_topn"],
         "observe_admitted_count": observe_admitted_count,
