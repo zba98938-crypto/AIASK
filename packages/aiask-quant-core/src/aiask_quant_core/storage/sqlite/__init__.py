@@ -220,6 +220,12 @@ async def close_db() -> None:
 
     with _db_instance_lock:
         thread_id = threading.get_ident()
+        # A failed close must leave the original shared handle discoverable.
+        loop_db = _db_instances_by_loop.get(current_loop) if current_loop is not None else None
+        thread_db = _db_instances_by_thread.get(thread_id)
+        for db in (loop_db, thread_db):
+            if db is not None:
+                db._check_can_close()
         instances: list[SQLiteAdapter] = []
         if current_loop is not None:
             instance = _db_instances_by_loop.pop(current_loop, None)
