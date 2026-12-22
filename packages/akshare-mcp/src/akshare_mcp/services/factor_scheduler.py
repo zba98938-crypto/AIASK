@@ -19,7 +19,6 @@ Usage:
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 from contextlib import suppress
@@ -28,6 +27,7 @@ from typing import Any, List, Optional
 from uuid import uuid4
 
 from ..env_loader import load_mcp_env
+from .factors.research import FactorResearch
 
 logger = logging.getLogger(__name__)
 
@@ -468,33 +468,13 @@ class FactorScheduler:
         )
         return self._select_validation_code_sample(codes, limit=limit)
 
-    async def _refresh_registry_summary(self, quant_manager, *, codes: list[str]) -> dict:
-        kwargs = {
-            "codes": codes,
-            "limit": 200,
-            "market_codes_only": True,
-        }
-        summary_resp = await quant_manager(
-            action="factor_candidate_registry",
-            kwargs=json.dumps({"op": "summary", **kwargs}, ensure_ascii=False),
-        )
-        active_pool_resp = await quant_manager(
-            action="factor_candidate_registry",
-            kwargs=json.dumps({"op": "active_pool", **kwargs}, ensure_ascii=False),
-        )
-        summary_data = summary_resp.get("data") if isinstance(summary_resp, dict) else {}
-        active_pool_data = active_pool_resp.get("data") if isinstance(active_pool_resp, dict) else {}
+    async def _refresh_registry_summary(self, research: FactorResearch, *, codes: list[str]) -> dict:
+        summary_data = await research.registry_summary(codes=codes, limit=200)
+        active_pool_data = await research.active_pool(codes=codes, limit=200)
         active_pool = active_pool_data.get("active_pool") if isinstance(active_pool_data, dict) else {}
         summary = summary_data.get("summary") if isinstance(summary_data, dict) else {}
         return {
-            "registry_refresh_status": (
-                "success"
-                if isinstance(summary_resp, dict)
-                and summary_resp.get("success")
-                and isinstance(active_pool_resp, dict)
-                and active_pool_resp.get("success")
-                else "failed"
-            ),
+            "registry_refresh_status": "success",
             "registry_summary": summary if isinstance(summary, dict) else {},
             "active_pool_count_after_run": int((active_pool or {}).get("count") or 0),
             "active_pool_mode_after_run": (active_pool or {}).get("active_pool_mode"),
@@ -503,7 +483,8 @@ class FactorScheduler:
             "governed_active_count_after_run": int((summary or {}).get("governed_active_count") or 0),
             "blocked_active_count_after_run": int((summary or {}).get("blocked_active_count") or 0),
         }
-    async def _run_llm_validation_cycle(self, quant_manager, llm_mining_result: dict | None) -> dict:
+
+    async def _run_llm_validation_cycle(self, research: FactorResearch, llm_mining_result: dict | None) -> dict:
         meta = {
             "status": "skipped",
             "validation_attempted": False,
@@ -542,19 +523,12 @@ class FactorScheduler:
                 f"factor_validation_scheduler_{int(datetime.now().timestamp())}_{idx}_{candidate.get('name') or 'candidate'}"
             )
             try:
-                validation_resp = await quant_manager(
-                    action="validate_factor_candidate",
-                    kwargs=json.dumps(
-                        {
-                            "candidate": candidate,
-                            "codes": validation_codes,
-                            "persist_artifact": True,
-                            "write_memory": True,
-                            "output_artifact_id": output_artifact_id,
-                        },
-                        ensure_ascii=False,
-                    ),
-                )
+                outcome = await research.validate({
+                    "candidate": candidate, "codes": validation_codes,
+                    "persist_artifact": True, "write_memory": True,
+                    "output_artifact_id": output_artifact_id,
+                })
+                validation_resp = outcome.report()
             except Exception as exc:
                 validation_resp = {"success": False, "error": str(exc)}
 
@@ -579,7 +553,7 @@ class FactorScheduler:
 
         if meta["validated_candidate_count"] > 0:
             try:
-                meta.update(await self._refresh_registry_summary(quant_manager, codes=validation_codes))
+                meta.update(await self._refresh_registry_summary(research, codes=validation_codes))
             except Exception as exc:
                 meta["registry_refresh_status"] = "failed"
                 meta["failed_candidates"].append({"reason": f"registry_refresh_failed:{exc}"})
@@ -777,19 +751,14 @@ class FactorScheduler:
                 }
             else:
                 try:
-                    from ..tools.managers.quant_manager import quant_manager
-                    llm_mining_result = await quant_manager(
-                        action="llm_factor_mining",
-                        kwargs=json.dumps({
-                            "codes": self.universe,
-                            "allow_fallback": bool(llm_provider_gate.get("allow_local_rule_fallback")),
-                            "dedup_mode": "penalty",
-                        }, ensure_ascii=False),
-                    )
-                    llm_validation_result = await self._run_llm_validation_cycle(
-                        quant_manager,
-                        llm_mining_result,
-                    )
+                    research = FactorResearch(db)
+                    outcome = await research.generate({
+                        "codes": self.universe,
+                        "allow_fallback": bool(llm_provider_gate.get("allow_local_rule_fallback")),
+                        "dedup_mode": "penalty",
+                    })
+                    llm_mining_result = outcome.report()
+                    llm_validation_result = await self._run_llm_validation_cycle(research, llm_mining_result)
                     logger.info("FactorScheduler: LLM mining completed")
                 except Exception as e:
                     logger.warning("FactorScheduler: LLM mining failed: %s", e)

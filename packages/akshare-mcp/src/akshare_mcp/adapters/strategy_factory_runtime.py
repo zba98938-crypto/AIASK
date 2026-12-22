@@ -148,7 +148,7 @@ def configure_strategy_factory_runtime_services() -> None:
     from ..services.vector_platform import get_strategy_vector_platform
     from ..services.vector_search import VectorSearchEngine
     from ..services.market_data_sync import run_runtime_data_warmup
-    from ..tools.managers.quant_manager import quant_manager
+    from ..services.factors.research import FactorQueries
     from ..services.lifecycle_scan import run_lifecycle_scan
     from ..services.strategy_lifecycle_shared.queries import quality_queries
 
@@ -164,7 +164,7 @@ def configure_strategy_factory_runtime_services() -> None:
         incubation_runtime_support_factory=build_incubation_support,
         market_event_ingest_runner=run_market_text_source_ingest,
         market_event_ingest_support_factory=get_market_event_ingest_support,
-        quant_manager_callable=quant_manager,
+        factor_research_queries=FactorQueries(),
         runtime_warmup_runner=run_runtime_data_warmup,
         signal_tracker_runtime_factory=lambda **kwargs: AKShareSignalTrackerProvider(
             get_signal_tracker(**kwargs)

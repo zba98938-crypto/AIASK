@@ -18,51 +18,31 @@ universe scope, and output schema.  Consumers must pick the right path.
 """
 
 import json
-import os
-import re
 import time
-from datetime import datetime
 from typing import Any, Optional
 
-from ...services import (
-    get_artifact_async,
-    get_factor_llm_provider,
-    get_factor_research_memory_service,
-    register_artifact,
-    register_artifact_async,
-    validate_factor_candidate_pipeline,
-)
-from ...services.factor_candidate_compiler import compile_factor_candidate
-from ...services.factor_prompt_builder import build_factor_mining_prompt
-from ...services.llm_alpha import LLMAlphaMiner
+from ...services import register_artifact
+from ...services.factors.research import FactorResearch
+from ...services.factors.research.candidates import research_memory
+from ...services.factors.research.options import _coerce_bool, _filter_market_codes
 from ...storage import get_db
 from ...utils import fail, ok
-from ..manager_protocol import build_manager_meta, ok_with_meta, fail_with_meta
+from ..manager_protocol import build_manager_meta
 from ..quant import run_factor_oos_validation
 
 # Re-exported helpers from sub-modules
 from akshare_mcp.services.factors.alternatives import (
-    _as_code_list,
     _clip,
-    _sort_klines_ascending,
 )
 from .quant_mgr_automl import (
     _build_automl_dataset,
     _fit_automl_model,
     _select_anchor_factor,
 )
-from .quant_mgr_artifacts import (
-    handle_champion_challenger,
-    handle_factor_candidate_registry,
-    handle_factor_ic_history,
-    handle_factor_research_memory,
-    handle_feature_store,
-    handle_model_registry,
-    handle_replay_experiment,
-    handle_replay_factor_episode,
-    handle_scheduler_run_now,
-    handle_scheduler_status,
-)
+from .quant_research import research_response
+from .quant_mgr_model_registry import handle_champion_challenger, handle_model_registry
+from .quant_mgr_replay import handle_factor_ic_history, handle_feature_store, handle_replay_experiment
+from .quant_mgr_scheduler import handle_scheduler_run_now, handle_scheduler_status
 from .quant_mgr_automl_actions import handle_automl_discovery
 from .quant_mgr_classic import (
     handle_alternative_factors,
@@ -72,44 +52,11 @@ from .quant_mgr_classic import (
     handle_factor_ic,
     handle_multi_factor_score,
 )
-from .quant_mgr_generation import handle_llm_factor_mining
-from .quant_mgr_validation import handle_validate_factor_candidate
-from .data_sync_manager import run_runtime_data_warmup
 import logging
 
 logger = logging.getLogger(__name__)
 
 _QUANT_MANAGER_IMPL = None
-_MARKET_CODE_PATTERN = re.compile(r"^\d{6}$")
-
-
-def _coerce_bool(value, default: bool = False) -> bool:
-    if value is None:
-        return default
-    if isinstance(value, bool):
-        return value
-    text = str(value).strip().lower()
-    if text in {"1", "true", "yes", "y", "on"}:
-        return True
-    if text in {"0", "false", "no", "n", "off"}:
-        return False
-    return default
-
-
-def _env_bool(name: str, default: bool) -> bool:
-    return _coerce_bool(os.getenv(name), default)
-
-
-def _filter_market_codes(values) -> list[str]:
-    items = []
-    seen: set[str] = set()
-    for code in _as_code_list(values):
-        token = str(code or "").strip().split(".", 1)[0].strip()
-        if not token or token in seen or not _MARKET_CODE_PATTERN.fullmatch(token):
-            continue
-        seen.add(token)
-        items.append(token)
-    return items
 
 
 def register_quant_manager(mcp):
@@ -238,54 +185,19 @@ def register_quant_manager(mcp):
             async def _handle_help():
                 return _ok({"supported_actions": supported_actions})
 
+            research = FactorResearch(db)
+
             async def _handle_llm_factor_mining():
-                return await handle_llm_factor_mining(
-                    kw=_kw,
-                    code=code,
-                    db=db,
-                    ok=_ok,
-                    fail=_fail,
-                    get_factor_llm_provider_fn=get_factor_llm_provider,
-                    memory_service_factory=get_factor_research_memory_service,
-                    build_factor_mining_prompt_fn=build_factor_mining_prompt,
-                    run_runtime_data_warmup_fn=run_runtime_data_warmup,
-                    register_artifact_async_fn=register_artifact_async,
-                    missing_kline_fn=lambda *args, **kwargs: [],
-                    compile_factor_candidate_fn=compile_factor_candidate,
-                    sort_klines_ascending_fn=_sort_klines_ascending,
-                    coerce_bool_fn=_coerce_bool,
-                    env_bool_fn=_env_bool,
-                    llm_alpha_miner_factory=LLMAlphaMiner,
-                )
+                return research_response(await research.generate(_kw, code=code), _ok, _fail)
 
             async def _handle_validate_factor_candidate():
-                return await handle_validate_factor_candidate(
-                    kw=_kw,
-                    code=code,
-                    db=db,
-                    ok=_ok,
-                    fail=_fail,
-                    get_artifact_async_fn=get_artifact_async,
-                    validate_factor_candidate_pipeline_fn=validate_factor_candidate_pipeline,
-                    register_artifact_async_fn=register_artifact_async,
-                    memory_service_factory=get_factor_research_memory_service,
-                )
+                return research_response(await research.validate(_kw, code=code), _ok, _fail)
 
             async def _handle_factor_research_memory():
-                return await handle_factor_research_memory(
-                    kw=_kw,
-                    ok=_ok,
-                    fail=_fail,
-                    memory_service_factory=get_factor_research_memory_service,
-                )
+                return research_response(await research_memory(kw=_kw), _ok, _fail)
 
             async def _handle_factor_candidate_registry():
-                return await handle_factor_candidate_registry(
-                    kw=_kw,
-                    ok=_ok,
-                    fail=_fail,
-                    filter_market_codes=_filter_market_codes,
-                )
+                return research_response(await research.candidates(_kw), _ok, _fail)
 
             async def _handle_champion_challenger():
                 return await handle_champion_challenger(
@@ -301,17 +213,12 @@ def register_quant_manager(mcp):
                     ok=_ok,
                     fail=_fail,
                     db=db,
-                    quant_manager_call=quant_manager,
+                    research=research,
                     filter_market_codes=_filter_market_codes,
                 )
 
             async def _handle_replay_factor_episode():
-                return await handle_replay_factor_episode(
-                    kw=_kw,
-                    ok=_ok,
-                    fail=_fail,
-                    quant_manager_call=quant_manager,
-                )
+                return research_response(await research.replay(_kw), _ok, _fail)
 
             async def _handle_calculate_factors():
                 return await handle_calculate_factors(

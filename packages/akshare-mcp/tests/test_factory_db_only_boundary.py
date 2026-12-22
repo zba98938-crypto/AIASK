@@ -17,9 +17,9 @@ RUNTIME_PATHS = [
     ROOT / "packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py",
     ROOT / "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_manager.py",
     ROOT / "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_classic.py",
-    ROOT / "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_generation.py",
+    ROOT / "packages/akshare-mcp/src/akshare_mcp/services/factors/research/generation.py",
     ROOT / "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_helpers.py",
-    ROOT / "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_validation.py",
+    ROOT / "packages/akshare-mcp/src/akshare_mcp/services/factors/research/validation.py",
 ]
 
 FORBIDDEN_PATTERNS = [

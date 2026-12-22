@@ -1,6 +1,8 @@
-"""Validation handler for quant_manager factor candidates."""
+"""Validate candidate factors and record artifacts and research memory."""
 
 from __future__ import annotations
+
+from .results import ResearchResult
 
 import json
 import time
@@ -8,8 +10,7 @@ from datetime import datetime
 from typing import Any, Callable
 from uuid import uuid4
 
-from ...services import get_artifact_async, get_factor_research_memory_service, register_artifact_async
-from .quant_mgr_artifact_common import _payload_from_artifact_row
+from akshare_mcp.services import get_artifact_async, get_factor_research_memory_service, register_artifact_async
 from akshare_mcp.services.factors.alternatives import _as_code_list
 
 
@@ -78,18 +79,16 @@ async def _resolve_candidate_for_validation(
     }
 
 
-async def handle_validate_factor_candidate(
+async def validate_candidate(
     *,
     kw: dict[str, Any],
     code: str | None,
     db: Any,
-    ok: Callable[..., dict],
-    fail: Callable[..., dict],
     get_artifact_async_fn: Callable[[str], Any] = get_artifact_async,
     validate_factor_candidate_pipeline_fn: Callable[..., Any],
     register_artifact_async_fn: Callable[..., Any] = register_artifact_async,
     memory_service_factory: Callable[[], Any] = get_factor_research_memory_service,
-) -> dict:
+) -> ResearchResult:
     resolved = await _resolve_candidate_for_validation(kw, get_artifact_async_fn=get_artifact_async_fn)
     candidate = dict(resolved.get("candidate") or {})
     artifact_payload = resolved.get("artifact_payload") if isinstance(resolved.get("artifact_payload"), dict) else {}
@@ -101,7 +100,7 @@ async def handle_validate_factor_candidate(
     if not codes:
         codes = _as_code_list(artifact_payload.get("codes"))
     if len(codes) < 4:
-        return fail("validate_factor_candidate 至少需要 4 个 codes 进行横截面验证和 multiple-testing 审计")
+        return ResearchResult.failure("validate_factor_candidate 至少需要 4 个 codes 进行横截面验证和 multiple-testing 审计")
 
     lookback_bars = max(120, min(int(kw.get("lookback_bars", 220) or 220), 500))
     horizon_days = max(3, min(int(kw.get("horizon_days", 10) or 10), 30))
@@ -149,11 +148,9 @@ async def handle_validate_factor_candidate(
                 source_chain.append("services.factor_research_memory")
             except Exception:
                 memory_record = None
-        resp = fail(validation.get("error") or "candidate validation failed")
-        resp["data"] = validation
         if memory_record is not None:
-            resp["data"]["memory_record"] = memory_record
-        return resp
+            validation["memory_record"] = memory_record
+        return ResearchResult.failure(validation.get("error") or "candidate validation failed", data=validation)
 
     artifact_id = str(kw.get("output_artifact_id") or f"factor_validation_{int(time.time())}_{uuid4().hex[:8]}")
     memory_record = None
@@ -241,4 +238,4 @@ async def handle_validate_factor_candidate(
         )
         source_chain.append("services.artifact_registry")
 
-    return ok(payload, source_chain=list(dict.fromkeys(source_chain)))
+    return ResearchResult(payload, source_chain=list(dict.fromkeys(source_chain)))

@@ -42,7 +42,7 @@ def test_canonical_bootstrap_skips_akshare_import_when_runtime_services_ready() 
             factor_mining_factory=lambda: None,
             factor_mining_support_factory=lambda: None,
             factor_pool_gateway=lambda: None,
-            quant_manager_callable=lambda *args, **kwargs: None,
+            factor_research_queries=object(),
             runtime_warmup_runner=lambda *args, **kwargs: None,
             signal_tracker_runtime_factory=lambda *args, **kwargs: None,
             signal_tracker_runtime_support_factory=lambda *args, **kwargs: None,

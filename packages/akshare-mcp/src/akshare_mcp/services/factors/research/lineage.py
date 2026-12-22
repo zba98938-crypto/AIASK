@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from ...services import get_artifact_async
-from ._quant_mgr_model_registry_catalog_common import (
+from akshare_mcp.services import get_artifact_async
+from .results import ResearchResult
+from .catalog import (
+    _coerce_bool,
     MODEL_REGISTRY_STRATEGY,
     MODEL_RETRAIN_PLAN_STRATEGY,
     MODEL_RETRAIN_RUN_STRATEGY,
@@ -15,8 +17,8 @@ from ._quant_mgr_model_registry_catalog_common import (
     _list_retrain_plan_items,
     _list_retrain_run_items,
 )
-from .quant_mgr_artifact_common import _payload_from_artifact_row
-from .quant_mgr_registry import _list_factor_candidate_registry_items
+from .results import _payload_from_artifact_row
+from .candidates import _list_factor_candidate_registry_items
 
 
 def _normalize_generation_artifact(artifact: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
@@ -402,4 +404,23 @@ async def _build_model_registry_lineage(
     }
 
 
-__all__ = [name for name in globals() if name.startswith("_") or name.isupper()]
+async def model_lineage(kw: dict, *, filter_market_codes: Callable) -> ResearchResult:
+    artifact_id = str(kw.get("artifact_id") or "").strip() or None
+    family = str(kw.get("family") or "").strip() or None
+    codes = _as_code_list(kw.get("codes"))
+    limit = max(1, min(int(kw.get("limit", 20) or 20), 100))
+    market_codes_only = _coerce_bool(kw.get("market_codes_only"), False)
+    lineage = await _build_model_registry_lineage(
+        artifact_id=artifact_id,
+        validation_artifact_ids=_as_text_list(kw.get("validation_artifact_ids") or kw.get("source_validation_artifact_ids")),
+        generation_artifact_ids=_as_text_list(kw.get("generation_artifact_ids") or kw.get("source_generation_artifact_ids")),
+        family=family,
+        codes=codes or None,
+        limit=limit,
+        market_codes_only=market_codes_only,
+        filter_market_codes=filter_market_codes,
+    )
+    return ResearchResult(
+        {"op": "lineage", **lineage},
+        source_chain=["services.artifact_registry", "quant_manager.factor_candidate_registry", "quant_manager.model_registry"],
+    )

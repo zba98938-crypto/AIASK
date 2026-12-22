@@ -8,7 +8,6 @@ import re
 import subprocess
 import sys
 import textwrap
-from argparse import Namespace
 from datetime import datetime
 from types import MethodType
 from zoneinfo import ZoneInfo
@@ -119,7 +118,7 @@ def test_runner_runtime_bootstrap_does_not_require_risk_model() -> None:
             factor_mining_factory=lambda: None,
             factor_mining_support_factory=lambda: None,
             factor_pool_gateway=lambda: None,
-            quant_manager_callable=lambda *args, **kwargs: None,
+            factor_research_queries=object(),
             runtime_warmup_runner=lambda *args, **kwargs: None,
             signal_tracker_runtime_factory=lambda *args, **kwargs: None,
             signal_tracker_runtime_support_factory=lambda *args, **kwargs: None,
@@ -183,7 +182,7 @@ def test_runner_uses_preconfigured_runtime_services_without_akshare_imports() ->
             factor_mining_factory=lambda: None,
             factor_mining_support_factory=lambda: None,
             factor_pool_gateway=lambda: None,
-            quant_manager_callable=lambda *args, **kwargs: None,
+            factor_research_queries=object(),
             runtime_warmup_runner=lambda *args, **kwargs: None,
             signal_tracker_runtime_factory=lambda *args, **kwargs: None,
             signal_tracker_runtime_support_factory=lambda *args, **kwargs: None,

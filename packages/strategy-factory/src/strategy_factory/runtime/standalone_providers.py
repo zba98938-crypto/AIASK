@@ -318,6 +318,15 @@ def standalone_db_provider() -> Any:
     return get_db()
 
 
+
+class _UnavailableFactorQueries:
+    async def active_pool(self, *, codes: list[str], limit: int) -> dict:
+        raise RuntimeError("factor_candidate_registry_unavailable")
+
+    async def model_lineage(self, *, validation_ids: list[str], generation_ids: list[str], limit: int) -> dict:
+        raise RuntimeError("model_registry_lineage_unavailable")
+
+
 def build_standalone_provider_kwargs() -> dict[str, Any]:
     """The full required provider set, implemented without any host package."""
     db = standalone_db_provider
@@ -328,7 +337,7 @@ def build_standalone_provider_kwargs() -> dict[str, Any]:
         "factor_mining_factory": lambda *a, **k: StandaloneFactorMiningSupport(db),
         "factor_mining_support_factory": lambda *a, **k: StandaloneFactorMiningSupport(db),
         "factor_pool_gateway": lambda *a, **k: None,
-        "quant_manager_callable": lambda *a, **k: None,
+        "factor_research_queries": _UnavailableFactorQueries(),
         "runtime_warmup_runner": lambda *a, **k: {"status": "skipped", "reason": STANDALONE_MARKER},
         "signal_tracker_runtime_factory": lambda **k: StandaloneSignalTrackerSupport(db, **k),
         "signal_tracker_runtime_support_factory": lambda **k: StandaloneSignalTrackerSupport(db, **k),

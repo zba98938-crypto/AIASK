@@ -15,7 +15,7 @@ from akshare_mcp.storage import close_db, get_db
 from akshare_mcp.tools.managers._data_sync_manager_support_sync import (
     _sync_factor_external_research_ingest_now,
 )
-from akshare_mcp.tools.managers.quant_mgr_validation import _resolve_candidate_for_validation
+from akshare_mcp.services.factors.research.validation import _resolve_candidate_for_validation
 
 
 def test_external_factor_research_ingest_review_only_and_vectorized(tmp_path, monkeypatch):

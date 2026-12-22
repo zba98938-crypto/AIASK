@@ -1,6 +1,8 @@
 """Registry and memory handlers for quant_manager artifact workflows."""
 from __future__ import annotations
 
+from .results import ResearchResult
+
 # --- quant_mgr_registry_parts/parsers.py ---
 import json
 import os
@@ -8,12 +10,12 @@ from typing import Any, Callable
 
 import numpy as np
 
-from ...services import (
+from akshare_mcp.services import (
     get_artifact_async,
     get_factor_research_memory_service,
     list_artifacts_async,
 )
-from .quant_mgr_artifact_common import _payload_from_artifact_row
+from .results import _payload_from_artifact_row
 from akshare_mcp.services.factors.alternatives import _as_code_list, _safe_float
 import logging
 
@@ -948,13 +950,11 @@ def _build_active_candidate_pool(items: list[dict]) -> dict:
     }
 
 
-async def handle_factor_research_memory(
+async def research_memory(
     *,
     kw: dict[str, Any],
-    ok: Callable[..., dict],
-    fail: Callable[..., dict],
     memory_service_factory: Callable[[], Any] = get_factor_research_memory_service,
-) -> dict:
+) -> ResearchResult:
     memory_service = memory_service_factory()
     op = str(kw.get("op", "list") or "list").strip().lower()
 
@@ -964,7 +964,7 @@ async def handle_factor_research_memory(
         family = str(kw.get("family") or "").strip() or None
         limit = max(1, min(int(kw.get("limit", 20) or 20), 100))
         items = await memory_service.list_memory_records(limit=limit, codes=codes or None, status=status, family=family)
-        return ok(
+        return ResearchResult(
             {"op": "list", "count": len(items), "items": items},
             source_chain=["services.factor_research_memory", "services.factor_candidate_storage"],
         )
@@ -972,11 +972,11 @@ async def handle_factor_research_memory(
     if op in {"get", "detail"}:
         artifact_id = str(kw.get("artifact_id") or "").strip()
         if not artifact_id:
-            return fail("factor_research_memory get 需要 artifact_id")
+            return ResearchResult.failure("factor_research_memory get 需要 artifact_id")
         item = await memory_service.get_memory_record(artifact_id)
         if not item:
-            return fail(f"memory record not found: {artifact_id}")
-        return ok(
+            return ResearchResult.failure(f"memory record not found: {artifact_id}")
+        return ResearchResult(
             {"op": "get", "item": item},
             source_chain=["services.factor_research_memory", "services.factor_candidate_storage"],
         )
@@ -987,7 +987,7 @@ async def handle_factor_research_memory(
             try:
                 raw_candidate = json.loads(raw_candidate)
             except Exception:
-                return fail("candidate 必须是 dict 或可解析的 JSON 字符串")
+                return ResearchResult.failure("candidate 必须是 dict 或可解析的 JSON 字符串")
         query_text = str(kw.get("query_text") or "").strip() or None
         codes = _as_code_list(kw.get("codes"))
         status = str(kw.get("status") or "").strip() or None
@@ -999,7 +999,7 @@ async def handle_factor_research_memory(
             status=status,
             limit=limit,
         )
-        return ok(
+        return ResearchResult(
             {"op": "recall", "count": len(items), "items": items},
             source_chain=["services.factor_research_memory", "services.factor_candidate_storage"],
         )
@@ -1015,7 +1015,7 @@ async def handle_factor_research_memory(
             status=status,
             family=family,
         )
-        return ok(
+        return ResearchResult(
             {"op": "stats", "stats": stats},
             source_chain=["services.factor_research_memory", "services.factor_candidate_storage"],
         )
@@ -1023,15 +1023,15 @@ async def handle_factor_research_memory(
     if op in {"feedback_sync", "write_feedback"}:
         artifact_id = str(kw.get("artifact_id") or "").strip()
         if not artifact_id:
-            return fail("factor_research_memory feedback_sync 需要 artifact_id")
+            return ResearchResult.failure("factor_research_memory feedback_sync 需要 artifact_id")
         raw_feedback = kw.get("feedback")
         if isinstance(raw_feedback, str) and raw_feedback.strip():
             try:
                 raw_feedback = json.loads(raw_feedback)
             except Exception:
-                return fail("feedback 必须是 dict 或可解析的 JSON 字符串")
+                return ResearchResult.failure("feedback 必须是 dict 或可解析的 JSON 字符串")
         if not isinstance(raw_feedback, dict):
-            return fail("feedback 必须是包含反馈信号的 dict（decay_detected / regime_shift_detected / forward_return 等）")
+            return ResearchResult.failure("feedback 必须是包含反馈信号的 dict（decay_detected / regime_shift_detected / forward_return 等）")
         try:
             updated = await memory_service.record_feedback(
                 artifact_id=artifact_id,
@@ -1040,8 +1040,8 @@ async def handle_factor_research_memory(
                 source_model_registry_artifact_id=str(kw.get("source_model_registry_artifact_id") or "").strip() or None,
             )
         except ValueError as exc:
-            return fail(str(exc))
-        return ok(
+            return ResearchResult.failure(str(exc))
+        return ResearchResult(
             {
                 "op": "feedback_sync",
                 "artifact_id": artifact_id,
@@ -1053,16 +1053,14 @@ async def handle_factor_research_memory(
             source_chain=["services.factor_research_memory", "services.factor_candidate_storage"],
         )
 
-    return fail("Unknown factor_research_memory op. Supported: list|get|recall|stats|feedback_sync")
+    return ResearchResult.failure("Unknown factor_research_memory op. Supported: list|get|recall|stats|feedback_sync")
 
 # --- quant_mgr_registry_parts/formatters.py ---
-async def handle_factor_candidate_registry(
+async def candidate_registry(
     *,
     kw: dict[str, Any],
-    ok: Callable[..., dict],
-    fail: Callable[..., dict],
     filter_market_codes: Callable[[Any], list[str]],
-) -> dict:
+) -> ResearchResult:
     op = str(kw.get("op", "list") or "list").strip().lower()
 
     async def _quality_governance_payload(*, limit: int) -> dict[str, Any]:
@@ -1110,7 +1108,7 @@ async def handle_factor_candidate_registry(
             include_synthetic=include_synthetic,
             filter_market_codes=filter_market_codes,
         )
-        return ok(
+        return ResearchResult(
             {"op": "list", "count": len(items), "items": items, "summary": _summarize_factor_candidate_registry(items)},
             source_chain=["services.artifact_registry", "quant_manager.validate_factor_candidate"],
         )
@@ -1139,7 +1137,7 @@ async def handle_factor_candidate_registry(
             filter_market_codes=filter_market_codes,
         )
         summary = _summarize_factor_candidate_registry(items)
-        return ok(
+        return ResearchResult(
             {
                 "op": "summary",
                 "summary": summary,
@@ -1169,7 +1167,7 @@ async def handle_factor_candidate_registry(
         )
         summary = _summarize_factor_candidate_registry(items)
         active_pool = _build_active_candidate_pool(items)
-        return ok(
+        return ResearchResult(
             {
                 "op": "active_pool",
                 "summary": summary,
@@ -1182,16 +1180,16 @@ async def handle_factor_candidate_registry(
     if op in {"get", "detail"}:
         artifact_id = str(kw.get("artifact_id") or "").strip()
         if not artifact_id:
-            return fail("factor_candidate_registry get 需要 artifact_id")
+            return ResearchResult.failure("factor_candidate_registry get 需要 artifact_id")
         artifact = await get_artifact_async(artifact_id)
         if not artifact:
-            return fail(f"artifact not found: {artifact_id}")
+            return ResearchResult.failure(f"artifact not found: {artifact_id}")
         if str(artifact.get("strategy") or "").strip().lower() != "quant_factor_candidate_validation":
-            return fail(f"artifact {artifact_id} is not quant_factor_candidate_validation")
+            return ResearchResult.failure(f"artifact {artifact_id} is not quant_factor_candidate_validation")
         payload = _payload_from_artifact_row(artifact)
-        return ok(
+        return ResearchResult(
             {"op": "get", "item": _normalize_registry_item(artifact, payload), "artifact": artifact},
             source_chain=["services.artifact_registry", "quant_manager.validate_factor_candidate"],
         )
 
-    return fail("Unknown factor_candidate_registry op. Supported: list|get|summary|active_pool")
+    return ResearchResult.failure("Unknown factor_candidate_registry op. Supported: list|get|summary|active_pool")

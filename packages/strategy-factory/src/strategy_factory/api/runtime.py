@@ -86,6 +86,7 @@ from ..infrastructure.factory_schema import (
     register_factory_schema,
     verify_factory_schema,
 )
+from ..contracts.factor_queries import FactorResearchQueries
 from ..infrastructure.mcp_services import (
     build_strategy_vector_profile,
     clear_runtime_services,
@@ -103,6 +104,7 @@ from ..infrastructure.mcp_services import (
     get_index_kline_provider,
     get_normalize_klines,
     get_quant_manager_callable,
+    get_factor_research_queries,
     get_risk_model_class,
     get_runtime_warmup_runner,
     get_sentiment_analyzer,
@@ -242,6 +244,8 @@ __all__ = [
     "get_factor_mining_factory",
     "get_factor_pool_gateway",
     "get_quant_manager_callable",
+    "get_factor_research_queries",
+    "FactorResearchQueries",
     "get_runtime_warmup_runner",
     "get_strategy_promotion_pipeline_service",
     "get_strategy_runtime_control_service",

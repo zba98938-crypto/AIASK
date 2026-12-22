@@ -10,7 +10,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from ..contracts.quality_queries import QualityQueries
-from typing import Any, Callable
+from ..contracts.factor_queries import FactorResearchQueries
+from typing import Any
 
 from aiask_quant_core.backtest import BacktestEngine, StrategyRegistry
 from aiask_quant_core.data_pipeline import normalize_klines
@@ -161,6 +162,10 @@ def get_market_event_ingest_runner():
 
 def get_market_event_ingest_support_factory():
     return _required("market_event_ingest_support_factory")
+
+
+def get_factor_research_queries() -> FactorResearchQueries:
+    return _required("factor_research_queries")
 
 
 def get_quant_manager_callable():
@@ -391,6 +396,7 @@ __all__ = [
     "get_market_event_ingest_support_factory",
     "get_normalize_klines",
     "get_quant_manager_callable",
+    "get_factor_research_queries",
     "get_risk_model_class",
     "get_runtime_warmup_runner",
     "get_quality_queries",

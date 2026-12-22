@@ -1,9 +1,10 @@
-"""LLM factor generation handler for quant_manager."""
+"""Generate candidate factors and record their research provenance."""
 
 from __future__ import annotations
 
+from .results import ResearchResult
+
 from collections import Counter
-import json
 import os
 import time
 from datetime import datetime
@@ -13,7 +14,7 @@ from uuid import uuid4
 import numpy as np
 import pandas as pd
 
-from ...services.llm_alpha import LLMAlphaMiner
+from akshare_mcp.services.llm_alpha import LLMAlphaMiner
 from akshare_mcp.services.factors.alternatives import _as_code_list, _safe_float
 
 
@@ -474,7 +475,7 @@ async def _build_local_fallback_candidates(
     if not fallback_rows:
         raise RuntimeError("local fallback produced no candidates")
 
-    from ...services import validate_factor_generation_payload
+    from akshare_mcp.services import validate_factor_generation_payload
 
     validated = validate_factor_generation_payload(
         {
@@ -491,13 +492,11 @@ async def _build_local_fallback_candidates(
     return validated, fallback_source_chain or ["services.llm_alpha"], fallback_reasons
 
 
-async def handle_llm_factor_mining(
+async def generate_candidates(
     *,
     kw: dict[str, Any],
     code: str | None,
     db: Any,
-    ok: Callable[..., dict],
-    fail: Callable[..., dict],
     get_factor_llm_provider_fn: Callable[[], Any],
     memory_service_factory: Callable[[], Any],
     build_factor_mining_prompt_fn: Callable[..., Any],
@@ -509,12 +508,12 @@ async def handle_llm_factor_mining(
     coerce_bool_fn: Callable[[Any, bool], bool],
     env_bool_fn: Callable[[str, bool], bool],
     llm_alpha_miner_factory: Callable[[], LLMAlphaMiner] = LLMAlphaMiner,
-) -> dict:
+) -> ResearchResult:
     codes = _as_code_list(kw.get("codes"))
     if not codes and code:
         codes = [code]
     if not codes:
-        return fail("需要提供 code 或 codes")
+        return ResearchResult.failure("需要提供 code 或 codes")
 
     requested_candidate_count = (
         kw.get("candidate_count")
@@ -655,7 +654,7 @@ async def handle_llm_factor_mining(
     except Exception as exc:
         warnings.append(f"prompt_build_failed: {exc}")
         if not allow_fallback:
-            return fail(
+            return ResearchResult.failure(
                 f"构建 LLM 因子研究上下文失败: {exc}",
                 source_chain=["services.factor_prompt_builder"],
             )
@@ -678,7 +677,7 @@ async def handle_llm_factor_mining(
 
     if generation is None:
         if not allow_fallback:
-            return fail(
+            return ResearchResult.failure(
                 fallback_reason or "factor llm generation unavailable",
                 source_chain=source_chain or ["services.factor_llm_provider"],
             )
@@ -696,7 +695,7 @@ async def handle_llm_factor_mining(
             fallback_used = True
             warnings.extend(fallback_reasons[:10])
         except Exception as exc:
-            return fail(
+            return ResearchResult.failure(
                 f"LLM 因子生成失败，且本地回退也失败: {exc}",
                 source_chain=source_chain or ["services.factor_llm_provider", "services.llm_alpha"],
             )
@@ -734,14 +733,14 @@ async def handle_llm_factor_mining(
                 generation["candidates"] = list(compiler_screening.get("kept_candidates") or [])
                 warnings.extend(list(compiler_screening.get("warnings") or []))
             except Exception as exc:
-                return fail(
+                return ResearchResult.failure(
                     f"LLM 产出的候选无法通过 compiler 校验，且本地回退也失败: {exc}",
                     source_chain=source_chain
                     or ["services.factor_llm_provider", "services.factor_candidate_compiler", "services.llm_alpha"],
                 )
 
         if not generation.get("candidates"):
-            return fail(
+            return ResearchResult.failure(
                 "LLM generated 0 compiler-valid candidates",
                 source_chain=source_chain or ["services.factor_llm_provider", "services.factor_candidate_compiler"],
             )
@@ -886,7 +885,7 @@ async def handle_llm_factor_mining(
         )
         source_chain.append("services.artifact_registry")
 
-    return ok(
+    return ResearchResult(
         payload,
         source_chain=source_chain or ["services.factor_prompt_builder", "services.factor_llm_provider"],
     )

@@ -11,7 +11,7 @@ from ...domain.constants import (
 )
 from ...infrastructure.mcp_services import (
     get_factor_scheduler_singleton,
-    get_quant_manager_callable,
+    get_factor_research_queries,
     get_strategy_lifecycle_shared_runtime,
 )
 from ._builder_support import FactorResearchBuilderSupportMixin
@@ -241,6 +241,13 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
     ) -> Tuple[dict[str, dict[str, Any]], Optional[date]]:
         return await load_factor_history_meta(cls, db, factor_names)
 
+    @staticmethod
+    def _research_queries():
+        try:
+            return get_factor_research_queries()
+        except RuntimeError:
+            return None
+
     @classmethod
     async def _load_governed_candidate_pool(
         cls,
@@ -249,7 +256,7 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
         return await load_governed_candidate_pool(
             cls,
             snapshot,
-            quant_manager_provider=get_quant_manager_callable,
+            queries=cls._research_queries(),
         )
 
     @classmethod
@@ -260,7 +267,7 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
         return await load_model_registry_lineage(
             cls,
             candidates,
-            quant_manager_provider=get_quant_manager_callable,
+            queries=cls._research_queries(),
         )
 
     @classmethod

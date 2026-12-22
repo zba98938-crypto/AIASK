@@ -32,7 +32,7 @@ DEFAULT_REQUIRED_RUNTIME_PROVIDERS: tuple[str, ...] = (
     "factor_mining_factory",
     "factor_mining_support_factory",
     "factor_pool_gateway",
-    "quant_manager_callable",
+    "factor_research_queries",
     "runtime_warmup_runner",
     "signal_tracker_runtime_factory",
     "signal_tracker_runtime_support_factory",

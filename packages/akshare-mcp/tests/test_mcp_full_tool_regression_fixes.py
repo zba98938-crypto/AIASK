@@ -170,7 +170,7 @@ def test_quant_manager_parses_params_json_string_for_scheduler(monkeypatch) -> N
 
 
 def test_llm_factor_mining_respects_max_candidates_and_marks_unpersisted() -> None:
-    from akshare_mcp.tools.managers.quant_mgr_generation import handle_llm_factor_mining
+    from akshare_mcp.services.factors.research.generation import generate_candidates
 
     class FakeProvider:
         config = SimpleNamespace(provider="fake_provider", model="fake_model")
@@ -222,7 +222,7 @@ def test_llm_factor_mining_respects_max_candidates_and_marks_unpersisted() -> No
         return FakePrompt()
 
     async def scenario():
-        response = await handle_llm_factor_mining(
+        response = await generate_candidates(
             kw={
                 "codes": ["600519"],
                 "max_candidates": 2,
@@ -232,8 +232,6 @@ def test_llm_factor_mining_respects_max_candidates_and_marks_unpersisted() -> No
             },
             code=None,
             db=object(),
-            ok=_ok,
-            fail=lambda message, **kwargs: {"success": False, "error": message, **kwargs},
             get_factor_llm_provider_fn=lambda: provider,
             memory_service_factory=FakeMemoryService,
             build_factor_mining_prompt_fn=build_prompt,
@@ -246,8 +244,8 @@ def test_llm_factor_mining_respects_max_candidates_and_marks_unpersisted() -> No
             env_bool_fn=lambda name, default: default,
         )
 
-        assert response["success"] is True
-        data = response["data"]
+        assert response.error is None
+        data = response.data
         assert provider.seen_candidate_count == 2
         assert data["requested_candidate_count"] == 2
         assert data["candidate_count"] == 2
@@ -260,7 +258,7 @@ def test_llm_factor_mining_respects_max_candidates_and_marks_unpersisted() -> No
 
 
 def test_validate_factor_candidate_artifact_not_found_mentions_dry_run_hint() -> None:
-    from akshare_mcp.tools.managers.quant_mgr_validation import _resolve_candidate_for_validation
+    from akshare_mcp.services.factors.research.validation import _resolve_candidate_for_validation
 
     async def missing_artifact(_artifact_id):
         return None
