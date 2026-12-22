@@ -6,7 +6,7 @@ from typing import Any
 
 from ...storage import get_db
 from ...utils import normalize_code
-from ...tools.manager_protocol import LINEAGE_REFERENCE_KEYS
+from ...provider_contracts.lineage import LINEAGE_REFERENCE_KEYS
 from .constants import SUPPORTED_ANALYSIS_TASKS
 from .shared import _utcnow_iso
 import logging

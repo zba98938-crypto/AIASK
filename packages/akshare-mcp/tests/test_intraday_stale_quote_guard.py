@@ -28,7 +28,7 @@ from akshare_mcp.services.risk_executor import RiskExecutor
 # manager binds `from ...storage import get_db` at import, and RiskExecutor
 # imports it lazily. Imported first inside a patched test, it would keep the
 # fake for the rest of the session.
-from akshare_mcp.tools.managers import _paper_trading_manager_support as paper_support  # noqa: E402
+from akshare_mcp.services.execution import paper as paper_support  # noqa: E402
 from akshare_mcp.tools.managers import paper_trading_manager  # noqa: E402
 
 STALE = "2026-07-15T15:00:00+08:00"
@@ -146,8 +146,8 @@ def fills(monkeypatch):
     async def fake_record_order_event(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr("akshare_mcp.tools.managers.paper_trading_manager._fill_order", fake_fill_order)
-    monkeypatch.setattr("akshare_mcp.tools.managers.paper_trading_manager._record_order_event", fake_record_order_event)
+    monkeypatch.setattr("akshare_mcp.services.execution.paper.fill_order", fake_fill_order)
+    monkeypatch.setattr("akshare_mcp.services.execution.paper.record_order_event", fake_record_order_event)
     return recorded
 
 
@@ -349,11 +349,11 @@ async def test_a_market_order_on_a_fresh_quote_fills_at_it(fresh_store):
 async def test_valuation_ignores_a_stale_quote(store):
     support = paper_support
     db = store(quotes={"600000": _quote(STALE, price=3.13)})
-    assert await support._get_quote_snapshot("600000", db) == {}
-    assert await support._get_fill_price("600000", db) == (None, "stale_quote")
+    assert await support.get_quote_snapshot("600000", db) == {}
+    assert await support.get_fill_price("600000", db) == (None, "stale_quote")
     fresh_db = store(quotes={"600000": _quote(_fresh(), price=10.0)})
-    assert (await support._get_quote_snapshot("600000", fresh_db))["price"] == 10.0
-    assert await support._get_fill_price("600000", fresh_db) == (10.0, None)
+    assert (await support.get_quote_snapshot("600000", fresh_db))["price"] == 10.0
+    assert await support.get_fill_price("600000", fresh_db) == (10.0, None)
 def test_data_sync_scheduler_defaults_follow_startup_profile(monkeypatch):
     from akshare_mcp import server
 

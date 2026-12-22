@@ -14,7 +14,7 @@ RUNTIME_PATHS = [
     ROOT / "packages/akshare-mcp/src/akshare_mcp/services/incubation_factory",
     ROOT / "packages/akshare-mcp/src/akshare_mcp/services/signal_tracker_parts",
     ROOT / "packages/akshare-mcp/src/akshare_mcp/tools/managers/backtest_manager.py",
-    ROOT / "packages/akshare-mcp/src/akshare_mcp/tools/managers/_paper_trading_manager_support.py",
+    ROOT / "packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py",
     ROOT / "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_manager.py",
     ROOT / "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_classic.py",
     ROOT / "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_generation.py",

@@ -2213,10 +2213,8 @@ class StrategyIncubationService:
         reconciled_before_close = False
         if allowed_codes and not allowed_codes.issubset(set(positions.keys())):
             try:
-                from akshare_mcp.tools.managers._paper_trading_manager_support import (
-                    _reconcile_account_state,
-                )
-                reconcile = await _reconcile_account_state(
+                from .execution import paper
+                reconcile = await paper.reconcile_account_state(
                     db,
                     account_id,
                     refresh_prices=False,

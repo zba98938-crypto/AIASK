@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
-from akshare_mcp.tools.managers import _paper_trading_manager_support as support_module
+from akshare_mcp.services.execution import paper as support_module
 
 
 class _FakeAcquire:
@@ -203,7 +203,7 @@ def test_reconcile_account_state_repairs_position_and_cash_drift():
     db = _FakePaperDb(conn)
 
     result = asyncio.run(
-        support_module._reconcile_account_state(
+        support_module.reconcile_account_state(
             db,
             "acc-1",
             refresh_prices=False,
@@ -259,7 +259,7 @@ def test_reconcile_account_state_keeps_consistent_snapshot_without_repair():
     db = _FakePaperDb(conn)
 
     result = asyncio.run(
-        support_module._reconcile_account_state(
+        support_module.reconcile_account_state(
             db,
             "acc-1",
             refresh_prices=False,
@@ -280,7 +280,7 @@ def test_reconcile_account_state_refresh_prices_detects_valuation_drift(monkeypa
     async def _fixed_price(_code: str, _db):
         return 11.0
 
-    monkeypatch.setattr(support_module, "_get_price", _fixed_price)
+    monkeypatch.setattr(support_module, "get_price", _fixed_price)
 
     conn = _FakePaperConn(
         account={
@@ -318,7 +318,7 @@ def test_reconcile_account_state_refresh_prices_detects_valuation_drift(monkeypa
     db = _FakePaperDb(conn)
 
     result = asyncio.run(
-        support_module._reconcile_account_state(
+        support_module.reconcile_account_state(
             db,
             "acc-1",
             refresh_prices=True,
@@ -358,7 +358,7 @@ def test_fill_order_recomputes_cash_from_trade_ledger(monkeypatch):
     )
 
     trade_id, commission = asyncio.run(
-        support_module._fill_order(
+        support_module.fill_order(
             conn,
             "acc-1",
             "600519",

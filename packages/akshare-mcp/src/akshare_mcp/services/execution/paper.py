@@ -1,18 +1,14 @@
-"""模拟交易管理器 — P3 订单生命周期 + 佣金 + 风控"""
+"""模拟成交、订单事件、风控与账户对账。"""
 
-from typing import Any
 import json
 import uuid
 import logging
 from datetime import datetime, timezone
-from ...storage import get_db
-from ...utils import ok, fail
-from ...services.cost_model import build_cost_model
+from ..cost_model import build_cost_model
 from aiask_quant_core.storage.trade_audit_writer import (
     aggregate_trade_position as _aggregate_trade_position_shared,
     record_trade_position_fill as _record_trade_position_fill_shared,
 )
-from ..manager_protocol import normalize_manager_payload
 
 logger = logging.getLogger(__name__)
 
@@ -23,36 +19,16 @@ DEFAULT_RISK_RULES = {
     "stop_loss_pct": 10.0,      # 个股止损线 %
 }
 
-def _normalize_kwargs(kwargs: dict) -> dict:
-    """统一解析 kwargs 参数（兼容 JSON 字符串和 dict）"""
-    params = kwargs.get("params")
-    if isinstance(params, dict):
-        kwargs = {**kwargs, **params}
-    raw = kwargs.get("kwargs")
-    if isinstance(raw, dict):
-        kwargs = {**kwargs, **raw}
-    elif isinstance(raw, str):
-        try:
-            extra = json.loads(raw or "{}")
-            if isinstance(extra, dict):
-                kwargs = {**kwargs, **extra}
-        except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/_paper_trading_manager_support.py:40: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-            pass
-    if "code" not in kwargs:
-        kwargs["code"] = kwargs.get("stock_code") or kwargs.get("symbol")
-    return kwargs
-
 def _safe_float(value):
     try:
         if value is None or value == "":
             return None
         return float(value)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/_paper_trading_manager_support.py:51: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:51: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
-def _db_supports_acquire(db) -> bool:
+def db_supports_acquire(db) -> bool:
     acquire = getattr(db, "acquire", None)
     return callable(acquire)
 
@@ -62,7 +38,7 @@ def _safe_int(value):
             return None
         return int(value)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/_paper_trading_manager_support.py:63: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:63: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 def _canonical_stock_code(code: str | None) -> str:
@@ -158,7 +134,7 @@ def _build_order_event_object(
     event_object.setdefault("raw_payload", raw_payload)
     return event_object
 
-def _serialize_order_event_row(row) -> dict:
+def serialize_order_event_row(row) -> dict:
     item = dict(row) if isinstance(row, dict) else dict(row or {})
     payload_raw = _coerce_event_payload(item.get("payload"))
     event_object = _build_order_event_object(
@@ -180,7 +156,7 @@ def _serialize_order_event_row(row) -> dict:
         "occurred_at": event_object.get("occurred_at"),
     }
 
-def _summarize_order_events(events: list[dict]) -> dict:
+def summarize_order_events(events: list[dict]) -> dict:
     by_type: dict[str, int] = {}
     by_category: dict[str, int] = {}
     by_status: dict[str, int] = {}
@@ -201,7 +177,7 @@ def _summarize_order_events(events: list[dict]) -> dict:
         "by_status": by_status,
     }
 
-def _normalize_risk_pct(value, default: float) -> float:
+def normalize_risk_pct(value, default: float) -> float:
     numeric = _safe_float(value)
     if numeric is None:
         return float(default)
@@ -239,23 +215,23 @@ async def _read_quote_row(code: str, db=None) -> dict:
     return {}
 
 
-async def _get_quote_snapshot(code: str, db=None) -> dict:
+async def get_quote_snapshot(code: str, db=None) -> dict:
     """The quote row only when it is fresh (see market_data_access.quote_row_verdict).
 
     A stale row is no current price: on 2026-10-21 marks and fills used
     000002's quote from 2026-07-15. Callers fall back to their own sources
     (daily bars for valuation and the limit band) or refuse.
     """
-    from ...services.market_data_access import quote_row_verdict
+    from ..market_data_access import quote_row_verdict
 
     quote = await _read_quote_row(code, db)
     usable, _ = quote_row_verdict(quote)
     return quote if usable else {}
 
 
-async def _get_fill_price(code: str, db=None) -> tuple[float | None, str | None]:
+async def get_fill_price(code: str, db=None) -> tuple[float | None, str | None]:
     """A price a market order may fill at now: a fresh quote, else (None, reason)."""
-    from ...services.market_data_access import quote_row_verdict
+    from ..market_data_access import quote_row_verdict
 
     quote = await _read_quote_row(code, db)
     usable, reason = quote_row_verdict(quote)
@@ -282,14 +258,14 @@ async def _get_previous_close(code: str, db, quote: dict | None = None) -> float
             if prev_close is not None and prev_close > 0:
                 return prev_close
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/_paper_trading_manager_support.py:253: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:253: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     return None
 
-async def _validate_price_limit(code: str, price: float | None, db) -> str | None:
+async def validate_price_limit(code: str, price: float | None, db) -> str | None:
     if price is None:
         return None
-    quote = await _get_quote_snapshot(code, db)
+    quote = await get_quote_snapshot(code, db)
     prev_close = await _get_previous_close(code, db, quote)
     if prev_close is None or prev_close <= 0:
         return None
@@ -303,7 +279,7 @@ async def _validate_price_limit(code: str, price: float | None, db) -> str | Non
         return f'涨跌停限制：价格 {normalized_price:.2f} 超出允许范围 [{lower:.2f}, {upper:.2f}]'
     return None
 
-async def _get_sellable_quantity(conn, account_id: str, code: str) -> int:
+async def get_sellable_quantity(conn, account_id: str, code: str) -> int:
     sellable = await conn.fetchval(
         """SELECT COALESCE(SUM(
                CASE WHEN trade_type='buy' AND DATE(trade_time) < CURRENT_DATE THEN quantity
@@ -317,10 +293,10 @@ async def _get_sellable_quantity(conn, account_id: str, code: str) -> int:
     try:
         return max(int(sellable or 0), 0)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/_paper_trading_manager_support.py:285: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:285: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return 0
 
-async def _validate_sell_request(conn, account_id: str, code: str, shares: int) -> str | None:
+async def validate_sell_request(conn, account_id: str, code: str, shares: int) -> str | None:
     existing_pos = await conn.fetchrow(
         "SELECT * FROM paper_positions WHERE account_id = $1 AND stock_code = $2",
         account_id, code
@@ -328,12 +304,12 @@ async def _validate_sell_request(conn, account_id: str, code: str, shares: int) 
     position_qty = int(existing_pos.get('quantity') or 0) if existing_pos else 0
     if position_qty < shares:
         return '持仓不足，无法卖出'
-    sellable = await _get_sellable_quantity(conn, account_id, code)
+    sellable = await get_sellable_quantity(conn, account_id, code)
     if shares > sellable:
         return f'T+1限制：可卖 {sellable} 股，请求卖出 {shares} 股'
     return None
 
-async def _refresh_account_prices(db, account_id: str) -> list[dict]:
+async def refresh_account_prices(db, account_id: str) -> list[dict]:
     async with db.acquire() as conn:
         rows = await conn.fetch("SELECT * FROM paper_positions WHERE account_id=$1", account_id)
         account = await conn.fetchrow("SELECT * FROM paper_accounts WHERE id = $1", account_id)
@@ -350,7 +326,7 @@ async def _refresh_account_prices(db, account_id: str) -> list[dict]:
         stock_code = row.get('stock_code')
         if not stock_code:
             continue
-        quote = await _get_quote_snapshot(stock_code, db)
+        quote = await get_quote_snapshot(stock_code, db)
         if quote:
             quotes.append(quote)
 
@@ -411,12 +387,12 @@ async def _refresh_account_prices(db, account_id: str) -> list[dict]:
         # 改用旁路: 设置 _refresh_status 字段后,上层用聚合
         pass
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/_paper_trading_manager_support.py:378: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:378: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
     return refreshed_positions_list
 
-async def _ensure_account(user_id: str, db) -> str:
+async def ensure_account(user_id: str, db) -> str:
     """确保用户有默认账户，没有则自动创建"""
     async with db.acquire() as conn:
         account = await conn.fetchrow(
@@ -582,7 +558,7 @@ async def _build_reconciled_positions(conn, db, account_id: str, *, refresh_pric
         existing = existing_map.get(code, {})
         current_price = _safe_float(existing.get('current_price'))
         if refresh_prices:
-            fetched_price = await _get_price(code, db)
+            fetched_price = await get_price(code, db)
             if fetched_price is not None and float(fetched_price) > 0:
                 current_price = float(fetched_price)
         if current_price is None or current_price <= 0:
@@ -628,7 +604,7 @@ async def _persist_reconciled_positions(conn, account_id: str, rows: list[dict])
         )
 
 
-async def _reconcile_account_state(db, account_id: str, *, refresh_prices: bool = True, force: bool = False) -> dict:
+async def reconcile_account_state(db, account_id: str, *, refresh_prices: bool = True, force: bool = False) -> dict:
     async with db.acquire() as conn:
         account = await conn.fetchrow("SELECT * FROM paper_accounts WHERE id=$1", account_id)
         if not account:
@@ -754,7 +730,7 @@ async def _upsert_trade_position_snapshot(conn, payload: dict) -> None:
             payload.get("last_trade_time"),
         )
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/_paper_trading_manager_support.py:720: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:720: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return
 
 
@@ -780,7 +756,7 @@ async def _refresh_trade_position_from_fills(conn, position_id: str) -> None:
         payload["position_id"] = str(position_id)
         await _upsert_trade_position_snapshot(conn, payload)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/_paper_trading_manager_support.py:745: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:745: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return
 
 
@@ -824,10 +800,10 @@ async def _record_trade_position_fill(
             },
         )
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/_paper_trading_manager_support.py:788: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:788: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return
 
-async def _fill_order(conn, account_id: str, code: str, trade_type: str,
+async def fill_order(conn, account_id: str, code: str, trade_type: str,
                       shares: int, price: float, order_id: str = None,
                       strategy_id: str | None = None, source_order_id: str | None = None,
                       signal_id: str | None = None, position_id: str | None = None):
@@ -844,7 +820,7 @@ async def _fill_order(conn, account_id: str, code: str, trade_type: str,
         raise ValueError("账户不存在")
 
     if trade_type == 'sell':
-        reject = await _validate_sell_request(conn, account_id, code, shares)
+        reject = await validate_sell_request(conn, account_id, code, shares)
         if reject:
             raise ValueError(reject)
     else:
@@ -935,12 +911,12 @@ async def _fill_order(conn, account_id: str, code: str, trade_type: str,
     )
     return trade_id, commission
 
-async def _ensure_positions_consistency(db, account_id: str) -> list[dict]:
+async def ensure_positions_consistency(db, account_id: str) -> list[dict]:
     """基于 paper_trades 账本核对 paper_positions；发现漂移则自动校准。"""
-    result = await _reconcile_account_state(db, account_id, refresh_prices=False, force=False)
+    result = await reconcile_account_state(db, account_id, refresh_prices=False, force=False)
     return list(result.get('positions') or [])
 
-async def _check_risk_before_buy(conn, account_id: str, code: str, amount: float) -> str | None:
+async def check_risk_before_buy(conn, account_id: str, code: str, amount: float) -> str | None:
     """买入前风控检查，返回拒绝原因或 None（通过）。"""
     account = await conn.fetchrow("SELECT * FROM paper_accounts WHERE id = $1", account_id)
     if not account:
@@ -965,9 +941,9 @@ async def _check_risk_before_buy(conn, account_id: str, code: str, amount: float
             return f"账户回撤超限: {drawdown:.1f}% > {max_dd_pct}%，禁止新买入"
     return None
 
-async def _get_price(code: str, db):
+async def get_price(code: str, db):
     """获取股票当前价格"""
-    snapshot = await _get_quote_snapshot(code, db)
+    snapshot = await get_quote_snapshot(code, db)
     price = _safe_float(snapshot.get('price')) if snapshot else None
     if price is not None and price > 0:
         return price
@@ -980,7 +956,7 @@ async def _get_price(code: str, db):
         pass
     return None
 
-async def _record_order_event(conn, order_id: str, event_type: str,
+async def record_order_event(conn, order_id: str, event_type: str,
                               account_id: str | None = None, code: str | None = None,
                               payload: dict | None = None):
     """订单事件审计（容错写入，不影响主流程）"""

@@ -225,7 +225,7 @@ def _close_market_runtime_resources() -> None:
     except Exception as exc:
         logger.warning("[services] close market spot executor failed: %s", exc)
     try:
-        from ..tools.managers._execution_manager_support import shutdown_realtime_quote_executor
+        from .execution.quotes import shutdown_realtime_quote_executor
 
         shutdown_realtime_quote_executor()
     except Exception as exc:

@@ -204,13 +204,13 @@ def test_efinance_executor_shutdown_is_idempotent_and_rebuilds() -> None:
 
 
 def test_execution_realtime_executor_shutdown_is_idempotent_and_rebuilds() -> None:
-    from akshare_mcp.tools.managers import _execution_manager_support as support
+    from akshare_mcp.services.execution import quotes as support
 
     support.shutdown_realtime_quote_executor(wait=True)
     assert support._REALTIME_QUOTE_EXECUTOR is None
 
     try:
-        first_executor = support._get_realtime_quote_executor()
+        first_executor = support.get_realtime_quote_executor()
         assert first_executor.submit(lambda: "quote").result(timeout=1.0) == "quote"
         support._REALTIME_QUOTE_SKIP_UNTIL["000001"] = 1.0
 
@@ -219,7 +219,7 @@ def test_execution_realtime_executor_shutdown_is_idempotent_and_rebuilds() -> No
         assert support._REALTIME_QUOTE_SKIP_UNTIL == {}
         support.shutdown_realtime_quote_executor(wait=True)
 
-        second_executor = support._get_realtime_quote_executor()
+        second_executor = support.get_realtime_quote_executor()
         assert second_executor is not first_executor
         assert second_executor.submit(lambda: "rebuilt").result(timeout=1.0) == "rebuilt"
     finally:
@@ -233,7 +233,7 @@ def test_close_shared_runtime_clients_drains_market_resources_once(monkeypatch) 
     import akshare_mcp.services as services
     import akshare_mcp.storage as storage
     import akshare_mcp.tools.market.helpers as helpers
-    import akshare_mcp.tools.managers._execution_manager_support as execution_support
+    import akshare_mcp.services.execution.quotes as execution_support
 
     calls: list[str] = []
 

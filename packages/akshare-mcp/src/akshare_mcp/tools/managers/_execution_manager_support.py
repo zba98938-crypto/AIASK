@@ -8,10 +8,10 @@ import logging
 import json
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from copy import deepcopy
 from datetime import datetime, timezone
-from threading import Lock
+from ...services.execution import quotes as quote_runtime
 from typing import Any
 
 from ...services.artifact_registry import (
@@ -34,33 +34,7 @@ _EXECUTION_CONFIG_ARTIFACT_STRATEGY = "execution_manager_config"
 _EXECUTION_ARTIFACT_SCAN_LIMIT = 400
 _RUNTIME_CONFIG_LOADED = False
 _REALTIME_QUOTE_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
-_REALTIME_QUOTE_SKIP_UNTIL: dict[str, float] = {}
-_REALTIME_QUOTE_EXECUTOR: ThreadPoolExecutor | None = None
-_REALTIME_QUOTE_EXECUTOR_LOCK = Lock()
-
 logger = logging.getLogger(__name__)
-
-
-def _get_realtime_quote_executor() -> ThreadPoolExecutor:
-    global _REALTIME_QUOTE_EXECUTOR
-    with _REALTIME_QUOTE_EXECUTOR_LOCK:
-        if _REALTIME_QUOTE_EXECUTOR is None:
-            _REALTIME_QUOTE_EXECUTOR = ThreadPoolExecutor(
-                max_workers=max(1, int(os.getenv("EXECUTION_MANAGER_REALTIME_ENRICH_MAX_WORKERS", "4") or "4")),
-                thread_name_prefix="execution-realtime",
-            )
-        return _REALTIME_QUOTE_EXECUTOR
-
-
-def shutdown_realtime_quote_executor(*, wait: bool = False) -> None:
-    global _REALTIME_QUOTE_EXECUTOR
-    with _REALTIME_QUOTE_EXECUTOR_LOCK:
-        executor = _REALTIME_QUOTE_EXECUTOR
-        _REALTIME_QUOTE_EXECUTOR = None
-    _REALTIME_QUOTE_SKIP_UNTIL.clear()
-    if executor is not None:
-        executor.shutdown(wait=wait, cancel_futures=True)
-
 
 _SOFT_GATE_PROFILES: dict[str, dict[str, float | int]] = {
     "conservative": {
@@ -660,12 +634,12 @@ def _load_realtime_quote_with_timeout(code: str) -> dict[str, Any] | None:
     if timeout_seconds <= 0:
         return None
 
-    skip_until = _REALTIME_QUOTE_SKIP_UNTIL.get(code, 0.0)
+    skip_until = quote_runtime._REALTIME_QUOTE_SKIP_UNTIL.get(code, 0.0)
     if skip_until > now_monotonic:
         return None
 
     try:
-        future = _get_realtime_quote_executor().submit(
+        future = quote_runtime.get_realtime_quote_executor().submit(
             get_quote_snapshot_sync,
             code,
             fallback_mode=FALLBACK_DB_ONLY,
@@ -675,15 +649,15 @@ def _load_realtime_quote_with_timeout(code: str) -> dict[str, Any] | None:
         quote = access.get("data") if isinstance(access, dict) and access.get("success") else None
         if isinstance(quote, dict) and quote:
             _REALTIME_QUOTE_CACHE[code] = (time.monotonic(), quote)
-            _REALTIME_QUOTE_SKIP_UNTIL.pop(code, None)
+            quote_runtime._REALTIME_QUOTE_SKIP_UNTIL.pop(code, None)
             return quote
         return None
     except FutureTimeoutError:
-        _REALTIME_QUOTE_SKIP_UNTIL[code] = time.monotonic() + cooldown_seconds
+        quote_runtime._REALTIME_QUOTE_SKIP_UNTIL[code] = time.monotonic() + cooldown_seconds
         logger.warning("execution_manager realtime enrichment timed out for %s after %.3fs", code, timeout_seconds)
         return None
     except Exception as exc:
-        _REALTIME_QUOTE_SKIP_UNTIL[code] = time.monotonic() + cooldown_seconds
+        quote_runtime._REALTIME_QUOTE_SKIP_UNTIL[code] = time.monotonic() + cooldown_seconds
         logger.warning("execution_manager realtime enrichment failed for %s: %s", code, exc)
         return None
 

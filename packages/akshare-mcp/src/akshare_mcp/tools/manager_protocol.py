@@ -8,29 +8,13 @@ from datetime import datetime
 from typing import Any, Iterable, Optional
 from uuid import uuid4
 
+from ..provider_contracts.lineage import LINEAGE_REFERENCE_KEYS
 from ..utils import fail, normalize_code, ok
 
 DEFAULT_CODE_KEYS = ("code", "Code", "stock_code", "symbol", "ticker")
 DEFAULT_LIST_KEYS = {
     "codes": ("Codes",),
 }
-LINEAGE_REFERENCE_KEYS = (
-    "artifact_id",
-    "source_artifact_id",
-    "output_artifact_id",
-    "dataset_id",
-    "validation_run_id",
-    "run_id",
-    "parent_run_id",
-    "source_run_id",
-    "task_run_id",
-    "experiment_id",
-    "model_id",
-    "strategy_id",
-    "factor_candidate_id",
-    "promotion_review_id",
-    "review_id",
-)
 _HIGH_RISK_ACTION_TOKENS = ("submit_order", "cancel_order", "live_trade", "place_order")
 _WRITE_ACTION_TOKENS = (
     "create",

@@ -64,11 +64,11 @@ async def test_marketable_limit_order_fills_at_current_quote(monkeypatch):
     monkeypatch.setattr(engine, "_get_current_price", lambda code, db: _async_value(125.34))
     monkeypatch.setattr(engine, "_get_prev_close", lambda code, db: _async_value(None))
     monkeypatch.setattr(
-        "akshare_mcp.tools.managers.paper_trading_manager._fill_order",
+        "akshare_mcp.services.execution.paper.fill_order",
         fake_fill_order,
     )
     monkeypatch.setattr(
-        "akshare_mcp.tools.managers.paper_trading_manager._record_order_event",
+        "akshare_mcp.services.execution.paper.record_order_event",
         fake_record_order_event,
     )
 
