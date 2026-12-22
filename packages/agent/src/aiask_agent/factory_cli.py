@@ -26,6 +26,7 @@ from strategy_factory.api.runner_commands import (
     ALL_RUNNERS,
     FACTORY_RUNNERS,
     SIDECAR_RUNNERS,
+    runner_environment,
     runner_python,
 )
 from strategy_factory.api.runner_commands import (
@@ -86,7 +87,7 @@ def _child_env() -> dict[str, str]:
     The control plane is a research/paper surface. Never let an inherited env
     quietly enable live trading in a spawned runner.
     """
-    env = dict(os.environ)
+    env = runner_environment()
     env["LIVE_TRADING_ENABLED"] = "0"
     env.setdefault("PYTHONIOENCODING", "utf-8")
     return env

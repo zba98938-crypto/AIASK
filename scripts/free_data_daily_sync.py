@@ -2,7 +2,10 @@
 """Compatibility entry point for ``python -m akshare_mcp.cli.free_data_daily_sync``."""
 
 if __name__ == "__main__":
-    from _cli_launcher import prepare_source
+    if __package__:
+        from ._cli_launcher import prepare_source
+    else:
+        from _cli_launcher import prepare_source
     prepare_source()
 
 from akshare_mcp.cli.free_data_daily_sync import main

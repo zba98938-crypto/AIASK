@@ -14,7 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 from aiask_quant_core.storage import close_db, get_db
-from strategy_factory.api.runner_commands import FACTORY_RUNNERS, runner_python
+from strategy_factory.api.runner_commands import FACTORY_RUNNERS, runner_environment, runner_python
 from strategy_factory.api.runner_result import RESULT_CONTRACT_VERSION, RESULT_PATH_ENV
 
 logger = logging.getLogger(__name__)
@@ -167,7 +167,7 @@ async def _execute(run_id: str) -> int:
             command = _runner_command(str(run["factory"]), params)
             with tempfile.TemporaryDirectory(prefix="aiask-factory-result-") as result_dir:
                 result_path = Path(result_dir) / "result.json"
-                child_env = os.environ.copy()
+                child_env = runner_environment()
                 child_env[RESULT_PATH_ENV] = str(result_path)
                 process = await asyncio.create_subprocess_exec(
                     *command,

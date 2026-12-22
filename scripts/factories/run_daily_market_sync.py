@@ -2,7 +2,10 @@
 """Compatibility entry point for ``python -m akshare_mcp.cli.run_daily_market_sync``."""
 
 if __name__ == "__main__":
-    from _runner_bootstrap import prepare_source
+    if __package__:
+        from ._runner_bootstrap import prepare_source
+    else:
+        from _runner_bootstrap import prepare_source
     prepare_source()
 
 from akshare_mcp.cli.run_daily_market_sync import main

@@ -12,6 +12,7 @@ from typing import Any
 
 from aiask_quant_core.storage import get_db
 from strategy_factory.api import normalize_factory_name
+from strategy_factory.api.runner_commands import runner_environment
 
 from .intents import ActionIntentStore
 import logging
@@ -30,31 +31,8 @@ class FactoryDispatchRejected(PermissionError):
 
 
 def _worker_env() -> dict[str, str]:
-    """Environment for the worker subprocess, with importability guaranteed.
-
-    ``python -m aiask_agent.factory_worker`` only resolves if the package is on
-    the child's import path. When the packages are consumed from source (the
-    pytest.ini ``pythonpath`` layout, or any editable/source checkout) the parent
-    imports fine while a bare ``os.environ.copy()`` child does not, so the worker
-    died instantly with ModuleNotFoundError. Propagate the parent's resolved
-    package roots explicitly.
-    """
-    env = os.environ.copy()
-    existing = [item for item in str(env.get("PYTHONPATH") or "").split(os.pathsep) if item]
-    roots: list[str] = []
-    for module in ("aiask_agent", "aiask_quant_core", "strategy_factory", "akshare_mcp"):
-        loaded = sys.modules.get(module)
-        origin = getattr(loaded, "__file__", None) if loaded is not None else None
-        if not origin:
-            continue
-        # <root>/<package>/__init__.py -> <root>
-        root = str(Path(origin).resolve().parent.parent)
-        if root not in roots:
-            roots.append(root)
-    combined = [*existing, *[root for root in roots if root not in existing]]
-    if combined:
-        env["PYTHONPATH"] = os.pathsep.join(combined)
-    return env
+    """Use the same source selection as the final runner subprocess."""
+    return runner_environment()
 
 
 def _startup_failure(process: subprocess.Popen[bytes]) -> tuple[int, str] | None:

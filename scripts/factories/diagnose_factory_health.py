@@ -225,6 +225,15 @@ class FactoryHealthDiagnostics:
 
         target_scripts = [
             "run_three_factories.py",
+            "run_all_factories.py",
+            "strategy_factory.cli.supervisor",
+            "strategy_factory.cli.run_strategy_factory",
+            "strategy_factory.cli.run_factor_mining_factory",
+            "strategy_factory.cli.run_incubation_factory",
+            "strategy_factory.cli.run_market_event_ingest",
+            "strategy_factory.cli.run_signal_tracker",
+            "akshare_mcp.cli.run_factor_scheduler",
+            "akshare_mcp.cli.run_daily_market_sync",
             "run_strategy_factory.py",
             "run_factor_mining_factory.py",
             "run_incubation_factory.py",
@@ -263,7 +272,7 @@ class FactoryHealthDiagnostics:
                 "warning",
                 "未找到四工厂 supervisor、sidecar 或 Agent 进程",
                 {
-                    "hint": "运行 uv run python scripts/factories/run_three_factories.py",
+                    "hint": "使用配置的 AIASK 解释器运行 scripts/factories/run_three_factories.py",
                     "scan_backend": scan_backend,
                 },
             )

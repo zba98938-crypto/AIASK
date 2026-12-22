@@ -25,7 +25,7 @@ from typing import Any
 
 from aiask_quant_core.runtime_paths import resolve_sqlite_path as default_sqlite_path
 from aiask_quant_core.runtime_paths import runtime_home
-from aiask_quant_core.storage import close_db
+from aiask_quant_core.storage import close_db, run_with_db_cleanup
 
 from . import run_strategy_factory
 from ._bootstrap import ensure_runtime_dirs, load_provider_env, require_runtime
@@ -929,7 +929,6 @@ async def _async_main(args: argparse.Namespace) -> int:
         _persist_state(state, paths)
 
     if bool(args.render_only):
-        await close_db()
         LOGGER.info("Render-only refresh complete: report=%s rounds=%s", paths.report_md, len(state.get("entries") or []))
         return 0
 
@@ -996,7 +995,6 @@ async def _async_main(args: argparse.Namespace) -> int:
         state["updated_at"] = _iso_now()
         state["session"]["completed_at"] = _iso_now()
         _persist_state(state, paths)
-        await close_db()
         LOGGER.info("Session finished: rounds=%s report=%s", len(state.get("entries") or []), paths.report_md)
         return 0
     finally:
@@ -1054,7 +1052,7 @@ def main(argv: list[str] | None = None) -> int:
         ",".join(mode.mode_id for mode in list(args.quality_mode_configs or [])),
         args.runtime_controls,
     )
-    return asyncio.run(_async_main(args))
+    return run_with_db_cleanup(_async_main(args))
 
 
 if __name__ == "__main__":

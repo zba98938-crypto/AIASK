@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+
+from aiask_quant_core.storage import run_with_db_cleanup
 import json
 import logging
 import os
@@ -283,7 +285,7 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging()
     args = parse_args(argv)
     try:
-        return asyncio.run(_run(args))
+        return run_with_db_cleanup(_run(args))
     except KeyboardInterrupt:
         return 130
 

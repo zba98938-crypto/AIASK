@@ -6,20 +6,16 @@ import os
 from pathlib import Path
 import sys
 
-from _integration_paths import aiask_root, resolve_python_interpreter
+if __package__:
+    from ._integration_paths import aiask_root, inject_source_paths, resolve_python_interpreter
+else:
+    from _integration_paths import aiask_root, inject_source_paths, resolve_python_interpreter
 
 
 def prepare_source() -> None:
     root = aiask_root()
     os.environ.setdefault("AIASK_PROJECT_ROOT", str(root))
-    paths = [
-        str(source)
-        for package in ("aiask-quant-core", "strategy-factory", "akshare-mcp", "data-mcp")
-        if (source := root / "packages" / package / "src").is_dir()
-    ]
-    sys.path[:0] = paths
-    inherited = filter(None, os.getenv("PYTHONPATH", "").split(os.pathsep))
-    os.environ["PYTHONPATH"] = os.pathsep.join(dict.fromkeys([*paths, *inherited]))
+    inject_source_paths(root)
 
     # Respect an explicit deployment interpreter. Running a source command
     # with the user's current Python otherwise requires no environment lookup.

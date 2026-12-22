@@ -5,11 +5,15 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+
+from aiask_quant_core.storage import run_with_db_cleanup
 import json
 import logging
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
+
+from aiask_quant_core.runtime_paths import runtime_home
 
 ERROR_BACKOFF_SEC = 300
 HEARTBEAT_SECONDS = 60
@@ -32,8 +36,7 @@ def _status_path() -> Path:
     explicit = str(os.getenv("AIASK_SIGNAL_TRACKER_STATUS_PATH") or "").strip()
     if explicit:
         return Path(explicit).expanduser()
-    runtime_home = str(os.getenv("AIASK_RUNTIME_HOME") or "").strip()
-    base = Path(runtime_home).expanduser() if runtime_home else Path.home() / ".aiask"
+    base = runtime_home()
     return base / "run" / "signal_tracker.status.json"
 
 
@@ -285,9 +288,9 @@ def main(argv: list[str] | None = None) -> int:
         args.daemon = True
 
     if args.once:
-        asyncio.run(_run_once(args))
+        run_with_db_cleanup(_run_once(args))
     else:
-        asyncio.run(_run_daemon(args))
+        run_with_db_cleanup(_run_daemon(args))
     return 0
 
 

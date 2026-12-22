@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+
+from aiask_quant_core.storage import run_with_db_cleanup
 import json
 import logging
 from datetime import time as dt_time
@@ -127,7 +129,7 @@ async def _run_daemon(args: argparse.Namespace) -> None:
 
 
 async def _show_status(_args: argparse.Namespace) -> None:
-    from aiask_quant_core.storage import close_db, get_db
+    from aiask_quant_core.storage import get_db
 
     from strategy_factory.runtime.default_bootstrap import (
         ensure_default_runtime_services,
@@ -182,7 +184,6 @@ async def _show_status(_args: argparse.Namespace) -> None:
         except Exception:
             print("last_hit_rate_report: query_failed")
 
-    await close_db()
     print("=" * 60)
 
 
@@ -213,7 +214,7 @@ async def _manual_once() -> None:
 
 def run_manual_once() -> None:
     bootstrap_runtime()
-    asyncio.run(_manual_once())
+    run_with_db_cleanup(_manual_once())
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -266,11 +267,11 @@ def main(argv: list[str] | None = None) -> int:
     _setup_logging(verbose=args.verbose)
 
     if args.status:
-        asyncio.run(_show_status(args))
+        run_with_db_cleanup(_show_status(args))
     elif args.daemon:
-        asyncio.run(_run_daemon(args))
+        run_with_db_cleanup(_run_daemon(args))
     else:
-        asyncio.run(_run_once(args))
+        run_with_db_cleanup(_run_once(args))
     return 0
 
 

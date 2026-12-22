@@ -44,7 +44,10 @@ for _rel in ("packages/akshare-mcp/src", "packages/aiask-quant-core/src", "packa
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from _db_sync_common import DB_PATH  # noqa: E402
+if __package__:
+    from ._db_sync_common import DB_PATH
+else:
+    from _db_sync_common import DB_PATH
 from akshare_mcp.data_source.eastmoney_datacenter import fetch_report  # noqa: E402
 
 from akshare_mcp.services.market_data_sync.kline_change_pct import (  # noqa: E402

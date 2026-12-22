@@ -18,7 +18,10 @@ PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "packages" / "akshare-mcp" / "src"))
 sys.path.insert(0, str(PROJECT_ROOT / "packages" / "strategy-factory" / "src"))
 
-from _integration_paths import default_sqlite_path, default_task_board_path, ensure_runtime_dirs
+if __package__:
+    from ._integration_paths import default_sqlite_path, default_task_board_path, ensure_runtime_dirs
+else:
+    from _integration_paths import default_sqlite_path, default_task_board_path, ensure_runtime_dirs
 
 ensure_runtime_dirs()
 DB_PATH = default_sqlite_path()

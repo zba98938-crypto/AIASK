@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+
+from aiask_quant_core.storage import run_with_db_cleanup
 import logging
 import os
 import signal
@@ -362,7 +364,7 @@ def main(argv: list[str] | None = None):
     configure_logging()
 
     if args.status:
-        asyncio.run(show_status())
+        run_with_db_cleanup(show_status())
         return
 
     if args.once:
@@ -384,7 +386,7 @@ def main(argv: list[str] | None = None):
     )
 
     try:
-        asyncio.run(runner.run())
+        run_with_db_cleanup(runner.run())
     except KeyboardInterrupt:
         logger.info("KeyboardInterrupt, 退出")
 

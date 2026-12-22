@@ -118,10 +118,9 @@ FACTORY_DESCRIPTORS = {
 
 
 def _runtime_home() -> Path:
-    explicit = str(os.getenv("AIASK_RUNTIME_HOME") or "").strip()
-    if explicit:
-        return Path(explicit).expanduser().resolve()
-    return Path.home() / ".aiask"
+    from aiask_quant_core.runtime_paths import runtime_home
+
+    return runtime_home()
 
 
 def _sidecar_status_path() -> Path:

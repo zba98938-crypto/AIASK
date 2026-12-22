@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+
+from aiask_quant_core.storage import run_with_db_cleanup
 import json
 import os
 import sqlite3
@@ -462,7 +464,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     require_runtime()
     try:
-        return asyncio.run(_run_async(args))
+        return run_with_db_cleanup(_run_async(args))
     except KeyboardInterrupt:
         return 130
 

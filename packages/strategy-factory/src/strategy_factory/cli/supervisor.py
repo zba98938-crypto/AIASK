@@ -24,7 +24,7 @@ from typing import TextIO
 
 from aiask_quant_core.runtime_paths import runtime_home
 
-from ..api.runner_commands import FACTORY_RUNNERS, runner_path, runner_python
+from ..api.runner_commands import FACTORY_RUNNERS, runner_environment, runner_path, runner_python
 from ._bootstrap import (
     configure_stdio_utf8,
     ensure_runtime_dirs,
@@ -204,7 +204,7 @@ def _env_disabled(value: str | None) -> bool:
 
 
 def _child_env() -> dict[str, str]:
-    env = dict(os.environ)
+    env = runner_environment()
     _load_dotenv(env)
     env.setdefault("PYTHONIOENCODING", "utf-8")
     env.setdefault("PYTHONUNBUFFERED", "1")

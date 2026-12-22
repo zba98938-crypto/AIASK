@@ -48,3 +48,48 @@ def test_reference_host_has_one_implementation():
     from aiask_reference_host.host import ReferenceHost as canonical
 
     assert legacy is canonical
+
+
+def test_source_runner_child_keeps_parent_source_without_caller_pythonpath(tmp_path, monkeypatch):
+    import subprocess
+    from aiask_agent import factory_cli
+
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(ROOT))
+    env = factory_cli._child_env()
+    proc = subprocess.run(
+        [sys.executable, "-B", "-c", "import strategy_factory;print(strategy_factory.__file__)"],
+        env=env, cwd=tmp_path, capture_output=True, text=True, timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert Path(proc.stdout.strip()).resolve().is_relative_to((ROOT / "packages/strategy-factory/src").resolve())
+
+
+def test_mcp_launcher_only_selects_source_for_an_explicit_project(tmp_path, monkeypatch):
+    import os
+    import runpy
+
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    spec = importlib.util.spec_from_file_location("test_launcher", ROOT / "scripts/run_mcp_stdio.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "ensure_runtime_dirs", lambda: None)
+    monkeypatch.setattr(module, "resolve_python_interpreter", lambda: (Path(sys.executable), "test"))
+    monkeypatch.setattr(sys, "argv", ["run_mcp_stdio.py", "example.server"])
+    monkeypatch.setattr(sys, "path", [str(tmp_path)])
+    monkeypatch.delenv("AIASK_PROJECT_ROOT", raising=False)
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    captured = []
+    monkeypatch.setattr(runpy, "run_module", lambda *args, **kwargs: captured.append((list(sys.path), dict(os.environ))))
+    module.main()
+    paths, env = captured.pop()
+    assert paths == [str(tmp_path)] and "AIASK_PROJECT_ROOT" not in env and "PYTHONPATH" not in env
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(ROOT))
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["run_mcp_stdio.py", "example.server"])
+    module.main()
+    paths, env = captured.pop()
+    roots = [str(path) for path in sorted(ROOT.glob("packages/*/src"))]
+    assert len(roots) == 8
+    assert set(paths[:8]) == set(roots)
+    assert env["PYTHONPATH"].split(os.pathsep) == [*paths[:8], str(tmp_path)]

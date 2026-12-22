@@ -7,7 +7,7 @@
   3. SignalTracker 健康检查必需依赖
 
 运行:
-  python scripts/factories/test_p0_fixes.py
+  python scripts/factories/check_p0_fixes.py
 """
 
 from __future__ import annotations
@@ -83,47 +83,12 @@ def test_p0_2_quality_session_compensation_disabled() -> bool:
     # '# P0 FIX: 补偿逻辑默认禁用', which asserted a comment rather than the
     # behaviour and would keep passing if the guard itself were deleted.
     import argparse
-    import ast
-    import logging
 
     env_key = "INCUBATION_FACTORY_PAPER_EXECUTION_BACKLOG_ENABLED"
     try:
-        module_path = ROOT / "scripts" / "factories" / "run_strategy_factory_quality_session.py"
-        if not module_path.exists():
-            print(f"[FAIL] 找不到 {module_path}")
-            return False
-
-        # Extract and execute just this function. Importing the whole session
-        # script pulls in its sibling modules and module-level side effects,
-        # which is more than this check needs — but the function body executed
-        # here is the real one, parsed from the file, not a copy.
-        tree = ast.parse(module_path.read_text(encoding="utf-8"), filename=str(module_path))
-        target = next(
-            (
-                node
-                for node in tree.body
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-                and node.name == "_apply_compensation_logic_if_enabled"
-            ),
-            None,
+        from strategy_factory.cli.run_strategy_factory_quality_session import (
+            _apply_compensation_logic_if_enabled as apply_gate,
         )
-        if target is None:
-            print("[FAIL] _apply_compensation_logic_if_enabled 不存在")
-            return False
-
-        namespace: dict[str, object] = {
-            "os": os,
-            "argparse": argparse,
-            "LOGGER": logging.getLogger("_qs_probe"),
-        }
-        exec(  # noqa: S102 - executing a function definition read from our own tree
-            compile(ast.Module(body=[target], type_ignores=[]), str(module_path), "exec"),
-            namespace,
-        )
-        apply_gate = namespace.get("_apply_compensation_logic_if_enabled")
-        if not callable(apply_gate):
-            print("[FAIL] 无法求值 _apply_compensation_logic_if_enabled")
-            return False
 
         passed = True
         original = os.environ.pop(env_key, None)

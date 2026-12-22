@@ -8,6 +8,7 @@ external runtime home used for databases, logs, temporary files, and caches.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 import logging
 
@@ -30,6 +31,22 @@ def aiask_root() -> Path:
     # scripts/_integration_paths.py -> <aiask root>. This tree is standalone;
     # it used to be nested at <repo>/integrations/aiask.
     return Path(__file__).resolve().parents[1]
+
+
+def inject_source_paths(root: Path) -> list[str]:
+    """Select one source checkout for both this interpreter and -m children."""
+    sources = [
+        str(path) for name in (
+            "aiask-quant-core", "strategy-factory", "akshare-mcp", "data-mcp",
+            "finance-mcp-servers", "aiask-skills", "reference-host", "agent",
+        )
+        if (path := root / "packages" / name / "src").is_dir()
+    ]
+    if sources:
+        sys.path[:] = [*sources, *(path for path in sys.path if path not in sources)]
+        inherited = filter(None, os.getenv("PYTHONPATH", "").split(os.pathsep))
+        os.environ["PYTHONPATH"] = os.pathsep.join(dict.fromkeys([*sources, *inherited]))
+    return sources
 
 
 def runtime_home() -> Path:
