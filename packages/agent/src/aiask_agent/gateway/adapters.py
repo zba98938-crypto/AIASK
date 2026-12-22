@@ -1,36 +1,26 @@
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import mimetypes
 import os
-import re
 import shutil
 import smtplib
-import sqlite3
 import subprocess
-import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from email.message import EmailMessage
-from contextlib import closing
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from ..paths import aiask_agent_home, default_state_db_path
-from ..sessions.store import now_iso
-
-from .models import *  # noqa: F401,F403
-from .models import _CONTROL_SLASH_COMMANDS, _MEDIA_EXTENSIONS, _MEDIA_RE, _PHONE_PLATFORMS, _configured_from_env, _executable_command, _safe_json
-from .http_client import *  # noqa: F401,F403
 from . import http_client as _http
-import logging
+from .http_client import BasePlatformAdapter
+from .models import GatewayPlatformStatus, _executable_command
 
 logger = logging.getLogger(__name__)
 
@@ -355,8 +345,8 @@ class DiscordAdapter(BasePlatformAdapter):
         if not public_key or not signature or not timestamp:
             return super().verify_signature(body=body, headers=headers)
         try:
-            from nacl.signing import VerifyKey  # type: ignore
             from nacl.exceptions import BadSignatureError  # type: ignore
+            from nacl.signing import VerifyKey  # type: ignore
 
             VerifyKey(bytes.fromhex(public_key)).verify(timestamp.encode("utf-8") + body, bytes.fromhex(signature))
             return True

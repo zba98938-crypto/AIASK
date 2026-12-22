@@ -1,24 +1,9 @@
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import hmac
 import json
-import mimetypes
 import os
-import re
-import shutil
-import smtplib
 import sqlite3
-import subprocess
-import sys
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
-from email.message import EmailMessage
 from contextlib import closing
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -26,9 +11,15 @@ from uuid import uuid4
 from ..paths import aiask_agent_home, default_state_db_path
 from ..sessions.store import now_iso
 from ..sessions.utils import sanitize_public_response
-
-from .models import *  # noqa: F401,F403
-from .models import _CONTROL_SLASH_COMMANDS, _MEDIA_EXTENSIONS, _MEDIA_RE, _PHONE_PLATFORMS, _configured_from_env, _executable_command, _safe_json
+from .models import (
+    DOMESTIC_PRIORITY_PLATFORMS,
+    HERMES_PLATFORM_MATRIX,
+    PLATFORM_ENV_KEYS,
+    GatewayPlatformStatus,
+    _configured_from_env,
+    _safe_json,
+    normalize_platform,
+)
 
 
 def _safe_gateway_metadata(value: Any) -> Any:

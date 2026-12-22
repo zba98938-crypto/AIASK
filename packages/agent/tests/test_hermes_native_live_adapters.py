@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from fastapi.testclient import TestClient
 
-from aiask_agent import gateway as gateway_module
+from aiask_agent.gateway import http_client as gateway_http
 from aiask_agent import platform_apis
 from aiask_agent.capabilities import parity_summary
 from aiask_agent.control_context import internal_control_context
@@ -329,7 +329,7 @@ def test_gateway_strict_adapters_signal_qqbot_and_inbound(tmp_path, monkeypatch)
         qq_calls.append((method, url, payload))
         return {"ok": True, "body": {"id": "msg_1"}}
 
-    monkeypatch.setattr(gateway_module._http_client, "_json_request", fake_gateway_json_request)
+    monkeypatch.setattr(gateway_http, "_json_request", fake_gateway_json_request)
     qq_result = asyncio.run(registry.call_tool("agent_gateway_send_message", {"platform": "qqbot", "target": "channel_1", "message": "hello"}))
     qq_intent = _assert_action_intent_required(qq_result, "gateway.send_message")
     assert qq_intent["params"]["platform"] == "qqbot"
@@ -355,7 +355,7 @@ def test_v014_gateway_adapters_line_simplex_and_teams(tmp_path, monkeypatch) -> 
         assert headers["Authorization"] == "Bearer line-token"
         return {"ok": True, "body": {"sentMessages": [{"id": "line_msg"}]}}
 
-    monkeypatch.setattr(gateway_module._http_client, "_json_request", fake_gateway_json_request)
+    monkeypatch.setattr(gateway_http, "_json_request", fake_gateway_json_request)
     line = asyncio.run(registry.call_tool("agent_gateway_send_message", {"platform": "line", "target": "user_1", "message": "hello"}))
     line_intent = _assert_action_intent_required(line, "gateway.send_message")
     assert line_intent["params"]["platform"] == "line"
@@ -385,7 +385,7 @@ def test_v014_gateway_adapters_line_simplex_and_teams(tmp_path, monkeypatch) -> 
         teams_calls.append((method, url, payload))
         return {"ok": True, "body": {"id": "teams_msg"}}
 
-    monkeypatch.setattr(gateway_module._http_client, "_json_request", fake_teams_request)
+    monkeypatch.setattr(gateway_http, "_json_request", fake_teams_request)
     teams = asyncio.run(registry.call_tool("agent_gateway_send_message", {"platform": "teams", "target": "unused", "message": "hello"}))
     teams_intent = _assert_action_intent_required(teams, "gateway.send_message")
     assert teams_intent["params"]["platform"] == "teams"
@@ -412,14 +412,14 @@ def test_gateway_send_message_parses_hermes_target_and_media_tags(tmp_path, monk
         assert "files[0]" in files
         return {"ok": True, "body": {"id": "media_msg"}}
 
-    monkeypatch.setattr(gateway_module._http_client, "_json_request", fake_json_request)
-    monkeypatch.setattr(gateway_module._http_client, "_multipart_request", fake_multipart_request)
+    monkeypatch.setattr(gateway_http, "_json_request", fake_json_request)
+    monkeypatch.setattr(gateway_http, "_multipart_request", fake_multipart_request)
     registry = _full_registry(tmp_path)
     result = asyncio.run(
         registry.call_tool(
             "agent_message_send",
             {
-                "target": f"discord:123456789:987654321",
+                "target": "discord:123456789:987654321",
                 "message": f"hello\nMEDIA:{media}",
             },
         )

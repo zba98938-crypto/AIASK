@@ -1,5 +1,4 @@
-"""StrategySpec data model facade."""
-
+"""StrategySpec and its candidate contract conversion."""
 
 from __future__ import annotations
 
@@ -8,28 +7,64 @@ from typing import Any
 from uuid import uuid4
 
 from aiask_quant_core.strategy_explanation import build_strategy_explanation
+from strategy_factory.api.semantic_contract import (
+    build_market_fact_gate_audit as _build_market_fact_gate_audit,
+)
+from strategy_factory.api.semantic_contract import (
+    CANDIDATE_CONTRACT_V2,
+    build_research_validation_contract,
+    normalize_field_provenance_token,
+    normalize_market_evidence_facts,
+    normalize_prediction_trace_id,
+)
 
+from .defaults import (
+    _default_constraint_check,
+    _default_event_prefilter,
+    _default_execution_assumptions,
+    _default_family_specialization,
+    _default_holding_horizon,
+    _default_market_regime_assumption,
+    _default_portfolio_spec,
+    _default_position_sizing,
+    _default_rebalance_rule,
+    _default_risk_rules,
+    _default_targeting_policy,
+    _default_trade_plan,
+    _derive_half_life_semantics,
+    _merge_holding_semantics,
+    _merge_rebalance_semantics,
+    _resolve_capacity_bucket,
+    _resolve_position_sizing_rationale,
+    _resolve_turnover_cost_class,
+)
+from .dsl_builder import (
+    _ensure_trade_plan_execution_nodes,
+    _resolve_execution_semantic_contract,
+    _resolve_runtime_semantic_diagnostics,
+)
+from .normalizers import (
+    _normalize_code_list,
+    _normalize_instrument_profile,
+    _normalize_turnover_band,
+    _safe_normalize_research_task,
+    _task_source,
+)
+from .runtime_contracts import (
+    _build_drawdown_invalidation_contract,
+    _build_parameter_coherence_audit,
+    _build_regime_filter_contract,
+    _build_thesis_invalidation_contract,
+    _classify_holding_bucket,
+    _default_research_validation_contract_payload,
+    _default_runtime_playbook,
+    _default_validation_profile,
+    _enrich_runtime_playbook_provenance,
+    _merge_contract_payloads,
+    _resolve_nonmissing_field_provenance,
+    _resolve_source_label,
+)
 
-from . import constants as _constants
-from . import defaults as _defaults
-from . import dsl_builder as _dsl_builder
-from . import normalizers as _normalizers
-from . import runtime_contracts as _runtime_contracts
-
-for _module in (
-    _constants,
-    _normalizers,
-    _defaults,
-    _dsl_builder,
-    _runtime_contracts,
-):
-    globals().update(
-        {
-            name: getattr(_module, name)
-            for name in dir(_module)
-            if not name.startswith("__")
-        }
-    )
 
 def _strategy_spec_to_candidate(self, source: str, experiment_id: str) -> dict:
 # --- model_parts/spec_types.py ---
