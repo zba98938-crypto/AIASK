@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 from .capabilities.browser import build_browser_handlers
+from .capabilities.handlers import ManagedHandlers
 from .capabilities.terminal import build_terminal_handlers
 from .capabilities.workspace import WorkspaceGuard, build_workspace_handlers
 from .intents import ActionIntentStore
@@ -17,11 +17,12 @@ def build_general_tool_handlers(
     *,
     state_path: Path | None = None,
     intent_store: ActionIntentStore | None = None,
-) -> dict[str, Any]:
+) -> ManagedHandlers:
     guard = WorkspaceGuard(policy)
     intents = intent_store or ActionIntentStore()
-    return {
+    browser = build_browser_handlers(intents=intents)
+    return ManagedHandlers({
         **build_workspace_handlers(guard=guard, state_path=state_path, intents=intents),
         **build_terminal_handlers(guard=guard, state_path=state_path, intents=intents),
-        **build_browser_handlers(intents=intents),
-    }
+        **browser,
+    }, aclose=browser.aclose)

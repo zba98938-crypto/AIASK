@@ -3,6 +3,7 @@ from __future__ import annotations
 import inspect
 import time
 from collections.abc import Awaitable, Callable
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
@@ -24,7 +25,8 @@ from .quant_research import QuantResearchStore
 from .scheduler import AgentJobStore
 from .sessions.store import AgentSessionStore
 from .sessions.utils import redact_audit_text, sanitize_public_response
-from .tools.catalog import GENERAL_TOOL_CATALOG, FINANCE_SAFE_TOOL_CATALOG, SAFE_TOOL_CATALOG, tool_descriptions
+from .tools.catalog import GENERAL_TOOL_CATALOG, FINANCE_SAFE_TOOL_CATALOG, tool_descriptions
+from .tools.catalog import SAFE_TOOL_CATALOG as SAFE_TOOL_CATALOG
 from .tools.contracts import enrich_tool_contract
 from .tools.policy import ToolPolicyEngine, assert_safe_catalog_names, build_policy_from_env, ensure_agent_tool_name
 from .tools.schemas import TOOL_SCHEMAS
@@ -63,6 +65,11 @@ class AgentToolRegistry:
         self.policy_engine = policy_engine or ToolPolicyEngine()
         self.catalog: list[dict[str, Any]] = []
         self.intent_store: ActionIntentStore | None = None
+        self._resources = AsyncExitStack()
+
+    async def aclose(self) -> None:
+        """Release resources owned by this registry, independent of shared model/session ownership."""
+        await self._resources.aclose()
 
     def register(
         self,
@@ -808,11 +815,13 @@ def build_default_tool_registry(
                 {"category": "general_read", "side_effect": "read_only"},
             ),
         )
-        for name, handler in build_general_tool_handlers(
+        general = build_general_tool_handlers(
             policy_engine.policy,
             state_path=getattr(sessions, "path", None),
             intent_store=intents,
-        ).items():
+        )
+        registry._resources.push_async_callback(general.aclose)
+        for name, handler in general.items():
             registry.register(
                 name,
                 description=descriptions.get(name, name),

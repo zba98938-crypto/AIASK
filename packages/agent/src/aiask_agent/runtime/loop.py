@@ -4,10 +4,12 @@ import asyncio
 import inspect
 import os
 import time
+from contextlib import AsyncExitStack
 from dataclasses import asdict, dataclass, field
 from typing import Any
 from uuid import uuid4
 
+from .cleanup import PendingCleanup
 from .code_tools import _RuntimeCodeToolsMixin
 from .handoff import _RuntimeHandoffMixin
 from .jobs import _RuntimeJobsMixin
@@ -111,39 +113,59 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
         if owns_resources and os.getenv("AIASK_AGENT_ENABLE_CRON", "").strip().lower() in {"1", "true", "yes", "on"}:
             self.scheduler.start()
         self._closed = False
+        self._retired = PendingCleanup()
+        self._shutdown: asyncio.Task[None] | None = None
 
     def _stop_scheduler(self) -> None:
         if not self._closed:
             self._closed = True
             self.scheduler.stop()
 
+    async def _close_model(self) -> None:
+        closer = getattr(self.model_client, "aclose", None) or getattr(self.model_client, "close", None)
+        if callable(closer):
+            result = closer()
+            if inspect.isawaitable(result):
+                await result
+
+    async def _close_resources(self) -> None:
+        async with AsyncExitStack() as cleanup:
+            if self._owns_resources:
+                cleanup.callback(self.session_store.close)
+                cleanup.push_async_callback(self._close_model)
+            # A borrowed runtime owns its registry but shares the base model and store.
+            cleanup.push_async_callback(self.tool_registry.aclose)
+            await self._retired.drain()
+
     async def aclose(self) -> None:
-        if self._closed:
-            return
-        self._stop_scheduler()
-        if not self._owns_resources:
-            return
-        try:
-            closer = getattr(self.model_client, "aclose", None) or getattr(self.model_client, "close", None)
-            if callable(closer):
-                result = closer()
-                if inspect.isawaitable(result):
-                    await result
-        finally:
-            store_closer = getattr(self.session_store, "close", None)
-            if callable(store_closer):
-                store_closer()
-
-    def close(self) -> None:
-        # Registry refresh can discard a borrowed runtime inside an active event loop.
-        if not self._owns_resources:
-            self._stop_scheduler()
+        if self._shutdown is not None:
+            await self._shutdown
         elif not self._closed:
-            asyncio.run(self.aclose())
+            self._stop_scheduler()
+            await self._close_resources()
 
-    def refresh_tool_registry(self) -> None:
-        self.tool_registry = build_default_tool_registry(session_store=self.session_store)
+    def close(self) -> asyncio.Task[None] | None:
+        if self._closed:
+            return self._shutdown
+        self._stop_scheduler()
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            asyncio.run(self._close_resources())
+        else:
+            self._shutdown = loop.create_task(self._close_resources())
+        return self._shutdown
+
+    def refresh_tool_registry(self) -> asyncio.Task[None] | None:
+        if self._closed:
+            raise RuntimeError("cannot refresh a closed runtime")
+        previous = self.tool_registry
+        self.tool_registry = build_default_tool_registry(
+            intent_store=previous.intent_store,
+            session_store=self.session_store,
+        )
         self._register_runtime_bound_tools()
+        return self._retired.start(previous.aclose())
 
     async def __aenter__(self) -> "AgentRuntime":
         return self

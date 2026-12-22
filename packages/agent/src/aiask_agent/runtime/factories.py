@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from ..intents import ActionIntentStore, IntentExecutor
+from .cleanup import PendingCleanup
 from .loop import AgentRuntime
 from ..sessions.store import AgentSessionStore
 from ..tool_registry import build_default_tool_registry
@@ -21,6 +22,7 @@ class FullRuntimeManager:
         self._runtime = runtime
         self._intent_store = intent_store
         self._full_runtime: AgentRuntime | None = None
+        self._retired = PendingCleanup()
 
     def current(self) -> AgentRuntime | None:
         return self._full_runtime
@@ -62,9 +64,14 @@ class FullRuntimeManager:
     def close(self) -> None:
         full, self._full_runtime = self._full_runtime, None
         if full is not None:
-            full.close()
+            pending = full.close()
+            if pending is not None:
+                self._retired.track(pending)
 
     async def aclose(self) -> None:
         full, self._full_runtime = self._full_runtime, None
-        if full is not None:
-            await full.aclose()
+        try:
+            if full is not None:
+                await full.aclose()
+        finally:
+            await self._retired.drain()

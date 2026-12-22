@@ -42,8 +42,12 @@ class FactoryControl:
         )
         result = await execute_confirmed_action(target_tool, target_action, params, runtime=runtime)
         if str(target_tool or "").strip() in {"acp", "mcp", "plugin", "skill", "skill_pack"} and result.get("success") is not False:
-            self.runtime.refresh_tool_registry()
-            self.full_runtime_manager.reset()
+            pending = self.runtime.refresh_tool_registry()
+            try:
+                await self.full_runtime_manager.aclose()
+            finally:
+                if pending is not None:
+                    await pending
         return result
 
     async def audited_domain_tool_call(

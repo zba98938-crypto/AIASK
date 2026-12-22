@@ -1,21 +1,36 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import time
+from contextlib import AsyncExitStack
 from typing import Any
 
 from ..control_context import control_context_active
 from ..intents import ActionIntentStore, public_intent
 from ..numeric import bounded_int
 
+from .handlers import ManagedHandlers
 from .workspace import _envelope, _truthy_env
 
 
 def build_browser_handlers(
     *,
     intents: ActionIntentStore,
-) -> dict[str, Any]:
-    browser_state: dict[str, Any] = {"playwright": None, "browser": None, "page": None, "console": []}
+) -> ManagedHandlers:
+    resources = AsyncExitStack()
+    lifecycle = asyncio.Lock()
+    console: list[dict[str, Any]] = []
+    current_page: Any = None
+    closed = False
+
+    async def close_browser() -> None:
+        nonlocal current_page, closed
+        async with lifecycle:
+            closed = True
+            current_page = None
+            console.clear()
+            await resources.aclose()
 
     def _browser_action_intent_required(
         *,
@@ -60,22 +75,33 @@ def build_browser_handlers(
         return payload
 
     async def ensure_page() -> Any:
-        try:
-            from playwright.async_api import async_playwright
-        except Exception as exc:
-            raise RuntimeError("browser automation requires optional dependency: playwright") from exc
-        if browser_state["page"] is not None:
-            return browser_state["page"]
-        browser_state["playwright"] = await async_playwright().start()
-        browser_state["browser"] = await browser_state["playwright"].chromium.launch(headless=True)
-        browser_state["page"] = await browser_state["browser"].new_page()
-        browser_state["page"].on(
-            "console",
-            lambda msg: browser_state["console"].append(
-                {"type": msg.type, "text": msg.text, "timestamp": int(time.time() * 1000)}
-            ),
-        )
-        return browser_state["page"]
+        nonlocal current_page
+        async with lifecycle:
+            if closed:
+                raise RuntimeError("browser session has been closed")
+            if current_page is not None:
+                return current_page
+            try:
+                from playwright.async_api import async_playwright
+            except ImportError as exc:
+                raise RuntimeError("browser automation requires optional dependency: playwright") from exc
+            # Transfer ownership only after the page and its listener are ready.
+            async with AsyncExitStack() as startup:
+                playwright = await async_playwright().start()
+                startup.push_async_callback(playwright.stop)
+                browser = await playwright.chromium.launch(headless=True)
+                startup.push_async_callback(browser.close)
+                page = await browser.new_page()
+                startup.push_async_callback(page.close)
+                page.on(
+                    "console",
+                    lambda msg: console.append(
+                        {"type": msg.type, "text": msg.text, "timestamp": int(time.time() * 1000)}
+                    ),
+                )
+                resources.push_async_callback(startup.pop_all().aclose)
+                current_page = page
+                return page
 
     async def browser_navigate(arguments: dict[str, Any]) -> dict[str, Any]:
         tool = "agent_browser_navigate"
@@ -281,7 +307,7 @@ def build_browser_handlers(
     async def browser_console(arguments: dict[str, Any]) -> dict[str, Any]:
         tool = "agent_browser_console"
         limit = bounded_int(arguments.get("limit"), default=100, minimum=1, maximum=500)
-        return _envelope(True, data={"messages": list(browser_state["console"])[-limit:]}, tool_name=tool, level="read_only")
+        return _envelope(True, data={"messages": console[-limit:]}, tool_name=tool, level="read_only")
 
     async def browser_cdp(arguments: dict[str, Any]) -> dict[str, Any]:
         tool = "agent_browser_cdp"
@@ -301,7 +327,10 @@ def build_browser_handlers(
                 )
             page = await ensure_page()
             session = await page.context.new_cdp_session(page)
-            result = await session.send(method, dict(arguments.get("params") or {}))
+            try:
+                result = await session.send(method, dict(arguments.get("params") or {}))
+            finally:
+                await session.detach()
             return _envelope(True, data={"method": method, "result": result}, tool_name=tool, level="browser_state", idempotent=False)
         except Exception as exc:
             return _envelope(False, error=str(exc), tool_name=tool, level="browser_state", idempotent=False)
@@ -375,7 +404,7 @@ def build_browser_handlers(
         except Exception as exc:
             return _envelope(False, data=base_status, error=str(exc), tool_name=tool, level="browser_state", idempotent=False)
 
-    return {
+    return ManagedHandlers({
         "agent_computer_use": computer_use,
         "agent_browser_navigate": browser_navigate,
         "agent_browser_snapshot": browser_snapshot,
@@ -389,4 +418,4 @@ def build_browser_handlers(
         "agent_browser_vision": browser_vision,
         "agent_browser_console": browser_console,
         "agent_browser_cdp": browser_cdp,
-    }
+    }, aclose=close_browser)
