@@ -612,10 +612,11 @@ class AgentSessionStore(SessionStoreBrokerMixin, SessionStoreEvidenceMixin, Sess
             }
             if row["status"] in {"cancelling", "cancelled"}:
                 payload["status"] = "cancelled"
-                payload["cancelled_at"] = previous.get("cancelled_at", int(time.time()))
             status = payload["status"]
             if status == "cancelled":
-                event = self._insert_run_event(conn, run_id, "run.cancelled", {"reason": "cancel_requested"})
+                payload["cancelled_at"] = previous.get("cancelled_at", int(time.time()))
+                reason = "api_request" if row["status"] == "cancelling" else "cancel_requested"
+                event = self._insert_run_event(conn, run_id, "run.cancelled", {"reason": reason})
             elif status == "failed":
                 event = self._insert_run_event(conn, run_id, "run.failed", {"error": error})
             else:

@@ -44,8 +44,13 @@ async def test_cancelled_run_has_one_terminal_result_after_hooks(tmp_path, monke
             result = await runtime.run([{"role": "user", "content": "hello"}])
             before, cancel, stop, during = observations[0]
             assert cancel.status_code == stop.status_code == 200
-            assert cancel.json()["status"] == "cancelling"
-            assert cancel.json()["event"]["event"] == "run.cancel_requested"
+            for acknowledgment in (cancel.json(), stop.json()):
+                assert acknowledgment["object"] == "run"
+                assert acknowledgment["run_id"] == result.run_id
+                assert acknowledgment["status"] == "cancelled"
+                assert acknowledgment["event"]["event"] == "run.cancelled"
+                assert acknowledgment["event"]["data"]["reason"] == "api_request"
+            assert [e["event"] for e in during].count("run.cancel_requested") == 1
             assert not any(e["event"] in TERMINAL_EVENTS for e in before + during)
             assert cancel.json()["event"]["id"] == stop.json()["event"]["id"]
             assert result.status == "cancelled"
@@ -118,3 +123,59 @@ def test_finalize_transaction_rolls_back_events_and_response_and_can_retry(tmp_p
         assert len(store.list_run_events(run_id)) == 1
     finally:
         store.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stage", ["on_session_start", "prepare", "complete", "on_session_end", "on_session_finalize"])
+@pytest.mark.parametrize("pending_request", [False, True])
+async def test_task_cancellation_commits_before_propagating(tmp_path, monkeypatch, stage, pending_request) -> None:
+    monkeypatch.setenv("AIASK_AGENT_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AIASK_AGENT_CONTROL_TOKEN", "test-control")
+    store = AgentSessionStore(tmp_path / "state.sqlite3")
+    async with AgentRuntime(session_store=store, model_client=MockModelClient()) as runtime:
+        reached = asyncio.Event()
+        blocker = asyncio.Event()
+        observed = {}
+
+        async def waiting(*args, **kwargs):
+            if "response" in kwargs:
+                observed["response_id"] = kwargs["response"]["response_id"]
+            reached.set()
+            await blocker.wait()
+
+        target = {"prepare": runtime.context_manager, "complete": runtime.model_client}.get(stage, runtime.plugin_manager)
+        monkeypatch.setattr(target, stage, waiting)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=create_app(runtime=runtime)),
+            base_url="http://localhost",
+            headers={"Authorization": "Bearer test-control"},
+        ) as http:
+            task = asyncio.create_task(runtime.run([{"role": "user", "content": "hello"}], user_id="user"))
+            try:
+                await asyncio.wait_for(reached.wait(), timeout=3)
+                run_id = store.list_runs(limit=1)[0]["run_id"]
+                if pending_request:
+                    await http.post(f"/v1/runs/{run_id}/stop")
+                assert not any(e["event"] in TERMINAL_EVENTS for e in store.list_run_events(run_id))
+                task.cancel("cancel during " + stage)
+                with pytest.raises(asyncio.CancelledError, match="cancel during " + stage):
+                    await task
+                assert task.cancelled()
+                run = store.get_run(run_id)
+                assert run["status"] == "cancelled"
+                payload = run["payload"]
+                assert payload["status"] == "cancelled"
+                assert payload["cancelled_at"] > 0
+                assert payload["user_id"] == "user"
+                assert payload["response_id"] == observed.get("response_id", payload["response_id"])
+                assert store.get_response(payload["response_id"]) == payload
+                replay = await http.post(f"/v1/runs/{run_id}/cancel")
+                assert replay.json()["status"] == "cancelled"
+                assert replay.json()["event"]["event"] == "run.cancelled"
+                for events in (store.list_run_events(run_id), payload["events"], payload["audit_events"]):
+                    assert [e["event"] for e in events if e["event"] in TERMINAL_EVENTS] == ["run.cancelled"]
+                    assert events[-1]["event"] == "run.cancelled"
+            finally:
+                if not task.done():
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)

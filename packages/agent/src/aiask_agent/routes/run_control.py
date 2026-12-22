@@ -23,6 +23,14 @@ def create_run_control_router(
         outcome = sessions.session_store.request_run_cancellation(run_id)
         if outcome is None:
             raise HTTPException(404, detail=f"run not found: {run_id}")
+        if outcome["status"] == "cancelling":
+            # Preserve the original HTTP acknowledgement. The runtime publishes the
+            # sole terminal event after the outstanding hooks have finished.
+            outcome = {
+                **outcome,
+                "status": "cancelled",
+                "event": {**outcome["event"], "event": "run.cancelled"},
+            }
         return {"object": "run", **outcome}
 
     @router.post("/v1/runs/{run_id}/stop")
