@@ -726,6 +726,11 @@ class SchemaBase:
         self._init_lock_loop: Optional[asyncio.AbstractEventLoop] = None
         self._lock = threading.RLock()
 
+    @property
+    def requires_writable_bootstrap(self) -> bool:
+        """Whether even a first read would open a writable database and run migrations."""
+        return not self.read_only and not self._initialized
+
     def _get_init_lock(self) -> asyncio.Lock:
         loop = asyncio.get_running_loop()
         if self._init_lock is None or self._init_lock_loop is not loop:
