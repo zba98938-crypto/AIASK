@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from typing import Any, Awaitable, Callable
 
+from ...contracts.stage import normalize_run_status
 from ..run_models import is_product_success_status
 from ..scheduler_metrics import SchedulerMetrics
 from .policy import SchedulingPolicy
@@ -33,15 +34,21 @@ class ScheduleTimer:
         cycle: Callable[..., Awaitable[dict[str, Any]]],
         maintenance: Callable[..., Awaitable[Any]],
         running: Callable[[], bool],
+        read_only: bool = False,
     ) -> None:
         """Wait after completion, re-evaluating the calendar and budget on every turn."""
         state, policy, metrics = self.state, self.policy, self.metrics
+        # A standalone shadow has its own transient timing counters and no
+        # permission to write into a scheduled primary's checkpoint.
+        if read_only:
+            state = SchedulerState(circuit_backoff=policy.circuit_backoff)
         while running():
             probe = False
             db = None
             try:
                 db = db_provider()
-                await state.restore(db, now=policy.local(self.now()))
+                if not read_only:
+                    await state.restore(db, now=policy.local(self.now()))
                 now = policy.local(self.now())
                 state.rollover(now)
                 if state.circuit_state == "open":
@@ -68,12 +75,17 @@ class ScheduleTimer:
                 start = policy.local(self.now())
                 state.rollover(start)
                 metrics.record_cycle_start()
-                if not probe:
+                if not probe and not read_only:
                     await maintenance(db)
                 result = await cycle(db)
+                if read_only:
+                    state.cycle_count += 1
                 completed = policy.local(self.now())
                 state.rollover(completed)
-                success = is_product_success_status(result.get("status"))
+                # A read-only observation cannot formally submit a strategy.
+                # Keep primary runs on the existing product-success criterion.
+                status = normalize_run_status(result.get("status"))
+                success = status.value.startswith("success") if read_only else is_product_success_status(status)
                 if success or not probe:
                     state.daily_run_count += 1
                 if not success:
@@ -85,7 +97,8 @@ class ScheduleTimer:
                 state.circuit_open_until = None
                 state.circuit_backoff = policy.circuit_backoff
                 metrics.record_cycle_success((completed - start).total_seconds(), completed)
-                metrics.ema_feedback_persisted = await state.persist(db)
+                if not read_only:
+                    metrics.ema_feedback_persisted = await state.persist(db)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -101,7 +114,7 @@ class ScheduleTimer:
                     if not probe:
                         metrics.record_circuit_trip()
                 logger.error("Factory timer cycle failed: %s", exc, exc_info=True)
-                if db is not None:
+                if db is not None and not read_only:
                     metrics.ema_feedback_persisted = await state.persist(db)
                 if not probe and running():
                     await self.sleep(policy.retry_wait(state.consecutive_failures, jitter=self.jitter(-0.2, 0.2)))

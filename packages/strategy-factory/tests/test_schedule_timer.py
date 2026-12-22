@@ -125,3 +125,24 @@ async def test_durable_daily_counter_uses_schedule_timezone_if_host_clock_report
     await timer.run(db_provider=lambda: db, cycle=work, maintenance=AsyncMock(), running=lambda: work.await_count == 0)
     assert clock.now() == datetime(2026, 12, 22, 0, 3, 6, tzinfo=TZ)
     assert timer.state.daily_run_date == "2026-12-22" and timer.state.daily_run_count == 1
+
+
+@pytest.mark.asyncio
+async def test_read_only_timer_respects_interval_without_running_maintenance_or_overwriting_a_primary_checkpoint():
+    clock = Clock()
+    timer = make_timer(clock)
+    db = SimpleNamespace(save_scheduler_state=AsyncMock())
+    work = AsyncMock(return_value={"status": "success_observe_only"})
+    maintenance = AsyncMock()
+    await timer.run(
+        db_provider=lambda: db,
+        cycle=work,
+        maintenance=maintenance,
+        running=lambda: work.await_count < 2,
+        read_only=True,
+    )
+    assert clock.waits == [5, 71]
+    db.save_scheduler_state.assert_not_called()
+    maintenance.assert_not_called()
+    assert timer.metrics.successful_cycles == 2 and timer.metrics.failed_cycles == 0
+    assert timer.state.cycle_count == timer.state.daily_run_count == 0

@@ -203,9 +203,11 @@ class StrategyFactoryScheduler:
 
     async def _loop(self) -> None:
         try:
+            mode = resolve_factory_execution_mode(default=self.execution_mode)
             await self._timer.run(
                 db_provider=self._load_db,
-                cycle=self.run_once,
+                cycle=partial(self.run_once, execution_mode=mode),
+                read_only=mode == FactoryExecutionMode.STOCK_FIRST_OBSERVE_SHADOW,
                 maintenance=self._run_event_theme_maintenance_if_due,
                 running=lambda: self._running,
             )
@@ -329,6 +331,8 @@ class StrategyFactoryScheduler:
         self._check_cancelled()
         start = self._now()
         mode = resolve_factory_execution_mode(execution_mode, default=self.execution_mode)
+        if mode == FactoryExecutionMode.STOCK_FIRST_OBSERVE_SHADOW:
+            read_only, parity_role = True, "shadow"
         trace = str(trace_id or "").strip() or f"strategy_factory:{uuid4().hex[:12]}"
         if parity_role and parity_role != "primary":
             trace += f":{parity_role}"
@@ -430,10 +434,12 @@ class StrategyFactoryScheduler:
         target_codes: list[str],
         parallel: bool,
     ) -> dict[str, Any]:
-        await self._state.restore(db, now=self._now())
+        standalone_shadow = execution_mode == FactoryExecutionMode.STOCK_FIRST_OBSERVE_SHADOW
+        if not standalone_shadow:
+            await self._state.restore(db, now=self._now())
         self._check_cancelled()
         async with claim_cycle(
-            None if parallel else self._task_board,
+            None if parallel or standalone_shadow else self._task_board,
             execution_mode=execution_mode.value,
             dispatch_id=dispatch_id,
             target_codes=target_codes,
@@ -452,6 +458,8 @@ class StrategyFactoryScheduler:
             except asyncio.TimeoutError as exc:
                 operation = "parallel dispatch" if parallel else "run_once"
                 raise TimeoutError(f"StrategyFactory {operation} exceeded {timeout:g}s") from exc
+            if standalone_shadow:
+                return results
             if parallel:
                 results["summary"] = {
                     **(results.get("summary") or {}),

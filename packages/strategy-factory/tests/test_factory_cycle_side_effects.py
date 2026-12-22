@@ -84,7 +84,12 @@ async def test_real_elimination_computes_same_decisions_without_status_or_log_wr
 
 
 @pytest.mark.asyncio
-async def test_read_only_context_disables_research_refresh_and_warmup_even_if_host_config_allows_writes(monkeypatch):
+@pytest.mark.parametrize(
+    "mode,explicit", [("stock_first_observe_primary", True), ("stock_first_observe_shadow", False)]
+)
+async def test_read_only_context_disables_research_refresh_and_warmup_even_if_host_config_allows_writes(
+    monkeypatch, mode, explicit
+):
     from strategy_factory.application import cycle_runner as cycle
     from strategy_factory.application.research import runner as research
     from strategy_factory.application.runtime_boundary import REQUIRED_RUNTIME_ADAPTERS, REQUIRED_REPOSITORY_METHODS
@@ -116,7 +121,8 @@ async def test_read_only_context_disables_research_refresh_and_warmup_even_if_ho
         start=moment,
         trace_id="trace",
         run_id="read-only",
-        read_only=True,
+        execution_mode=mode,
+        read_only=explicit,
     )
     # Deliberately pass host defaults for a primary run. Read-only is a per-call restriction.
     services = cycle.FactoryCycleDependencies(
@@ -185,4 +191,44 @@ async def test_canonical_run_rejects_incomplete_runtime_before_accessing_factory
     assert result["runtime_boundary"]["missing_runtime_adapters"]
     assert not failures
     db.save_strategy_factory_run.assert_not_called()
+    await scheduler.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_standalone_stock_shadow_skips_paper_board_and_persistence(monkeypatch):
+    from strategy_factory.application.factory_scheduler import StrategyFactoryScheduler
+    from strategy_factory.application.scheduling import modes
+    from strategy_factory.application.research import paper_trading_scheduler
+
+    db = SimpleNamespace(
+        save_strategy_factory_run=AsyncMock(),
+        save_scheduler_state=AsyncMock(),
+        save_strategy_factory_run_artifact=AsyncMock(),
+        load_scheduler_state=AsyncMock(return_value={}),
+    )
+    scheduler = StrategyFactoryScheduler(db_provider=lambda: db)
+    previous = {"run_id": "prior", "status": "success", "summary": {"submitted": 5}}
+    scheduler.last_result = previous
+    runner = AsyncMock(return_value=({"status": "success_observe_only", "run_id": "shadow", "summary": {}}, []))
+    monkeypatch.setattr(scheduler, "_execute_factory_cycle_once", runner)
+    monkeypatch.setattr(modes, "_gate3_record_only_enabled", lambda: False)
+    paper = AsyncMock(return_value={"status": "success"})
+    monkeypatch.setattr(paper_trading_scheduler, "run_paper_trading_cycle", paper)
+    board = Mock()
+    board.create_task.return_value = {"task_id": "t"}
+    board.claim_task.return_value = {"task_id": "t", "claim_token": "owned"}
+    scheduler._task_board = board
+    result = await scheduler.run_once(execution_mode="stock_first_observe_shadow", target_codes=["600000"])
+    assert result["status"] == "success_observe_only"
+    assert result["paper_trading_cycle"]["reason"] == "shadow_readonly"
+    assert runner.await_count == 1
+    kwargs = runner.await_args.kwargs
+    assert kwargs["parity_role"] == "shadow" and kwargs["read_only"] is True
+    assert kwargs["target_codes"] == ["600000"]
+    assert not board.mock_calls
+    paper.assert_not_called()
+    assert scheduler.last_result is previous and scheduler.status()["cycle_count"] == 0
+    db.save_strategy_factory_run.assert_not_called()
+    db.save_strategy_factory_run_artifact.assert_not_called()
+    db.save_scheduler_state.assert_not_called()
     await scheduler.shutdown()

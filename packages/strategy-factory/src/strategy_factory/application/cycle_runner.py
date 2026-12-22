@@ -23,6 +23,7 @@ from .factory_market_views import build_research_window_status
 from .factory_execution import (
     DEFAULT_FACTORY_EXECUTION_MODE,
     FACTORY_ENGINE_VERSION,
+    FactoryExecutionMode,
     build_artifact_refs,
     build_run_artifacts,
     build_run_header,
@@ -164,6 +165,8 @@ class FactoryCycleRunner:
     """Runs one strategy factory cycle without owning scheduling state."""
 
     def __init__(self, dependencies: FactoryCycleDependencies, context: FactoryRunContext):
+        if context.execution_mode == FactoryExecutionMode.STOCK_FIRST_OBSERVE_SHADOW:
+            context = replace(context, read_only=True, parity_role="shadow")
         # Enforce the request's write boundary even when a caller reuses
         # dependencies originally assembled for a primary cycle.
         if context.read_only:

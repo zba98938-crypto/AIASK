@@ -29,13 +29,14 @@ async def run_in_mode(
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     resolved_mode = resolve_factory_execution_mode(execution_mode)
     paired = resolved_mode == FactoryExecutionMode.SHADOW_READONLY
+    standalone_shadow = resolved_mode == FactoryExecutionMode.STOCK_FIRST_OBSERVE_SHADOW
     replay = AutonomyReplay() if paired else None
     primary_result, persistence_failures = await execute_cycle(
         resolved_db,
         previous_result=previous_result,
         execution_mode=resolved_mode,
-        parity_role="primary",
-        read_only=False,
+        parity_role="shadow" if standalone_shadow else "primary",
+        read_only=standalone_shadow,
         replay=replay,
         target_codes=target_codes,
     )
@@ -45,7 +46,7 @@ async def run_in_mode(
         if isinstance(primary_result.get("summary"), dict):
             primary_result["summary"]["paper_trading_cycle"] = payload
 
-    if resolved_mode == FactoryExecutionMode.SHADOW_READONLY:
+    if paired or standalone_shadow:
         _set_paper_trading_cycle(
             {
                 "status": "skipped",
