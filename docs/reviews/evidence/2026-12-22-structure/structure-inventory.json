@@ -1,0 +1,3451 @@
+{
+  "schema": "aiask.structure-audit.v1",
+  "revision": "53fc4d966d71e8297d81bbabb0374c7b233db440",
+  "method": "Git-tracked packages/*/src/**/*.py; line counts include blanks/comments; tokenize.open handles encoding. Imports include guarded and lazy static imports; SCCs are syntactic candidates, not proven runtime failures. Exact function AST duplicates preserve identifiers and literals.",
+  "tracked_files": 2148,
+  "source_files": 1012,
+  "source_lines": 396834,
+  "package_stats": {
+    "agent": {
+      "files": 155,
+      "lines": 48271,
+      "over_1000_lines": 7
+    },
+    "aiask-quant-core": {
+      "files": 125,
+      "lines": 40797,
+      "over_1000_lines": 4
+    },
+    "aiask-skills": {
+      "files": 3,
+      "lines": 89,
+      "over_1000_lines": 0
+    },
+    "akshare-mcp": {
+      "files": 518,
+      "lines": 204511,
+      "over_1000_lines": 25
+    },
+    "data-mcp": {
+      "files": 2,
+      "lines": 172,
+      "over_1000_lines": 0
+    },
+    "finance-mcp-servers": {
+      "files": 12,
+      "lines": 1905,
+      "over_1000_lines": 0
+    },
+    "reference-host": {
+      "files": 2,
+      "lines": 315,
+      "over_1000_lines": 0
+    },
+    "strategy-factory": {
+      "files": 195,
+      "lines": 100774,
+      "over_1000_lines": 21
+    }
+  },
+  "top_level_tracked_files": {
+    ".claude": 1,
+    ".github": 2,
+    ".gitignore": 1,
+    "CLAUDE.md": 1,
+    "Makefile": 1,
+    "README.md": 1,
+    "SCORE_85_SOLUTION_PLAN.md": 1,
+    "conftest.py": 1,
+    "docs": 155,
+    "env.example": 1,
+    "monitoring": 5,
+    "packages": 1551,
+    "pyproject.toml": 1,
+    "pytest.ini": 1,
+    "reports": 6,
+    "scripts": 164,
+    "skills": 66,
+    "start_four_factories_24h.sh": 1,
+    "stop_all_factories.sh": 1,
+    "strategy_research": 4,
+    "tdx_quant_docs": 180,
+    "tools": 2,
+    "uv.lock": 1
+  },
+  "groups": [
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services",
+      "files": 272,
+      "lines": 110205
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application",
+      "files": 139,
+      "lines": 81092
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools",
+      "files": 178,
+      "lines": 79318
+    },
+    {
+      "path": "packages/agent/src/aiask_agent",
+      "files": 105,
+      "lines": 37181
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/storage",
+      "files": 83,
+      "lines": 26412
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/domain",
+      "files": 18,
+      "lines": 8692
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/backtest",
+      "files": 16,
+      "lines": 7131
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/data_source",
+      "files": 16,
+      "lines": 5412
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core",
+      "files": 13,
+      "lines": 5032
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/api",
+      "files": 11,
+      "lines": 3676
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/infrastructure",
+      "files": 10,
+      "lines": 3614
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/adapters",
+      "files": 8,
+      "lines": 3337
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/routes",
+      "files": 28,
+      "lines": 3103
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/provider_contracts",
+      "files": 13,
+      "lines": 3088
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/tools",
+      "files": 7,
+      "lines": 2639
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp",
+      "files": 9,
+      "lines": 2335
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/gateway",
+      "files": 7,
+      "lines": 2011
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/runtime",
+      "files": 8,
+      "lines": 1954
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/factor_calculator",
+      "files": 6,
+      "lines": 1275
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/resources",
+      "files": 7,
+      "lines": 992
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory",
+      "files": 4,
+      "lines": 932
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/core",
+      "files": 6,
+      "lines": 873
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/contracts",
+      "files": 4,
+      "lines": 807
+    },
+    {
+      "path": "packages/finance-mcp-servers/src/aiask_finance_mcp/tongdaxin",
+      "files": 2,
+      "lines": 575
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/adapters",
+      "files": 4,
+      "lines": 494
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/testing",
+      "files": 2,
+      "lines": 426
+    },
+    {
+      "path": "packages/finance-mcp-servers/src/aiask_finance_mcp/tonghuashun",
+      "files": 2,
+      "lines": 419
+    },
+    {
+      "path": "packages/finance-mcp-servers/src/aiask_finance_mcp/qmt",
+      "files": 2,
+      "lines": 355
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/prompts",
+      "files": 2,
+      "lines": 345
+    },
+    {
+      "path": "packages/reference-host/src/aiask_reference_host",
+      "files": 2,
+      "lines": 315
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/contracts",
+      "files": 2,
+      "lines": 306
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/core",
+      "files": 2,
+      "lines": 290
+    },
+    {
+      "path": "packages/finance-mcp-servers/src/aiask_finance_mcp/eastmoney",
+      "files": 2,
+      "lines": 290
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/providers",
+      "files": 1,
+      "lines": 275
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/integration",
+      "files": 1,
+      "lines": 256
+    },
+    {
+      "path": "packages/finance-mcp-servers/src/aiask_finance_mcp/_shared",
+      "files": 3,
+      "lines": 256
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/auth",
+      "files": 2,
+      "lines": 248
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/config",
+      "files": 1,
+      "lines": 241
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/data_pipeline",
+      "files": 3,
+      "lines": 231
+    },
+    {
+      "path": "packages/data-mcp/src/aiask_data_mcp",
+      "files": 2,
+      "lines": 172
+    },
+    {
+      "path": "packages/aiask-skills/src/aiask_skills",
+      "files": 2,
+      "lines": 87
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/storage",
+      "files": 2,
+      "lines": 80
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/runtime",
+      "files": 2,
+      "lines": 43
+    },
+    {
+      "path": "packages/finance-mcp-servers/src/aiask_finance_mcp",
+      "files": 1,
+      "lines": 10
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/compat",
+      "files": 1,
+      "lines": 7
+    },
+    {
+      "path": "packages/aiask-skills/src/aiask_skills/bundle",
+      "files": 1,
+      "lines": 2
+    }
+  ],
+  "largest_files": [
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/_submitter_actions/runner.py",
+      "lines": 5273
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/submission_gate/runner.py",
+      "lines": 4240
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/_factory_scheduler_loop.py",
+      "lines": 3906
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/backtest_filter.py",
+      "lines": 3541
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation.py",
+      "lines": 3121
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_helpers.py",
+      "lines": 2980
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/_budget_feedback.py",
+      "lines": 2827
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/domain/spawner.py",
+      "lines": 2807
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/runner.py",
+      "lines": 2708
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/governance_plane_contract.py",
+      "lines": 2429
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/futures_calendar_research.py",
+      "lines": 2341
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_specs.py",
+      "lines": 2270
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_generate.py",
+      "lines": 2250
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/quality_gates.py",
+      "lines": 2221
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/_factory_scheduler_analysis.py",
+      "lines": 2204
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/semantic_contract.py",
+      "lines": 2173
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/research_510300_v3.py",
+      "lines": 2123
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/deduplicator.py",
+      "lines": 1815
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_stages.py",
+      "lines": 1806
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py",
+      "lines": 1792
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/infrastructure/factory_schema_ddl.py",
+      "lines": 1758
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_normalize.py",
+      "lines": 1752
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/trade_plan.py",
+      "lines": 1742
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_runtime.py",
+      "lines": 1612
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/backtest/engine.py",
+      "lines": 1579
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/candidate_contract.py",
+      "lines": 1564
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/collect.py",
+      "lines": 1563
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/backtest/_engine_support.py",
+      "lines": 1553
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/ai_workflows.py",
+      "lines": 1500
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/cycle_runner.py",
+      "lines": 1491
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/fallback_server.py",
+      "lines": 1481
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py",
+      "lines": 1478
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/api/dto.py",
+      "lines": 1474
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/native_capabilities.py",
+      "lines": 1472
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_generators.py",
+      "lines": 1416
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/general_tools.py",
+      "lines": 1319
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_llm_provider.py",
+      "lines": 1299
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/incubation_budgeter.py",
+      "lines": 1296
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_context.py",
+      "lines": 1287
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_autonomy.py",
+      "lines": 1258
+    }
+  ],
+  "largest_functions": [
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/infrastructure/factory_schema_ddl.py",
+      "line": 32,
+      "name": "init_strategy_tables",
+      "lines": 1727
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/native_capabilities.py",
+      "line": 65,
+      "name": "build_native_capability_handlers",
+      "lines": 1408
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/fallback_server.py",
+      "line": 79,
+      "name": "build_server",
+      "lines": 1403
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/_submitter_actions/runner.py",
+      "line": 953,
+      "name": "_submit_one",
+      "lines": 1364
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/ai_workflows.py",
+      "line": 378,
+      "name": "register",
+      "lines": 1123
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/model.py",
+      "line": 34,
+      "name": "_strategy_spec_to_candidate",
+      "lines": 1079
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/general_tools.py",
+      "line": 305,
+      "name": "build_general_tool_handlers",
+      "lines": 1015
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/valuation.py",
+      "line": 39,
+      "name": "register",
+      "lines": 933
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/overview.py",
+      "line": 322,
+      "name": "build_incubation_overview",
+      "lines": 914
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/cycle_runner.py",
+      "line": 564,
+      "name": "run",
+      "lines": 899
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/_decision_buy.py",
+      "line": 6,
+      "name": "should_i_buy",
+      "lines": 883
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/_cycle_success_summary.py",
+      "line": 47,
+      "name": "build_success_run_summary",
+      "lines": 818
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/tool_registry.py",
+      "line": 231,
+      "name": "build_default_tool_registry",
+      "lines": 793
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/incubation_budgeter.py",
+      "line": 502,
+      "name": "plan",
+      "lines": 792
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/backtest/_engine_support.py",
+      "line": 792,
+      "name": "_simulate_trades_from_masks",
+      "lines": 761
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/runtime.py",
+      "line": 243,
+      "name": "run",
+      "lines": 757
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/performance_manager.py",
+      "line": 50,
+      "name": "register_performance_manager",
+      "lines": 721
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/performance_manager.py",
+      "line": 54,
+      "name": "performance_manager",
+      "lines": 717
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/portfolio.py",
+      "line": 12,
+      "name": "register",
+      "lines": 703
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_generators.py",
+      "line": 434,
+      "name": "_rule_template_contract",
+      "lines": 683
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/incubation/orchestrator.py",
+      "line": 55,
+      "name": "run_cycle",
+      "lines": 675
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/backtest_filter.py",
+      "line": 2897,
+      "name": "_test_one",
+      "lines": 645
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/stock_strategy_matrix_mixins/policy.py",
+      "line": 342,
+      "name": "plan",
+      "lines": 637
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_specs.py",
+      "line": 454,
+      "name": "_rule_template_contract",
+      "lines": 629
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/sentiment.py",
+      "line": 172,
+      "name": "register",
+      "lines": 627
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_generate.py",
+      "line": 1628,
+      "name": "generate",
+      "lines": 623
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/paper_trading_manager.py",
+      "line": 65,
+      "name": "register_paper_trading_manager",
+      "lines": 620
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/backtest/engine.py",
+      "line": 202,
+      "name": "run_portfolio_backtest",
+      "lines": 619
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/paper_trading_manager.py",
+      "line": 69,
+      "name": "paper_trading_manager",
+      "lines": 616
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/data_sync_manager.py",
+      "line": 91,
+      "name": "register_data_sync_manager",
+      "lines": 607
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/data_sync_manager.py",
+      "line": 95,
+      "name": "data_sync_manager",
+      "lines": 603
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/decision_manager.py",
+      "line": 26,
+      "name": "register_decision_manager",
+      "lines": 600
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/_panels_policy.py",
+      "line": 20,
+      "name": "_apply_trade_quality_rating_adjustment",
+      "lines": 599
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/decision_manager.py",
+      "line": 30,
+      "name": "decision_manager",
+      "lines": 596
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_model_registry.py",
+      "line": 129,
+      "name": "handle_model_registry",
+      "lines": 595
+    }
+  ],
+  "parse_errors": [],
+  "cross_import_summary": {
+    "agent -> aiask-quant-core": {
+      "sites": 4,
+      "files": 4
+    },
+    "agent -> akshare-mcp": {
+      "sites": 15,
+      "files": 3
+    },
+    "agent -> strategy-factory": {
+      "sites": 22,
+      "files": 7
+    },
+    "akshare-mcp -> aiask-quant-core": {
+      "sites": 44,
+      "files": 31
+    },
+    "akshare-mcp -> strategy-factory": {
+      "sites": 132,
+      "files": 52
+    },
+    "reference-host -> strategy-factory": {
+      "sites": 1,
+      "files": 1
+    },
+    "strategy-factory -> aiask-quant-core": {
+      "sites": 41,
+      "files": 21
+    }
+  },
+  "cross_imports": [
+    {
+      "source_package": "agent",
+      "target_package": "aiask-quant-core",
+      "path": "packages/agent/src/aiask_agent/adapters/_runtime_paths.py",
+      "line": 5,
+      "module": "aiask_quant_core.runtime_paths"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py",
+      "line": 135,
+      "module": "akshare_mcp.services.factor_mining_factory.api"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py",
+      "line": 189,
+      "module": "akshare_mcp.tools.managers.data_sync_manager"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py",
+      "line": 241,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py",
+      "line": 242,
+      "module": "strategy_factory.runtime.factor_mining"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py",
+      "line": 273,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py",
+      "line": 274,
+      "module": "strategy_factory.runtime.incubation"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py",
+      "line": 446,
+      "module": "akshare_mcp.storage"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py",
+      "line": 447,
+      "module": "akshare_mcp.services.stock_radar"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/adapters/factory_control.py",
+      "line": 40,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/adapters/factory_control.py",
+      "line": 46,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/adapters/factory_control.py",
+      "line": 56,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/adapters/factory_control.py",
+      "line": 56,
+      "module": "strategy_factory.api.factory_runs"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/adapters/factory_control.py",
+      "line": 68,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/adapters/factory_control.py",
+      "line": 78,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/stock_radar.py",
+      "line": 102,
+      "module": "akshare_mcp.services.stock_radar"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/stock_radar.py",
+      "line": 108,
+      "module": "akshare_mcp.services.stock_radar"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/stock_radar.py",
+      "line": 114,
+      "module": "akshare_mcp.services.stock_radar"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/stock_radar.py",
+      "line": 74,
+      "module": "akshare_mcp.storage"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/strategy_factory.py",
+      "line": 166,
+      "module": "akshare_mcp.tools.managers.strategy_mgr_lifecycle"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/strategy_factory.py",
+      "line": 172,
+      "module": "akshare_mcp.tools.managers.strategy_mgr_lifecycle"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/strategy_factory.py",
+      "line": 178,
+      "module": "akshare_mcp.tools.managers.strategy_mgr_runtime"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/strategy_factory.py",
+      "line": 184,
+      "module": "akshare_mcp.tools.managers.strategy_mgr_runtime"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/strategy_factory.py",
+      "line": 190,
+      "module": "akshare_mcp.tools.managers.strategy_mgr_lifecycle"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/strategy_factory.py",
+      "line": 210,
+      "module": "akshare_mcp.tools.managers.strategy_manager"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "akshare-mcp",
+      "path": "packages/agent/src/aiask_agent/adapters/strategy_factory.py",
+      "line": 139,
+      "module": "akshare_mcp.storage"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/adapters/strategy_factory.py",
+      "line": 383,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/adapters/strategy_factory.py",
+      "line": 384,
+      "module": "strategy_factory.runtime.incubation"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/factory_cli.py",
+      "line": 24,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/factory_cli.py",
+      "line": 485,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/factory_cli.py",
+      "line": 510,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/factory_cli.py",
+      "line": 538,
+      "module": "strategy_factory.runtime"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "aiask-quant-core",
+      "path": "packages/agent/src/aiask_agent/factory_cli.py",
+      "line": 297,
+      "module": "aiask_quant_core.runtime_paths"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "aiask-quant-core",
+      "path": "packages/agent/src/aiask_agent/factory_dispatcher.py",
+      "line": 13,
+      "module": "aiask_quant_core.storage"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/factory_dispatcher.py",
+      "line": 14,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/factory_dispatcher.py",
+      "line": 150,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "aiask-quant-core",
+      "path": "packages/agent/src/aiask_agent/factory_worker.py",
+      "line": 16,
+      "module": "aiask_quant_core.storage"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/factory_worker.py",
+      "line": 17,
+      "module": "strategy_factory.api.runner_result"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/factory_worker.py",
+      "line": 164,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/factory_worker.py",
+      "line": 267,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "agent",
+      "target_package": "strategy-factory",
+      "path": "packages/agent/src/aiask_agent/reference_host.py",
+      "line": 30,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/adapters/strategy_factory_runtime.py",
+      "line": 20,
+      "module": "aiask_quant_core.storage"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/adapters/strategy_factory_runtime.py",
+      "line": 84,
+      "module": "aiask_quant_core.storage.runtime_hooks"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/adapters/strategy_factory_runtime.py",
+      "line": 120,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/adapters/strategy_factory_runtime.py",
+      "line": 205,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/adapters/strategy_factory_runtime.py",
+      "line": 213,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/integration/strategy_factory_support.py",
+      "line": 163,
+      "module": "strategy_factory.runtime.provider_adapters"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/integration/strategy_factory_support.py",
+      "line": 203,
+      "module": "strategy_factory.runtime.provider_adapters"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/runtime/strategy_factory_bootstrap.py",
+      "line": 9,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/runtime/strategy_factory_bootstrap.py",
+      "line": 15,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/runtime/strategy_factory_bootstrap.py",
+      "line": 21,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_autonomy_context.py",
+      "line": 15,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_autonomy_context.py",
+      "line": 20,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_context.py",
+      "line": 17,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_context.py",
+      "line": 21,
+      "module": "strategy_factory.api.constants"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_context.py",
+      "line": 28,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_external.py",
+      "line": 18,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_external.py",
+      "line": 22,
+      "module": "strategy_factory.api.constants"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_external.py",
+      "line": 29,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_generate.py",
+      "line": 16,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_generate.py",
+      "line": 20,
+      "module": "strategy_factory.api.constants"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_generate.py",
+      "line": 27,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_generate.py",
+      "line": 31,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_specs.py",
+      "line": 15,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_specs.py",
+      "line": 19,
+      "module": "strategy_factory.api.constants"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_specs.py",
+      "line": 26,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_specs.py",
+      "line": 27,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_specs.py",
+      "line": 28,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_specs.py",
+      "line": 29,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_normalize.py",
+      "line": 17,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_normalize.py",
+      "line": 18,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_normalize.py",
+      "line": 19,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_normalize.py",
+      "line": 20,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_normalize.py",
+      "line": 21,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_prompt.py",
+      "line": 15,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_runtime.py",
+      "line": 17,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_vector_platform_profiles.py",
+      "line": 35,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/acceptance_backtest.py",
+      "line": 10,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/acceptance_backtest.py",
+      "line": 11,
+      "module": "strategy_factory.api.constants"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/acceptance_backtest.py",
+      "line": 25,
+      "module": "aiask_quant_core.storage.trade_audit_writer"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/acceptance_bootstrap.py",
+      "line": 10,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/acceptance_bootstrap.py",
+      "line": 11,
+      "module": "strategy_factory.api.constants"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/acceptance_bootstrap.py",
+      "line": 25,
+      "module": "aiask_quant_core.storage.trade_audit_writer"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/acceptance_helpers.py",
+      "line": 10,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/acceptance_helpers.py",
+      "line": 11,
+      "module": "strategy_factory.api.constants"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/acceptance_helpers.py",
+      "line": 25,
+      "module": "aiask_quant_core.storage.trade_audit_writer"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/acceptance_remediation_core.py",
+      "line": 10,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/acceptance_remediation_core.py",
+      "line": 11,
+      "module": "strategy_factory.api.constants"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/acceptance_remediation_core.py",
+      "line": 25,
+      "module": "aiask_quant_core.storage.trade_audit_writer"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/data_pipeline/__init__.py",
+      "line": 3,
+      "module": "aiask_quant_core.data_pipeline"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/execution_universe_adapter.py",
+      "line": 27,
+      "module": "strategy_factory.api.contracts"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/api.py",
+      "line": 376,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/api.py",
+      "line": 377,
+      "module": "strategy_factory.runtime.factor_mining"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/factory.py",
+      "line": 91,
+      "module": "strategy_factory.runtime.factor_mining"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/factory.py",
+      "line": 104,
+      "module": "strategy_factory.runtime.factor_mining"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/factory.py",
+      "line": 902,
+      "module": "strategy_factory.application.factor_mining.quality_summary"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/scheduler.py",
+      "line": 86,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/scheduler.py",
+      "line": 87,
+      "module": "strategy_factory.runtime.factor_mining"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/scheduler.py",
+      "line": 140,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/scheduler.py",
+      "line": 141,
+      "module": "strategy_factory.runtime.factor_mining"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/scheduler.py",
+      "line": 152,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/scheduler.py",
+      "line": 153,
+      "module": "strategy_factory.runtime.factor_mining"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_scheduler.py",
+      "line": 166,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_scheduler.py",
+      "line": 178,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_scheduler.py",
+      "line": 191,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_scheduler.py",
+      "line": 202,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_scheduler.py",
+      "line": 208,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_scheduler.py",
+      "line": 214,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factory_control.py",
+      "line": 13,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factory_control.py",
+      "line": 13,
+      "module": "strategy_factory.api.factory_runs"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation.py",
+      "line": 14,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation.py",
+      "line": 15,
+      "module": "aiask_quant_core.incubation_stages"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation.py",
+      "line": 17,
+      "module": "aiask_quant_core.storage.trade_audit_writer"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation.py",
+      "line": 2413,
+      "module": "aiask_quant_core.market_session"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation.py",
+      "line": 2805,
+      "module": "aiask_quant_core.market_session"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation.py",
+      "line": 1378,
+      "module": "aiask_quant_core.market_session"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation.py",
+      "line": 2716,
+      "module": "aiask_quant_core.market_session"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/intake.py",
+      "line": 12,
+      "module": "aiask_quant_core.strategy_explanation"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/observation_lifecycle_policy.py",
+      "line": 13,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/promotion_gate.py",
+      "line": 20,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/runner.py",
+      "line": 681,
+      "module": "strategy_factory.runtime.incubation"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/runner.py",
+      "line": 693,
+      "module": "strategy_factory.runtime.incubation"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/runner.py",
+      "line": 2668,
+      "module": "aiask_quant_core.storage.sqlite"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/session_date.py",
+      "line": 9,
+      "module": "aiask_quant_core.market_session"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation_pipeline.py",
+      "line": 10,
+      "module": "aiask_quant_core.incubation_stages"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/market_text_source_ingest.py",
+      "line": 20,
+      "module": "aiask_quant_core.vector_collection_scope"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/market_text_source_ingest.py",
+      "line": 743,
+      "module": "strategy_factory.runtime.market_event_ingest"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/pattern_embedding_pipeline.py",
+      "line": 10,
+      "module": "aiask_quant_core.vector_collection_scope"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/pipeline_support.py",
+      "line": 40,
+      "module": "strategy_factory.api.constants"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/research_510300_v3.py",
+      "line": 26,
+      "module": "strategy_factory.api.contracts"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/research_510300_v3.py",
+      "line": 27,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/research_510300_v3.py",
+      "line": 35,
+      "module": "aiask_quant_core._validation_support"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/risk_model.py",
+      "line": 3,
+      "module": "aiask_quant_core.risk_model"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/risk_model.py",
+      "line": 4,
+      "module": "aiask_quant_core.risk_model"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/risk_model.py",
+      "line": 7,
+      "module": "aiask_quant_core.risk_model"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py",
+      "line": 1078,
+      "module": "strategy_factory.runtime.signal_tracker"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/slippage.py",
+      "line": 3,
+      "module": "aiask_quant_core.slippage"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/slippage.py",
+      "line": 4,
+      "module": "aiask_quant_core.slippage"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/slippage.py",
+      "line": 7,
+      "module": "aiask_quant_core.slippage"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_acceptance_remediation.py",
+      "line": 10,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_acceptance_remediation.py",
+      "line": 11,
+      "module": "strategy_factory.api.constants"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_acceptance_remediation.py",
+      "line": 25,
+      "module": "aiask_quant_core.storage.trade_audit_writer"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_autonomy.py",
+      "line": 13,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_autonomy.py",
+      "line": 877,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_dsl.py",
+      "line": 3,
+      "module": "aiask_quant_core.strategy_dsl"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_dsl.py",
+      "line": 6,
+      "module": "aiask_quant_core.strategy_dsl"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_generators.py",
+      "line": 15,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_generators.py",
+      "line": 19,
+      "module": "strategy_factory.api.constants"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_generators.py",
+      "line": 26,
+      "module": "strategy_factory.api.contracts"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_generators.py",
+      "line": 30,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_generators.py",
+      "line": 31,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_hypothesis_generator.py",
+      "line": 11,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/closure_review.py",
+      "line": 460,
+      "module": "strategy_factory.api.market_views"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/common.py",
+      "line": 15,
+      "module": "strategy_factory.api.constants"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/confidence.py",
+      "line": 7,
+      "module": "strategy_factory.api.constants"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/execution_universe_contract.py",
+      "line": 5,
+      "module": "strategy_factory.api.contracts"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/overview.py",
+      "line": 346,
+      "module": "aiask_quant_core.market_session"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/presentation.py",
+      "line": 7,
+      "module": "aiask_quant_core.strategy_explanation"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_llm_provider.py",
+      "line": 15,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_recompile_backfill.py",
+      "line": 9,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/model.py",
+      "line": 10,
+      "module": "aiask_quant_core.strategy_explanation"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/normalizers.py",
+      "line": 8,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/normalizers.py",
+      "line": 12,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/normalizers.py",
+      "line": 69,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/runtime_contracts.py",
+      "line": 7,
+      "module": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_stages.py",
+      "line": 605,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_stages.py",
+      "line": 705,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_stages.py",
+      "line": 769,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_stages.py",
+      "line": 1726,
+      "module": "strategy_factory.api.constants"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/unified_vector_benchmark.py",
+      "line": 11,
+      "module": "aiask_quant_core.vector_collection_scope"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/unified_vector_governance.py",
+      "line": 9,
+      "module": "aiask_quant_core.vector_collection_scope"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/validation.py",
+      "line": 3,
+      "module": "aiask_quant_core.validation"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/validation.py",
+      "line": 6,
+      "module": "aiask_quant_core.validation"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/vector_optimize_bootstrap.py",
+      "line": 9,
+      "module": "aiask_quant_core.vector_collection_scope"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/storage/__init__.py",
+      "line": 5,
+      "module": "aiask_quant_core.storage"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/storage/__init__.py",
+      "line": 17,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/storage/sqlite/__init__.py",
+      "line": 10,
+      "module": "aiask_quant_core.storage.sqlite"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/storage/sqlite/__init__.py",
+      "line": 11,
+      "module": "aiask_quant_core.storage.sqlite"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/backtest.py",
+      "line": 20,
+      "module": "aiask_quant_core.backtest"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/_data_sync_manager_support_sync.py",
+      "line": 20,
+      "module": "aiask_quant_core.vector_collection_scope"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/_data_sync_manager_support_sync.py",
+      "line": 245,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/_data_sync_manager_support_sync.py",
+      "line": 246,
+      "module": "strategy_factory.runtime.market_event_ingest"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/_paper_trading_manager_support.py",
+      "line": 11,
+      "module": "aiask_quant_core.storage.trade_audit_writer"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_manager.py",
+      "line": 416,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_manager.py",
+      "line": 417,
+      "module": "strategy_factory.runtime.factor_mining"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_manager.py",
+      "line": 441,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_manager.py",
+      "line": 442,
+      "module": "strategy_factory.runtime.factor_mining"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "aiask-quant-core",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_crud/_support.py",
+      "line": 10,
+      "module": "aiask_quant_core.strategy_explanation"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_crud/handlers_personal.py",
+      "line": 579,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_factory_events.py",
+      "line": 313,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_factory_events.py",
+      "line": 478,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_factory_events.py",
+      "line": 500,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_factory_events.py",
+      "line": 683,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_factory_events.py",
+      "line": 578,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_helpers.py",
+      "line": 11,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_helpers.py",
+      "line": 12,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_helpers.py",
+      "line": 20,
+      "module": "strategy_factory.api.quality_reporting"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_helpers.py",
+      "line": 1507,
+      "module": "strategy_factory.api.market_views"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_helpers.py",
+      "line": 1562,
+      "module": "strategy_factory.api.market_views"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/_lifecycle_support.py",
+      "line": 166,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/_lifecycle_support.py",
+      "line": 167,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/_lifecycle_support.py",
+      "line": 168,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/_lifecycle_support.py",
+      "line": 354,
+      "module": "strategy_factory.api.quality_reporting"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/_lifecycle_support.py",
+      "line": 366,
+      "module": "strategy_factory.api.quality_reporting"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/handlers.py",
+      "line": 141,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/handlers.py",
+      "line": 229,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/handlers.py",
+      "line": 313,
+      "module": "strategy_factory.api.market_views"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/handlers.py",
+      "line": 314,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/handlers.py",
+      "line": 315,
+      "module": "strategy_factory.api.market_views"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/handlers.py",
+      "line": 588,
+      "module": "strategy_factory.api.market_views"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/handlers.py",
+      "line": 650,
+      "module": "strategy_factory.api.market_views"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/handlers.py",
+      "line": 690,
+      "module": "strategy_factory.api.market_views"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/handlers.py",
+      "line": 754,
+      "module": "strategy_factory.api"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_runtime.py",
+      "line": 196,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_runtime.py",
+      "line": 197,
+      "module": "strategy_factory.runtime.signal_tracker"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_runtime.py",
+      "line": 204,
+      "module": "strategy_factory.runtime.default_bootstrap"
+    },
+    {
+      "source_package": "akshare-mcp",
+      "target_package": "strategy-factory",
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_runtime.py",
+      "line": 205,
+      "module": "strategy_factory.runtime.signal_tracker"
+    },
+    {
+      "source_package": "reference-host",
+      "target_package": "strategy-factory",
+      "path": "packages/reference-host/src/aiask_reference_host/host.py",
+      "line": 30,
+      "module": "strategy_factory.api.runtime"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/api/contracts.py",
+      "line": 587,
+      "module": "aiask_quant_core.storage.contracts"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/_panels_evaluation.py",
+      "line": 8,
+      "module": "aiask_quant_core.backtest.utils"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/_submitter_actions/_runner_helpers.py",
+      "line": 17,
+      "module": "aiask_quant_core.strategy_explanation"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/_submitter_actions/runner.py",
+      "line": 17,
+      "module": "aiask_quant_core.strategy_explanation"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/backtest_filter.py",
+      "line": 1512,
+      "module": "aiask_quant_core.backtest"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/collect.py",
+      "line": 12,
+      "module": "aiask_quant_core.market_session"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/collect.py",
+      "line": 13,
+      "module": "aiask_quant_core.market_session"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/factory_task_board.py",
+      "line": 21,
+      "module": "aiask_quant_core.runtime_paths"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/factory_task_board.py",
+      "line": 28,
+      "module": "aiask_quant_core.storage.sqlite.strategy_factory_json_budget"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/incubation/orchestrator.py",
+      "line": 168,
+      "module": "aiask_quant_core.market_session"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/oos_freeze.py",
+      "line": 51,
+      "module": "aiask_quant_core.backtest.builtin_strategies"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/oos_freeze.py",
+      "line": 52,
+      "module": "aiask_quant_core.backtest.dsl_strategy"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/oos_freeze.py",
+      "line": 53,
+      "module": "aiask_quant_core.backtest.strategy_registry"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/oos_freeze.py",
+      "line": 91,
+      "module": "aiask_quant_core.backtest"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/oos_maturity.py",
+      "line": 19,
+      "module": "aiask_quant_core.backtest"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/oos_maturity.py",
+      "line": 20,
+      "module": "aiask_quant_core.backtest.utils"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/oos_replay.py",
+      "line": 16,
+      "module": "aiask_quant_core.backtest.utils"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/oos_replay.py",
+      "line": 17,
+      "module": "aiask_quant_core.backtest.strategy_registry"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/oos_replay.py",
+      "line": 18,
+      "module": "aiask_quant_core.backtest.builtin_strategies"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/oos_replay.py",
+      "line": 19,
+      "module": "aiask_quant_core.backtest.dsl_strategy"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/research/paper_trading_bridge.py",
+      "line": 372,
+      "module": "aiask_quant_core.backtest"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/runtime_boundary.py",
+      "line": 8,
+      "module": "aiask_quant_core.storage.contracts"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/application/tradeability_gate.py",
+      "line": 504,
+      "module": "aiask_quant_core.validation"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/domain/promotion_gate.py",
+      "line": 201,
+      "module": "aiask_quant_core._validation_support"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/infrastructure/factory_repository.py",
+      "line": 34,
+      "module": "aiask_quant_core.storage.contracts"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/infrastructure/factory_schema.py",
+      "line": 56,
+      "module": "aiask_quant_core.storage.sqlite.schema_providers"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/infrastructure/factory_schema.py",
+      "line": 83,
+      "module": "aiask_quant_core.storage.sqlite.factory_schema_fingerprint"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/infrastructure/factory_schema.py",
+      "line": 101,
+      "module": "aiask_quant_core.storage.sqlite.factory_schema_fingerprint"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/infrastructure/factory_schema_ddl.py",
+      "line": 28,
+      "module": "aiask_quant_core.storage.sqlite.schema_base"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/infrastructure/runtime_services.py",
+      "line": 13,
+      "module": "aiask_quant_core.backtest"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/infrastructure/runtime_services.py",
+      "line": 14,
+      "module": "aiask_quant_core.data_pipeline"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/infrastructure/runtime_services.py",
+      "line": 15,
+      "module": "aiask_quant_core.strategy_dsl"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/infrastructure/runtime_services.py",
+      "line": 104,
+      "module": "aiask_quant_core.risk_model"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/infrastructure/runtime_services.py",
+      "line": 110,
+      "module": "aiask_quant_core.validation"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/mcp_control.py",
+      "line": 11,
+      "module": "aiask_quant_core.storage"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/mcp_control.py",
+      "line": 298,
+      "module": "aiask_quant_core.runtime_status"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/mcp_control.py",
+      "line": 325,
+      "module": "aiask_quant_core.runtime_status"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/mcp_control.py",
+      "line": 20,
+      "module": "aiask_quant_core.storage.sqlite.schema_providers"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/mcp_control.py",
+      "line": 522,
+      "module": "aiask_quant_core.runtime_status"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/mcp_control.py",
+      "line": 255,
+      "module": "aiask_quant_core.runtime_status"
+    },
+    {
+      "source_package": "strategy-factory",
+      "target_package": "aiask-quant-core",
+      "path": "packages/strategy-factory/src/strategy_factory/runtime/standalone_providers.py",
+      "line": 316,
+      "module": "aiask_quant_core.storage"
+    }
+  ],
+  "dynamic_calls": [
+    {
+      "path": "packages/agent/src/aiask_agent/adapters/akshare.py",
+      "line": 38,
+      "call": "import_module"
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/adapters/akshare.py",
+      "line": 230,
+      "call": "import_module",
+      "literal": "akshare_mcp.tools.news.news_feed"
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/adapters/akshare.py",
+      "line": 237,
+      "call": "import_module",
+      "literal": "akshare_mcp.tools.governance_workflow"
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/adapters/akshare.py",
+      "line": 218,
+      "call": "import_module",
+      "literal": "akshare_mcp.tools.market.quote"
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py",
+      "line": 1575,
+      "call": "__import__"
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/gateway/__init__.py",
+      "line": 11,
+      "call": "globals().update"
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/gateway/adapters.py",
+      "line": 210,
+      "call": "__import__",
+      "literal": "base64"
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/gateway/adapters.py",
+      "line": 444,
+      "call": "__import__",
+      "literal": "base64"
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/gateway/adapters.py",
+      "line": 639,
+      "call": "__import__",
+      "literal": "base64"
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/gateway/adapters.py",
+      "line": 196,
+      "call": "__import__",
+      "literal": "base64"
+    },
+    {
+      "path": "packages/agent/src/aiask_agent/plugin_runtime.py",
+      "line": 449,
+      "call": "spec.loader.exec_module"
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/strategy_ai_repos/lineage.py",
+      "line": 314,
+      "call": "__import__",
+      "literal": "json"
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/strategy_ai_repos/lineage.py",
+      "line": 47,
+      "call": "__import__",
+      "literal": "json"
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/strategy_ai_repos/theme_graph.py",
+      "line": 53,
+      "call": "__import__",
+      "literal": "json"
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/strategy_ai_repos/theme_graph.py",
+      "line": 125,
+      "call": "__import__",
+      "literal": "json"
+    },
+    {
+      "path": "packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/strategy_ai_repos/theme_graph.py",
+      "line": 34,
+      "call": "__import__",
+      "literal": "json"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/adapters/strategy_factory_runtime.py",
+      "line": 96,
+      "call": "__import__",
+      "literal": "strategy_factory.api.semantic_contract"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/adapters/strategy_factory_runtime.py",
+      "line": 104,
+      "call": "__import__",
+      "literal": "akshare_mcp.services.text_embedding"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/adapters/strategy_factory_runtime.py",
+      "line": 108,
+      "call": "__import__",
+      "literal": "akshare_mcp.services.data_sync"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/_quant_core_compat.py",
+      "line": 17,
+      "call": "import_module"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_candidate_compiler.py",
+      "line": 376,
+      "call": "eval"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/sandbox/compiler.py",
+      "line": 219,
+      "call": "eval"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/llm_alpha.py",
+      "line": 451,
+      "call": "eval"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/research_510300_v3.py",
+      "line": 364,
+      "call": "spec.loader.exec_module"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/__init__.py",
+      "line": 24,
+      "call": "globals().update"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/__init__.py",
+      "line": 18,
+      "call": "globals().update"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/dsl_builder.py",
+      "line": 16,
+      "call": "globals().update"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/model.py",
+      "line": 26,
+      "call": "globals().update"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/runtime_contracts.py",
+      "line": 20,
+      "call": "globals().update"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/storage/sqlite/__init__.py",
+      "line": 37,
+      "call": "importlib.import_module"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/__init__.py",
+      "line": 36,
+      "call": "import_module"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/_data_sync_manager_support_sync.py",
+      "line": 154,
+      "call": "spec.loader.exec_module"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/_data_sync_manager_support_sync.py",
+      "line": 203,
+      "call": "spec.loader.exec_module"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_crud/__init__.py",
+      "line": 9,
+      "call": "globals().update"
+    },
+    {
+      "path": "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/__init__.py",
+      "line": 9,
+      "call": "globals().update"
+    },
+    {
+      "path": "packages/data-mcp/src/aiask_data_mcp/__init__.py",
+      "line": 59,
+      "call": "importlib.import_module"
+    },
+    {
+      "path": "packages/data-mcp/src/aiask_data_mcp/__init__.py",
+      "line": 76,
+      "call": "importlib.import_module"
+    },
+    {
+      "path": "packages/data-mcp/src/aiask_data_mcp/__init__.py",
+      "line": 97,
+      "call": "importlib.import_module"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/__init__.py",
+      "line": 71,
+      "call": "import_module",
+      "literal": ".api.facade"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/api/__init__.py",
+      "line": 195,
+      "call": "import_module",
+      "literal": ".facade"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/api/__init__.py",
+      "line": 170,
+      "call": "import_module",
+      "literal": ".contracts"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/api/__init__.py",
+      "line": 175,
+      "call": "import_module",
+      "literal": ".dto"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/api/__init__.py",
+      "line": 180,
+      "call": "import_module",
+      "literal": ".factory_runs"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/api/__init__.py",
+      "line": 189,
+      "call": "import_module",
+      "literal": "strategy_factory.mcp_control"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/api/facade.py",
+      "line": 186,
+      "call": "import_module"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/api/facade.py",
+      "line": 219,
+      "call": "import_module",
+      "literal": "..application.submission_gate"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/api/facade.py",
+      "line": 229,
+      "call": "import_module",
+      "literal": "..application.panels"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/api/facade.py",
+      "line": 234,
+      "call": "import_module",
+      "literal": "..application.utils"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/api/facade.py",
+      "line": 239,
+      "call": "import_module",
+      "literal": "..domain.naming"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/api/quality_reporting.py",
+      "line": 33,
+      "call": "import_module",
+      "literal": "..application.quality_gates"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/__init__.py",
+      "line": 66,
+      "call": "import_module"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/_submitter_actions/__init__.py",
+      "line": 5,
+      "call": "globals().update"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/research/__init__.py",
+      "line": 50,
+      "call": "import_module"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/runtime.py",
+      "line": 16,
+      "call": "import_module"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/services/__init__.py",
+      "line": 37,
+      "call": "import_module"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/submission_gate/__init__.py",
+      "line": 5,
+      "call": "globals().update"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/application/utils.py",
+      "line": 98,
+      "call": "import_module"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/infrastructure/__init__.py",
+      "line": 50,
+      "call": "import_module"
+    },
+    {
+      "path": "packages/strategy-factory/src/strategy_factory/runtime/default_bootstrap.py",
+      "line": 126,
+      "call": "import_module"
+    }
+  ],
+  "identical_function_ast_groups": [
+    [
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_context.py",
+        "line": 179,
+        "name": "_build_rule_spec",
+        "lines": 129
+      },
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_external.py",
+        "line": 189,
+        "name": "_build_rule_spec",
+        "lines": 129
+      }
+    ],
+    [
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_context.py",
+        "line": 309,
+        "name": "generate",
+        "lines": 44
+      },
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_external.py",
+        "line": 319,
+        "name": "generate",
+        "lines": 44
+      },
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_generators.py",
+        "line": 1357,
+        "name": "generate",
+        "lines": 44
+      }
+    ],
+    [
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_runtime.py",
+        "line": 416,
+        "name": "_parse_sse_events",
+        "lines": 40
+      },
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_llm_provider.py",
+        "line": 836,
+        "name": "_parse_sse_events",
+        "lines": 40
+      }
+    ],
+    [
+      {
+        "path": "packages/aiask-quant-core/src/aiask_quant_core/strategy_dsl.py",
+        "line": 46,
+        "name": "_normalize_code_list",
+        "lines": 35
+      },
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_hypothesis_generator.py",
+        "line": 165,
+        "name": "_normalize_code_list",
+        "lines": 41
+      }
+    ],
+    [
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_context.py",
+        "line": 364,
+        "name": "_normalize_code_list",
+        "lines": 35
+      },
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_normalize.py",
+        "line": 364,
+        "name": "_normalize_code_list",
+        "lines": 35
+      }
+    ],
+    [
+      {
+        "path": "packages/agent/src/aiask_agent/reference_host.py",
+        "line": 182,
+        "name": "invoke_aiask_cli",
+        "lines": 33
+      },
+      {
+        "path": "packages/reference-host/src/aiask_reference_host/host.py",
+        "line": 182,
+        "name": "invoke_aiask_cli",
+        "lines": 33
+      }
+    ],
+    [
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_specs.py",
+        "line": 240,
+        "name": "_attach_rule_trade_plan_claims",
+        "lines": 31
+      },
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_generators.py",
+        "line": 237,
+        "name": "_attach_rule_trade_plan_claims",
+        "lines": 31
+      }
+    ],
+    [
+      {
+        "path": "packages/agent/src/aiask_agent/reference_host.py",
+        "line": 152,
+        "name": "discover_capabilities",
+        "lines": 29
+      },
+      {
+        "path": "packages/reference-host/src/aiask_reference_host/host.py",
+        "line": 152,
+        "name": "discover_capabilities",
+        "lines": 29
+      }
+    ],
+    [
+      {
+        "path": "packages/aiask-quant-core/src/aiask_quant_core/strategy_dsl.py",
+        "line": 50,
+        "name": "visit",
+        "lines": 28
+      },
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_hypothesis_generator.py",
+        "line": 169,
+        "name": "visit",
+        "lines": 34
+      },
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/normalizers.py",
+        "line": 24,
+        "name": "visit",
+        "lines": 34
+      }
+    ],
+    [
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_context.py",
+        "line": 368,
+        "name": "visit",
+        "lines": 28
+      },
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_normalize.py",
+        "line": 368,
+        "name": "visit",
+        "lines": 28
+      }
+    ],
+    [
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_normalize.py",
+        "line": 68,
+        "name": "from_env",
+        "lines": 27
+      },
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_prompt.py",
+        "line": 49,
+        "name": "from_env",
+        "lines": 27
+      }
+    ],
+    [
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_runtime.py",
+        "line": 365,
+        "name": "_append_text_fragments",
+        "lines": 27
+      },
+      {
+        "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_llm_provider.py",
+        "line": 785,
+        "name": "_append_text_fragments",
+        "lines": 27
+      }
+    ],
+    [
+      {
+        "path": "packages/agent/src/aiask_agent/reference_host.py",
+        "line": 111,
+        "name": "install_skill_bundle",
+        "lines": 26
+      },
+      {
+        "path": "packages/reference-host/src/aiask_reference_host/host.py",
+        "line": 111,
+        "name": "install_skill_bundle",
+        "lines": 26
+      }
+    ]
+  ],
+  "syntactic_cycles": [
+    [
+      "packages/agent/src/aiask_agent/__init__.py",
+      "packages/agent/src/aiask_agent/_runtime_code_tools.py",
+      "packages/agent/src/aiask_agent/_runtime_handoff.py",
+      "packages/agent/src/aiask_agent/_runtime_jobs.py",
+      "packages/agent/src/aiask_agent/_runtime_tool_calling.py",
+      "packages/agent/src/aiask_agent/adapters/confirmed_actions.py",
+      "packages/agent/src/aiask_agent/context_references.py",
+      "packages/agent/src/aiask_agent/factory_dispatcher.py",
+      "packages/agent/src/aiask_agent/general_tools.py",
+      "packages/agent/src/aiask_agent/intents.py",
+      "packages/agent/src/aiask_agent/learning_loop.py",
+      "packages/agent/src/aiask_agent/native_capabilities.py",
+      "packages/agent/src/aiask_agent/native_web_handlers.py",
+      "packages/agent/src/aiask_agent/runtime.py",
+      "packages/agent/src/aiask_agent/scheduler.py",
+      "packages/agent/src/aiask_agent/security.py",
+      "packages/agent/src/aiask_agent/tool_registry.py",
+      "packages/agent/src/aiask_agent/tools/schemas.py"
+    ],
+    [
+      "packages/akshare-mcp/src/akshare_mcp/services/factor_scheduler.py",
+      "packages/akshare-mcp/src/akshare_mcp/services/model_retrain_scheduler.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/managers/_quant_mgr_model_registry_feedback.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/managers/_quant_mgr_model_registry_support.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_manager.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_artifacts.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_model_registry.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_scheduler.py"
+    ],
+    [
+      "packages/akshare-mcp/src/akshare_mcp/data_source/__init__.py",
+      "packages/akshare-mcp/src/akshare_mcp/data_source/market_data.py",
+      "packages/akshare-mcp/src/akshare_mcp/data_source/quotes.py",
+      "packages/akshare-mcp/src/akshare_mcp/services/financial_schema.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/finance.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/financials_helpers.py",
+      "packages/akshare-mcp/src/akshare_mcp/utils.py"
+    ],
+    [
+      "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec.py",
+      "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/__init__.py",
+      "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/dsl_builder.py",
+      "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/model.py",
+      "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/runtime_contracts.py"
+    ],
+    [
+      "packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/_schema_market_phase_6.py",
+      "packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/_schema_market_phase_7.py",
+      "packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/schema_base.py",
+      "packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/schema_market.py"
+    ],
+    [
+      "packages/agent/src/aiask_agent/gateway/__init__.py",
+      "packages/agent/src/aiask_agent/gateway/adapters.py",
+      "packages/agent/src/aiask_agent/gateway/router.py",
+      "packages/agent/src/aiask_agent/gateway/runtime.py"
+    ],
+    [
+      "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_crud/__init__.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_crud/_personal_support.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_crud/handlers_catalog.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_crud/handlers_personal.py"
+    ],
+    [
+      "packages/strategy-factory/src/strategy_factory/application/collect.py",
+      "packages/strategy-factory/src/strategy_factory/application/opportunity.py",
+      "packages/strategy-factory/src/strategy_factory/application/research/event_task_generator.py",
+      "packages/strategy-factory/src/strategy_factory/application/research/opportunity.py"
+    ],
+    [
+      "packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/__init__.py",
+      "packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/closure_review.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_helpers.py"
+    ],
+    [
+      "packages/akshare-mcp/src/akshare_mcp/services/matching_engine.py",
+      "packages/akshare-mcp/src/akshare_mcp/services/risk_executor.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/managers/paper_trading_manager.py"
+    ],
+    [
+      "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_external.py",
+      "packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_generate.py",
+      "packages/akshare-mcp/src/akshare_mcp/services/strategy_generators.py"
+    ],
+    [
+      "packages/agent/src/aiask_agent/fallback_server.py",
+      "packages/agent/src/aiask_agent/server.py",
+      "packages/agent/src/aiask_agent/server_cli.py"
+    ],
+    [
+      "packages/akshare-mcp/src/akshare_mcp/tools/_vector_common.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/_vector_search_semantic.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/search.py"
+    ],
+    [
+      "packages/strategy-factory/src/strategy_factory/application/_factory_scheduler_loop.py",
+      "packages/strategy-factory/src/strategy_factory/application/_factory_scheduler_runtime.py",
+      "packages/strategy-factory/src/strategy_factory/application/factory_scheduler.py"
+    ],
+    [
+      "packages/strategy-factory/src/strategy_factory/application/_submitter_actions/__init__.py",
+      "packages/strategy-factory/src/strategy_factory/application/_submitter_actions/runner.py",
+      "packages/strategy-factory/src/strategy_factory/application/services/lifecycle_coordinator.py"
+    ],
+    [
+      "packages/aiask-quant-core/src/aiask_quant_core/_validation_support.py",
+      "packages/aiask-quant-core/src/aiask_quant_core/validation.py"
+    ],
+    [
+      "packages/akshare-mcp/src/akshare_mcp/services/_strategy_llm_provider_runtime.py",
+      "packages/akshare-mcp/src/akshare_mcp/services/strategy_llm_provider.py"
+    ],
+    [
+      "packages/akshare-mcp/src/akshare_mcp/services/stock_radar/__init__.py",
+      "packages/akshare-mcp/src/akshare_mcp/services/stock_radar/ingest.py"
+    ],
+    [
+      "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/__init__.py",
+      "packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_lifecycle/handlers.py"
+    ],
+    [
+      "packages/strategy-factory/src/strategy_factory/application/cycle_pipeline.py",
+      "packages/strategy-factory/src/strategy_factory/application/cycle_runner.py"
+    ]
+  ],
+  "module_name_collisions": {
+    "akshare_mcp.services.strategy_spec": [
+      "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec.py",
+      "packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/__init__.py"
+    ]
+  },
+  "inspection_time": "2026-12-22T17:26:14.060903+08:00",
+  "workspace": "/Volumes/存储盘/AIASK",
+  "additional_observations": {
+    "services_to_tools": {
+      "sites": 45,
+      "files": 25,
+      "imports": [
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_prompt_builder.py",
+          "line": 16,
+          "module": "akshare_mcp.tools.fund_flow"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_prompt_builder.py",
+          "line": 17,
+          "module": "akshare_mcp.tools.news.news_feed"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_prompt_builder.py",
+          "line": 18,
+          "module": "akshare_mcp.tools.news.notices"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_prompt_builder.py",
+          "line": 19,
+          "module": "akshare_mcp.tools.news.research"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_prompt_builder.py",
+          "line": 20,
+          "module": "akshare_mcp.tools.managers.quant_mgr_helpers"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/decision_quant_builder.py",
+          "line": 12,
+          "module": "akshare_mcp.tools.factor_profile"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/decision_quant_builder.py",
+          "line": 18,
+          "module": "akshare_mcp.tools.quant"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/decision_quant_builder.py",
+          "line": 19,
+          "module": "akshare_mcp.tools.quant_analysis"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/decision_pipeline_shared.py",
+          "line": 8,
+          "module": "akshare_mcp.tools.data_quality"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/incubation.py",
+          "line": 2216,
+          "module": "akshare_mcp.tools.managers._paper_trading_manager_support"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py",
+          "line": 788,
+          "module": "akshare_mcp.tools.managers.strategy_manager"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/decision_event_builder.py",
+          "line": 12,
+          "module": "akshare_mcp.tools.news.news_feed"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/decision_event_builder.py",
+          "line": 13,
+          "module": "akshare_mcp.tools.news.notices"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/decision_event_builder.py",
+          "line": 14,
+          "module": "akshare_mcp.tools.news.research"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/model_retrain_scheduler.py",
+          "line": 101,
+          "module": "akshare_mcp.tools.managers.quant_manager"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/data_sync_scheduler.py",
+          "line": 339,
+          "module": "akshare_mcp.tools.managers"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/risk_executor.py",
+          "line": 223,
+          "module": "akshare_mcp.tools.managers.paper_trading_manager"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_scheduler.py",
+          "line": 692,
+          "module": "akshare_mcp.tools.managers.quant_manager"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_scheduler.py",
+          "line": 786,
+          "module": "akshare_mcp.tools.managers.quant_manager"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/decision_context_builder.py",
+          "line": 12,
+          "module": "akshare_mcp.tools.finance"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/decision_context_builder.py",
+          "line": 13,
+          "module": "akshare_mcp.tools.fund_flow"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/decision_context_builder.py",
+          "line": 14,
+          "module": "akshare_mcp.tools.investment_analysis"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/decision_context_builder.py",
+          "line": 15,
+          "module": "akshare_mcp.tools.market.order_book"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/decision_context_builder.py",
+          "line": 16,
+          "module": "akshare_mcp.tools.semantic.diagnosis"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/decision_context_builder.py",
+          "line": 17,
+          "module": "akshare_mcp.tools.semantic.industry_chain"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/matching_engine.py",
+          "line": 223,
+          "module": "akshare_mcp.tools.managers.paper_trading_manager"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/matching_engine.py",
+          "line": 160,
+          "module": "akshare_mcp.tools.managers._paper_trading_manager_support"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/matching_engine.py",
+          "line": 318,
+          "module": "akshare_mcp.tools.managers.paper_trading_manager"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/__init__.py",
+          "line": 222,
+          "module": "akshare_mcp.tools.market.helpers"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/__init__.py",
+          "line": 228,
+          "module": "akshare_mcp.tools.managers._execution_manager_support"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/market_text_source_ingest.py",
+          "line": 572,
+          "module": "akshare_mcp.tools.news.notices"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/market_text_source_ingest.py",
+          "line": 597,
+          "module": "akshare_mcp.tools.news.notices"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/market_text_source_ingest.py",
+          "line": 666,
+          "module": "akshare_mcp.tools.news.research"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_catalog.py",
+          "line": 13,
+          "module": "akshare_mcp.tools.quant_definitions"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_candidate_seed.py",
+          "line": 8,
+          "module": "akshare_mcp.tools.quant_definitions"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/decision_rule_gate.py",
+          "line": 7,
+          "module": "akshare_mcp.tools.managers.compliance_manager"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/stock_deep_analysis/__init__.py",
+          "line": 12,
+          "module": "akshare_mcp.tools.trade_plan"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/stock_deep_analysis/shared.py",
+          "line": 9,
+          "module": "akshare_mcp.tools.manager_protocol"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/stock_deep_analysis/target_resolution.py",
+          "line": 9,
+          "module": "akshare_mcp.tools.manager_protocol"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/stock_deep_analysis/artifacts.py",
+          "line": 8,
+          "module": "akshare_mcp.tools.manager_protocol"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/stock_deep_analysis/context_assembly.py",
+          "line": 8,
+          "module": "akshare_mcp.tools.finance"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/factory.py",
+          "line": 129,
+          "module": "akshare_mcp.tools.quant_analysis"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/factory.py",
+          "line": 133,
+          "module": "akshare_mcp.tools._quant_analysis_support"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/stock_radar/__init__.py",
+          "line": 377,
+          "module": "akshare_mcp.tools"
+        },
+        {
+          "path": "packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/closure_review.py",
+          "line": 162,
+          "module": "akshare_mcp.tools.managers.strategy_mgr_helpers"
+        }
+      ]
+    },
+    "skill_mirror": {
+      "canonical": "skills/finance",
+      "mirror": "packages/aiask-skills/src/aiask_skills/bundle",
+      "canonical_files": 66,
+      "mirror_files": 67,
+      "canonical_skills": 19,
+      "mirror_skills": 19,
+      "only_canonical": [],
+      "only_mirror": [
+        "__init__.py"
+      ],
+      "different": [],
+      "existing_guard": "packages/aiask-skills/tests/test_bundle.py"
+    },
+    "root_lock": {
+      "requires_python": ">=3.11",
+      "package_count": 16,
+      "local_packages": [
+        {
+          "name": "desktop-api",
+          "source": {
+            "editable": "."
+          }
+        }
+      ]
+    },
+    "test_context": {
+      "fresh_tests_this_assessment": false,
+      "earlier_same_source_collection": 3812,
+      "earlier_root_execution": "incomplete: stopped at configured 240 second timeout",
+      "earlier_targeted_result": {
+        "passed": 246,
+        "failed": 1,
+        "failure": "packages/akshare-mcp/tests/test_services_runtime_public_api_only.py::test_strategy_services_use_only_public_strategy_factory_modules"
+      },
+      "not_a_complete_regression_result": true
+    }
+  }
+}
