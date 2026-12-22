@@ -1,0 +1,6 @@
+# Generated from pyproject.toml by scripts/dependencies/profiles.py. Do not edit.
+build>=1,<2
+hatchling==1.29.0
+packaging>=24.2
+setuptools>=70
+wheel>=0.43

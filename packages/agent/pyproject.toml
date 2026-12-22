@@ -10,6 +10,7 @@ dependencies = [
     "aiask-agent-reference",
     "openai==2.24.0",
     "mcp>=2.0,<3.0",
+    "httpx>=0.28,<0.29",
     "pydantic==2.13.4",
     "fastapi==0.133.1",
     "starlette==1.0.1",
@@ -50,6 +51,7 @@ build-backend = "hatchling.build"
 packages = ["src/aiask_agent"]
 
 [tool.uv.sources]
+aiask-quant-core = { path = "../aiask-quant-core", editable = true }
 akshare-mcp = { path = "../akshare-mcp", editable = true }
 strategy-factory = { path = "../strategy-factory", editable = true }
 aiask-agent-reference = { path = "../reference-host", editable = true }

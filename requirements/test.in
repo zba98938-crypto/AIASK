@@ -1,0 +1,3 @@
+# Generated from pyproject.toml by scripts/dependencies/profiles.py. Do not edit.
+pytest-asyncio==1.3.0
+pytest==9.0.2

@@ -1,0 +1,22 @@
+# Generated from pyproject.toml by scripts/dependencies/profiles.py. Do not edit.
+anyio==4.12.1
+efinance==0.5.8
+fastapi==0.133.1
+great_expectations==1.17.0
+httpx>=0.28,<0.29
+mapie==1.3.0
+mcp>=2.0,<3.0
+numba==0.61.2
+numpy==2.2.6
+openai==2.24.0
+pandas-ta==0.4.71b0
+pandas==2.3.3
+pydantic==2.13.4
+pytdx==1.72
+requests>=2,<3
+scikit-learn==1.8.0
+scipy==1.17.1
+starlette==1.0.1
+TA-Lib==0.6.8
+tushare==1.4.29
+uvicorn==0.41.0

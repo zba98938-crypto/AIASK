@@ -16,6 +16,7 @@ build-backend = "hatchling.build"
 packages = ["src/aiask_reference_host"]
 
 [tool.uv.sources]
+aiask-quant-core = { path = "../aiask-quant-core", editable = true }
 strategy-factory = { path = "../strategy-factory", editable = true }
 aiask-skills = { path = "../aiask-skills", editable = true }
 
