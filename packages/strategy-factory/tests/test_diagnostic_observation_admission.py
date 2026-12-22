@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from strategy_factory.application.submitter import StrategySubmitter
-from strategy_factory.application._submitter_actions.runner import (
+from strategy_factory.application.submission.diagnostics import (
+    DiagnosticAdmission,
     _diagnostic_observation_fingerprint,
     _diagnostic_observation_submission_action,
     _is_diagnostic_observation_candidate,
@@ -169,7 +169,7 @@ async def test_diagnostic_guard_blocks_when_incubation_factory_is_stale():
         async def find_active_diagnostic_observation_by_fingerprint(self, fingerprint, *, ttl_days):
             return None
 
-    guard = await StrategySubmitter()._diagnostic_observation_admission_guard(
+    guard = await DiagnosticAdmission().guard(
         DB(),
         candidate=_candidate(),
         reason="win_rate_0_372_0_400",
@@ -192,7 +192,7 @@ async def test_diagnostic_guard_blocks_duplicate_fingerprint(monkeypatch):
                 "diagnostic_account_id": "existing-account",
             }
 
-    guard = await StrategySubmitter()._diagnostic_observation_admission_guard(
+    guard = await DiagnosticAdmission().guard(
         DB(),
         candidate=_candidate(),
         reason="win_rate_0_372_0_400",
@@ -209,8 +209,8 @@ async def test_diagnostic_guard_blocks_duplicate_fingerprint(monkeypatch):
 async def test_diagnostic_slot_claim_dedupes_same_batch_fingerprint(monkeypatch):
     monkeypatch.setenv("STRATEGY_FACTORY_DIAGNOSTIC_OBSERVATION_ENABLED", "1")
     monkeypatch.setenv("STRATEGY_FACTORY_DIAGNOSTIC_OBSERVATION_BATCH_LIMIT", "5")
-    submitter = StrategySubmitter()
+    budget = DiagnosticAdmission()
 
-    assert await submitter._claim_diagnostic_observation_slot(fingerprint="diag_same") is True
-    assert await submitter._claim_diagnostic_observation_slot(fingerprint="diag_same") is False
-    assert await submitter._claim_diagnostic_observation_slot(fingerprint="diag_other") is True
+    assert await budget.claim(fingerprint="diag_same") is True
+    assert await budget.claim(fingerprint="diag_same") is False
+    assert await budget.claim(fingerprint="diag_other") is True

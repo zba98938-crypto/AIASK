@@ -38,9 +38,9 @@ def _semantic_ready_strategy(strategy_type: str = "ma_cross") -> dict:
 
 
 def test_admission_uses_authoritative_backtest_expectancy():
-    from strategy_factory.application.submission_gate import runner
+    from strategy_factory.application.submission_gate import admission
 
-    result = runner._attach_admission_evaluations(
+    result = admission._attach_admission_evaluations(
         _semantic_ready_strategy("ma_cross"),
         {"profile": "trade_rule_validation", "validation_focus": "target_plus_representative"},
         {
@@ -78,7 +78,7 @@ def test_admission_uses_authoritative_backtest_expectancy():
 
 
 def test_incubation_admission_requires_configured_s_grade(monkeypatch):
-    from strategy_factory.application.submission_gate import runner
+    from strategy_factory.application.submission_gate import admission
 
     monkeypatch.setenv("STRATEGY_FACTORY_MIN_VALIDATION_GRADE", "S")
     strong_gate = {
@@ -100,13 +100,13 @@ def test_incubation_admission_requires_configured_s_grade(monkeypatch):
         "expectancy": 123.45,
         "parameter_perturbation_trade_stability": 0.85,
     }
-    blocked = runner._attach_admission_evaluations(
+    blocked = admission._attach_admission_evaluations(
         _semantic_ready_strategy("ma_cross"),
         {"profile": "trade_rule_validation", "validation_focus": "target_plus_representative"},
         strong_gate,
         validation_report={"rating": {"grade": "B", "total_score": 58.0}},
     )
-    passed = runner._attach_admission_evaluations(
+    passed = admission._attach_admission_evaluations(
         _semantic_ready_strategy("ma_cross"),
         {"profile": "trade_rule_validation", "validation_focus": "target_plus_representative"},
         strong_gate,
@@ -122,9 +122,9 @@ def test_incubation_admission_requires_configured_s_grade(monkeypatch):
 
 def test_statistical_admission_distinguishes_missing_from_zero():
     """A finite zero and an absent observation have different semantics."""
-    from strategy_factory.application.submission_gate import runner
+    from strategy_factory.application.submission_gate import statistical
 
-    missing = runner._evaluate_statistical_admission(
+    missing = statistical._evaluate_statistical_admission(
         _semantic_ready_strategy("value_factor"),
         {"profile": "factor_rank_validation"},
         {},
@@ -134,7 +134,7 @@ def test_statistical_admission_distinguishes_missing_from_zero():
     assert not any(reason.startswith("walk_forward_ic_ir 0.000") for reason in missing["reasons"])
     assert missing["statistical_metric_missing_counts"]["wf_ic_ir"] == 1
 
-    explicit_zero = runner._evaluate_statistical_admission(
+    explicit_zero = statistical._evaluate_statistical_admission(
         _semantic_ready_strategy("value_factor"),
         {"profile": "factor_rank_validation"},
         {
@@ -153,10 +153,10 @@ def test_statistical_admission_distinguishes_missing_from_zero():
 
 
 def test_statistical_gate_uses_validation_and_backtest_metrics():
-    from strategy_factory.application.submission_gate import runner
+    from strategy_factory.application.submission_gate import measures
 
     result = asyncio.run(
-        runner._run_statistical_gate(
+        measures._run_statistical_gate(
             None,
             _semantic_ready_strategy("value_factor"),
             profile={"profile": "factor_rank_validation"},
@@ -179,10 +179,10 @@ def test_statistical_gate_uses_validation_and_backtest_metrics():
 
 
 def test_statistical_gate_derives_param_sensitivity_from_backtest_contract_only():
-    from strategy_factory.application.submission_gate import runner
+    from strategy_factory.application.submission_gate import measures
 
     result = asyncio.run(
-        runner._run_statistical_gate(
+        measures._run_statistical_gate(
             None,
             _semantic_ready_strategy("value_factor"),
             profile={"profile": "factor_rank_validation"},

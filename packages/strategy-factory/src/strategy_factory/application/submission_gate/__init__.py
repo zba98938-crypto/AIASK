@@ -1,13 +1,13 @@
-"""Submission-gate facade package."""
+"""Gate 3 and profile-specific thresholds used before admission."""
 
-from . import runner as _runner
+from .adjustment import resolve_attempt_adjustment
+from .profiles import _resolve_validation_profile
+from .runner import run_submission_quality_gate
+from .trade import _trade_gate_thresholds
 
-globals().update(
-    {
-        name: getattr(_runner, name)
-        for name in dir(_runner)
-        if not name.startswith("__")
-    }
-)
-
-__all__ = [name for name in globals() if not name.startswith("_")]
+__all__ = [
+    "_resolve_validation_profile",
+    "_trade_gate_thresholds",
+    "resolve_attempt_adjustment",
+    "run_submission_quality_gate",
+]

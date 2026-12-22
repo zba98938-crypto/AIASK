@@ -8,9 +8,10 @@ import pytest
 from strategy_factory.application.backtest_filter import BacktestFilter
 from strategy_factory.contracts.candidate_contract import apply_resolved_candidate_envelope
 from strategy_factory.application import _panels_evaluation as panels
-from strategy_factory.application.submitter import StrategySubmitter
-from strategy_factory.application.submission_gate import runner
+from strategy_factory.application.submission_gate import review
 
+
+from strategy_factory.application.submission.identity import CandidateIdentity
 
 def attach_real_execution_contract():
     candidate = apply_resolved_candidate_envelope({
@@ -37,7 +38,7 @@ def test_execution_contract_survives_backtest_attachment_and_gate_shape():
     # explicitly missing optional inputs; dictionary order is not evidence.
     assert candidate['backtest_outcome']['backtest_assumptions'] == assumptions
     assert candidate['backtest_metrics']['backtest_assumptions'] == assumptions
-    binding = StrategySubmitter._candidate_report_params(candidate)['target_risk_contract']
+    binding = CandidateIdentity._candidate_report_params(candidate)['target_risk_contract']
     assert binding['missing_execution_fields'] == []
     assert all(binding['execution_kwargs'][key] == value for key, value in assumptions.items())
     assert binding['execution_kwargs']['commission'] == assumptions['commission_rate']
@@ -49,12 +50,12 @@ def test_execution_contract_survives_backtest_attachment_and_gate_shape():
                     'allocation_weights': {'600690': 1.0},
                     'tested_object_hash': candidate['tested_object_hash'],
                     'execution_kwargs': binding['execution_kwargs']}}
-    assert runner._target_risk_binding_reasons(candidate, measured) == []
+    assert review._target_risk_binding_reasons(candidate, measured) == []
     data = {'strategy_type': 'ma_cross', 'params': {
         'tested_object_hash': candidate['tested_object_hash'], 'target_symbols': ['600690']}}
-    assert runner._target_risk_binding_reasons(data, measured, candidate['backtest_metrics']) == []
+    assert review._target_risk_binding_reasons(data, measured, candidate['backtest_metrics']) == []
     measured['target_risk_binding']['execution_kwargs']['sell_tax_rate'] = .25
-    assert 'target_risk_execution_assumptions_mismatch' in runner._target_risk_binding_reasons(
+    assert 'target_risk_execution_assumptions_mismatch' in review._target_risk_binding_reasons(
         data, measured, candidate['backtest_metrics'])
 
 
@@ -76,14 +77,14 @@ async def test_attached_contract_reaches_target_replay_without_defaulting_missin
                 'quantity': 100, 'value': 11000.}
 
     monkeypatch.setattr(panels, '_execution_panel_series', executed)
-    params = StrategySubmitter._candidate_report_params(candidate)
+    params = CandidateIdentity._candidate_report_params(candidate)
     replay = await panels._build_target_risk_panels('ma_cross', params, Db())
     assert replay['available'] is True, replay.get('reason')
     assert [code for code, _ in calls] == ['600690']
     assert all(calls[0][1][key] == value for key, value in assumptions.items())
     # A genuinely absent required assumption still blocks before any replay.
     candidate['backtest_outcome']['backtest_assumptions']['sell_tax_rate'] = None
-    params = StrategySubmitter._candidate_report_params(candidate)
+    params = CandidateIdentity._candidate_report_params(candidate)
     missing = await panels._build_target_risk_panels('ma_cross', params, Db())
     assert missing['available'] is False
     assert missing['reason'] == 'target_risk_execution_assumptions_missing'

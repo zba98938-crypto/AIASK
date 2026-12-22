@@ -517,22 +517,26 @@ def test_strategy_factory_source_has_no_akshare_imports() -> None:
 
 
 def test_strategy_factory_new_report_paths_use_public_quality_reporting_api() -> None:
-    checked_paths = [
-        ROOT / "packages/strategy-factory/src/strategy_factory/application/_submitter_actions/runner.py",
-        ROOT / "packages/strategy-factory/src/strategy_factory/application/submitter.py",
-        ROOT / "packages/strategy-factory/src/strategy_factory/application/_submitter_helpers.py",
-        ROOT / "packages/strategy-factory/src/strategy_factory/application/_submitter_policy.py",
-        ROOT / "packages/strategy-factory/src/strategy_factory/infrastructure/mcp_adapters.py",
-    ]
-    forbidden_tokens = ("factory_pkg._run_validation_report", "factory_pkg._run_risk_report")
-    violations: list[str] = []
-    for path in checked_paths:
-        text = path.read_text(encoding="utf-8", errors="ignore")
-        for token in forbidden_tokens:
-            if token in text:
-                violations.append(f"{path.relative_to(ROOT)}: {token}")
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
 
-    assert violations == []
+    from strategy_factory.application.submitter import StrategySubmitter
+    from strategy_factory.contracts.dependencies import RuntimeProviders
+
+    validation = AsyncMock(return_value={"rating": {"grade": "B"}})
+    risk = AsyncMock(return_value={"stress_loss_percent": 0.0})
+    subject = StrategySubmitter(providers=RuntimeProviders(validation_runner=validation, risk_runner=risk))
+    db = SimpleNamespace()
+    report, risk_report = asyncio.run(
+        subject.quality.evaluate_reports({"strategy_type": "ma_cross", "params": {}}, db)
+    )
+    assert report["rating"]["grade"] == "B"
+    assert risk_report == {"stress_loss_percent": 0.0}
+    validation.assert_awaited_once()
+    risk.assert_awaited_once()
+    assert validation.await_args.args[2] is risk.await_args.args[2] is db
+    assert validation.await_args.args[:2] == risk.await_args.args[:2]
 
 
 def test_strategy_factory_without_akshare_reports_runtime_provider_error() -> None:

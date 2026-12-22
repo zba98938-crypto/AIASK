@@ -12,13 +12,12 @@ from __future__ import annotations
 import importlib
 
 import numpy as np
-import pytest
 
 
 def _import_helper():
     """从父模块拿 _inject_run_correction_metrics(它由 fragment loader 注入到 runner globals)."""
     parent = importlib.import_module(
-        "strategy_factory.application.submission_gate.runner"
+        "strategy_factory.application.submission_gate.correction"
     )
     return parent._inject_run_correction_metrics
 
@@ -217,7 +216,7 @@ def test_inject_attempt_adjustment_fallback(monkeypatch):
 
 def _import_family_builder():
     parent = importlib.import_module(
-        "strategy_factory.application.submission_gate.runner"
+        "strategy_factory.application.submission_gate.correction"
     )
     return parent._build_family_returns_from_klines
 

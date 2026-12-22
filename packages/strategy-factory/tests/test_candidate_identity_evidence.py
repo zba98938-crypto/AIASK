@@ -9,12 +9,13 @@ from strategy_factory.contracts.candidate_contract import (
     build_tested_object_hash,
 )
 from strategy_factory.application.services.candidate_pipeline import CandidatePipeline
-from strategy_factory.application.submitter import StrategySubmitter
 from strategy_factory.contracts.trade_prediction_contract import (
     attach_trade_prediction_context,
     freeze_trade_prediction_contract,
 )
 
+
+from strategy_factory.application.submission.identity import CandidateIdentity
 
 def candidate():
     return {
@@ -57,18 +58,18 @@ def test_identity_survives_real_context_intake_submission_and_report_flow():
     assert build_tested_object_hash(observed) == tested_hash
     observed['incubation_budget']['feedback_metrics'] = {'gate_failure_rate': .9}
     metrics = {'sharpe_ratio': .4, 'total_return': .02, 'max_drawdown': .08}
-    data = StrategySubmitter()._build_strategy_data('identity-strategy', tested['name'], observed, metrics)
+    data = CandidateIdentity._build_strategy_data('identity-strategy', tested['name'], observed, metrics)
     assert data['params']['strategy_explanation']['evidence']['metrics']['sharpe_ratio'] == .4
     assert build_tested_object_hash(data) == tested_hash == data['params']['tested_object_hash']
     rebuilt = apply_resolved_candidate_envelope({**observed, 'params': data['params']})
-    report = StrategySubmitter._candidate_report_params(rebuilt)
+    report = CandidateIdentity._candidate_report_params(rebuilt)
     assert report['target_risk_contract']['tested_object_hash'] == tested_hash
     assert report['target_risk_contract']['current_tested_object_hash'] == tested_hash
     for _ in range(3):
         rebuilt = apply_resolved_candidate_envelope(rebuilt)
         assert rebuilt['tested_object_hash'] == build_tested_object_hash(rebuilt) == tested_hash
     changed_metrics = {**metrics, 'sharpe_ratio': -.5}
-    other = StrategySubmitter()._build_strategy_data('identity-other', 'renamed', observed, changed_metrics)
+    other = CandidateIdentity._build_strategy_data('identity-other', 'renamed', observed, changed_metrics)
     assert build_tested_object_hash(other) == tested_hash
 
 

@@ -10,7 +10,8 @@ from typing import Any, Optional
 from uuid import uuid4
 
 from .._runtime_toggles import diagnostic_observation_final_status
-from ..utils import _update_strategy_status as _local_update_strategy_status
+from .. import utils
+from ..submission.lifecycle_actions import ObservationActions
 from ...contracts.dependencies import RuntimeProviders
 
 logger = logging.getLogger(__name__)
@@ -37,19 +38,6 @@ def _compact_mapping(payload: Optional[dict[str, Any]], keys: tuple[str, ...]) -
         for key in keys
         if source.get(key) not in (None, "", [], {})
     }
-
-
-async def _update_strategy_status(*args, **kwargs):
-    try:
-        from .._submitter_actions import runner as submitter_runner
-
-        patched = getattr(submitter_runner, "_update_strategy_status", None)
-        if callable(patched) and patched is not _update_strategy_status:
-            return await patched(*args, **kwargs)
-    except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/services/lifecycle_coordinator.py:49: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-        pass
-    return await _local_update_strategy_status(*args, **kwargs)
 
 
 @dataclass(slots=True)
@@ -244,9 +232,9 @@ class LifecycleTransitionResult:
 
 
 class StrategyLifecycleCoordinator:
-    def __init__(self, submitter: Any, *, providers: RuntimeProviders | None = None) -> None:
-        self._submitter = submitter
-        self._providers = providers or RuntimeProviders()
+    def __init__(self, actions: ObservationActions, *, providers: RuntimeProviders) -> None:
+        self._actions = actions
+        self._providers = providers
 
     async def _vector_profile(self, db, strategy):
         builder = self._providers.strategy_vector_profile_builder
@@ -518,7 +506,7 @@ class StrategyLifecycleCoordinator:
             return False
 
         async def _status_update(status: str, reason: str) -> None:
-            await _update_strategy_status(
+            await utils._update_strategy_status(
                 db,
                 request.strategy_id,
                 status,
@@ -570,7 +558,7 @@ class StrategyLifecycleCoordinator:
             result.steps.append(step)
             step, result.diagnostic_action = await self._step(
                 "enqueue_diagnostic_observation",
-                self._submitter._enqueue_diagnostic_observation(
+                self._actions.enqueue_diagnostic_observation(
                     db,
                     {
                         **enriched_data,
@@ -622,7 +610,7 @@ class StrategyLifecycleCoordinator:
             result.steps.append(step)
             step, result.paper_action = await self._step(
                 "enqueue_paper_observation",
-                self._submitter._enqueue_paper_observation(
+                self._actions.enqueue_paper_observation(
                     db,
                     {**enriched_data, "status": "submitted"},
                     request.snapshot,
@@ -679,7 +667,7 @@ class StrategyLifecycleCoordinator:
                 step, _ = await self._step("status_transition", _status_update("incubating", queue_reason))
                 any_step_failed = any_step_failed or step.status != "success"
                 result.steps.append(step)
-                incubation_gateway = self._submitter._get_incubation_gateway()
+                incubation_gateway = self._actions.gateway()
                 step, result.incubation_binding = await self._step(
                     "ensure_incubation_account",
                     incubation_gateway.ensure_account(
@@ -722,7 +710,7 @@ class StrategyLifecycleCoordinator:
                 result.steps.append(step)
                 step, result.live_review_action = await self._step(
                     "live_ready_review",
-                    self._submitter._enqueue_live_ready_review(
+                    self._actions.enqueue_live_ready_review(
                         db,
                         {**enriched_data, "status": "submitted"},
                         request.snapshot,
@@ -748,7 +736,7 @@ class StrategyLifecycleCoordinator:
                 result.steps.append(step)
                 step, result.paper_action = await self._step(
                     "enqueue_paper_observation",
-                    self._submitter._enqueue_paper_observation(
+                    self._actions.enqueue_paper_observation(
                         db,
                         {**enriched_data, "status": "submitted"},
                         request.snapshot,

@@ -5,6 +5,10 @@ from __future__ import annotations
 import asyncio
 
 
+from strategy_factory.application.submission.identity import CandidateIdentity
+
+from strategy_factory.application.submission.recording import ExperimentRecorder
+
 def test_submitter_import():
     from strategy_factory.application.submitter import StrategySubmitter
 
@@ -13,20 +17,23 @@ def test_submitter_import():
     assert hasattr(submitter, "submit")
 
 
-def test_submitter_mro_chain():
-    """Verify the mixin chain is correctly assembled."""
+def test_submitter_composes_distinct_batch_services():
     from strategy_factory.application.submitter import StrategySubmitter
+    from strategy_factory.application.submission.persistence import StrategyUpsertService
 
-    mro_names = [c.__name__ for c in StrategySubmitter.__mro__]
-    assert "_StrategySubmitterHelpersMixin" in mro_names
-    assert "_StrategySubmitterPolicyMixin" in mro_names
-    assert "_StrategySubmitterActionsMixin" in mro_names
+    submitter = StrategySubmitter()
+    left = submitter._coordinator(object(), persistence=StrategyUpsertService())
+    right = submitter._coordinator(object(), persistence=StrategyUpsertService())
+    assert left.lifecycle is right.lifecycle is submitter.lifecycle
+    assert left.quality is right.quality is submitter.quality
+    assert left.diagnostics is not right.diagnostics
+    assert left.persistence is not right.persistence
+    assert left.repository.connection is not right.repository.connection
 
 
 def test_submitter_candidate_provenance_reads_params_payload():
-    from strategy_factory.application.submitter import StrategySubmitter
 
-    provenance = StrategySubmitter._candidate_provenance(
+    provenance = CandidateIdentity._candidate_provenance(
         {
             "strategy_type": "multi_factor",
             "params": {
@@ -49,9 +56,8 @@ def test_submitter_candidate_provenance_reads_params_payload():
 
 
 def test_submitter_candidate_provenance_reassembles_params_fields():
-    from strategy_factory.application.submitter import StrategySubmitter
 
-    provenance = StrategySubmitter._candidate_provenance(
+    provenance = CandidateIdentity._candidate_provenance(
         {
             "strategy_type": "macro_timing",
             "params": {
@@ -76,9 +82,8 @@ def test_submitter_candidate_provenance_reassembles_params_fields():
 
 
 def test_submitter_build_strategy_data_persists_explanation_contract():
-    from strategy_factory.application.submitter import StrategySubmitter
 
-    data = StrategySubmitter._build_strategy_data(
+    data = CandidateIdentity._build_strategy_data(
         "strategy-explained",
         "explained momentum",
         {
@@ -126,9 +131,8 @@ def test_submitter_build_strategy_data_persists_explanation_contract():
 
 
 def test_submitter_birth_regime_includes_compact_market_temperature_context():
-    from strategy_factory.application.submitter import StrategySubmitter
 
-    birth_regime = StrategySubmitter._extract_birth_regime(
+    birth_regime = ExperimentRecorder._extract_birth_regime(
         {
             "date": "2026-06-08",
             "fg_level": "neutral",
@@ -302,7 +306,7 @@ def test_submitter_reports_factor_pool_performance():
     submitter = StrategySubmitter(factor_pool_gateway=gateway)
 
     result = asyncio.run(
-        submitter._report_factor_performance_after_submit(
+        submitter.feedback.report(
             candidate={"params": {"factor_pool_factor_id": "factor-1"}},
             strategy_id="strategy-1",
             metrics={"ic_mean": 0.07, "turnover_rate": 0.2},

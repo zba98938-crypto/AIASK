@@ -8,7 +8,7 @@ from aiask_quant_core.backtest import BacktestEngine
 from strategy_factory.application import _panels_evaluation as panels
 from strategy_factory.application.backtest_filter import BacktestFilter
 from strategy_factory.application.oos_replay import holdout_identity, replay_frozen_holdout
-from strategy_factory.application.submission_gate import runner as gate
+from strategy_factory.application.submission_gate import measures, trade
 
 
 def bars(count=220, start=date(2025, 1, 1), growth=0.001):
@@ -66,7 +66,7 @@ def test_full_backtest_return_is_not_oos():
     assert result["target_layer_oos_return"] is None
     assert result["target_backtest_return"] == .42
     assert result["oos_validation"]["reason"] == "missing_oos_validation_contract"
-    evaluation = gate._evaluate_trade_profile({"strategy_type": "ma_cross", "params": {}}, {"profile": "trade_rule_validation"}, {"total_return": .42}, {})
+    evaluation = trade._evaluate_trade_profile({"strategy_type": "ma_cross", "params": {}}, {"profile": "trade_rule_validation"}, {"total_return": .42}, {})
     assert "missing_target_layer_oos_return" in evaluation["reasons"]
     assert not evaluation["passed"]
 
@@ -99,7 +99,7 @@ async def test_holdout_replays_only_post_seal_trades_and_binds_params():
 
 @pytest.mark.asyncio
 async def test_real_zero_parameter_sensitivity_is_accepted():
-    result = await gate._run_statistical_gate(None, {"strategy_type": "value_factor", "params": {}}, profile={"profile": "factor_rank_validation"}, validation_report={
+    result = await measures._run_statistical_gate(None, {"strategy_type": "value_factor", "params": {}}, profile={"profile": "factor_rank_validation"}, validation_report={
         "walk_forward": {"oos_rank_ic_ir": .35}, "purged_kfold": {"oos_rank_ic_mean": .03}, "bootstrap_ci": {"ci_lower": .02},
     }, backtest_metrics={"parameter_perturbation_trade_stability": 1.0})
     assert result["param_sensitivity"] == 0
@@ -163,21 +163,21 @@ async def test_holdout_evidence_survives_real_filter_submission_path(monkeypatch
     metrics = candidate["backtest_metrics"]
     assert metrics["oos_validation"]["status"] == "measured"
     assert metrics["target_layer_oos_return"] == pytest.approx(output["oos_validation"]["total_return"], abs=1e-4)
-    profile = gate._evaluate_trade_profile(candidate, {"profile": "trade_rule_validation"}, metrics, {})
+    profile = trade._evaluate_trade_profile(candidate, {"profile": "trade_rule_validation"}, metrics, {})
     assert "unverified_target_layer_oos_return" not in profile["reasons"]
     assert "missing_target_layer_oos_return" not in profile["reasons"]
     assert profile["oos_validation"]["sealed"] is True
 
 
 def test_an_unsealed_legacy_oos_number_cannot_pass_as_independent_evidence():
-    result = gate._evaluate_trade_profile({"strategy_type": "ma_cross"}, {"profile": "trade_rule_validation"}, {"target_layer_oos_return": .42}, {})
+    result = trade._evaluate_trade_profile({"strategy_type": "ma_cross"}, {"profile": "trade_rule_validation"}, {"target_layer_oos_return": .42}, {})
     assert result["target_layer_oos_return"] is None
     assert "unverified_target_layer_oos_return" in result["reasons"]
 
 
 @pytest.mark.asyncio
 async def test_explicit_unavailable_zero_remains_missing():
-    result = await gate._run_statistical_gate(None, {"strategy_type": "value_factor", "params": {}}, profile={"profile": "factor_rank_validation"}, validation_report={
+    result = await measures._run_statistical_gate(None, {"strategy_type": "value_factor", "params": {}}, profile={"profile": "factor_rank_validation"}, validation_report={
         "statistical_metrics": {
             "wf_ic_ir": {"value": .35}, "pkf_ic": {"value": .03}, "bootstrap_ci_lower": {"value": .02},
             "param_sensitivity": {"value": 0.0, "available": False},

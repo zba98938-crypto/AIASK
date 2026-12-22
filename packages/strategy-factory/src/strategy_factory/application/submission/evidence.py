@@ -1,92 +1,17 @@
-"""策略工厂候选提交。"""
-
+"""Gate evidence, trace identifiers and specification completeness."""
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import inspect
-import json
-import logging
-import re
-import time as _time
-from collections import Counter
-from typing import TYPE_CHECKING, Any, List, Optional
-from uuid import uuid4
+from typing import Any, Optional
 
-from aiask_quant_core.strategy_explanation import build_strategy_explanation, render_strategy_description
-
-from ...contracts.candidate_contract import (
-    apply_resolved_candidate_envelope,
-    build_candidate_contract_hash,
-    build_candidate_identity_signature,
-    build_execution_contract_hash,
-    build_portfolio_candidate_contract,
-    build_resolved_candidate_envelope,
-    build_tested_object_hash,
-    candidate_contract_value,
-)
-from ..incubation_budgeter import IncubationBudgeter
-from ..compact_contracts import compact_event_window_metrics, compact_json, compact_scalar_metrics
-from ..quality_gates import _VALID_STRATEGY_TYPES, build_completed_gate_3_report
-from ..quality_reporting import build_quality_report, normalize_quality_gate_result
-from ..semantic_contract import (
-    audit_candidate_semantic_contract,
-    build_candidate_evidence_records,
-    ensure_candidate_semantic_contract,
-    normalize_semantic_contract_fields,
-    synthesize_confidence_contract,
-)
-from ..submission_gate import run_submission_quality_gate as _local_run_submission_quality_gate
-from ..trade_prediction_promotion_gate import (
-    evaluate_trade_prediction_promotion_gate,
-)
-from ..utils import (
-    _auto_name as _local_auto_name,
-    _extract_event_context as _local_extract_event_context,
-    _update_strategy_status as _local_update_strategy_status,
-    get_strategy_factory_package as _local_get_strategy_factory_package,
-)
-from ..research_protocol_contract import (
-    adapt_research_validation_contract_for_submission,
-    normalize_prediction_trace_id,
-)
-from ..services.submission_coordinator import SubmissionExecutionOptions
-from ..services.admission_authority import SubmissionAdmissionAuthority
-from ..services.readiness_service import resolve_market_temperature_context
+from ...domain.constants import STRATEGY_FACTORY_SPEC_COMPLETENESS_MODE
 from .._runtime_toggles import (
-    diagnostic_observation_batch_limit as _diagnostic_observation_batch_limit,
-    diagnostic_observation_dedupe_enabled as _diagnostic_observation_dedupe_enabled,
-    diagnostic_observation_enabled as _diagnostic_observation_enabled,
-    diagnostic_observation_final_status as _diagnostic_observation_final_status,
-    diagnostic_observation_health_guard_enabled as _diagnostic_observation_health_guard_enabled,
-    diagnostic_observation_health_max_age_hours as _diagnostic_observation_health_max_age_hours,
-    diagnostic_observation_min_trade_count as _diagnostic_observation_min_trade_count,
-    diagnostic_observation_min_win_rate as _diagnostic_observation_min_win_rate,
-    diagnostic_observation_ttl_days as _diagnostic_observation_ttl_days,
-    observe_first_enabled as _observe_first_enabled,
-    observe_d_grade_enabled as _observe_d_grade_enabled,
-    strategy_factory_gate3_record_only_enabled as _gate3_record_only_enabled,
     strategy_factory_min_validation_grade as _strategy_factory_min_validation_grade,
-    validation_grade_at_least as _validation_grade_at_least,
-    wide_intake_observe_enabled as _wide_intake_observe_enabled,
 )
-from ...domain.constants import (
-    FACTORY_SUBMISSION_MIN_BACKTEST_TRADES,
-    FACTORY_SUBMISSION_MIN_EVENT_TARGET_COVERAGE,
-    FACTORY_SUBMISSION_REJECT_GENERIC_AI_NAMES,
-    FACTORY_SUBMISSION_REQUIRE_STRICT_PASS_FOR_REFRESH,
-    FACTORY_SUBMISSION_REQUIRE_TASK_PREFERENCE_MATCH,
-    STRATEGY_FACTORY_SPEC_COMPLETENESS_MODE,
-    STRATEGY_FACTORY_EVIDENCE_CONTRACT_ENABLED,
-    SUBMIT_CONCURRENCY,
-)
-from ...domain.targets import _build_task_signature, _normalize_research_task_contract, _normalize_target_codes
+from .._runtime_toggles import validation_grade_at_least as _validation_grade_at_least
+from ..quality_reporting import normalize_quality_gate_result
+from ..research_protocol_contract import normalize_prediction_trace_id
 
-if TYPE_CHECKING:
-    from ...contracts.factory import IncubationGateway, RiskGateway, ValidationGateway
-
-logger = logging.getLogger(__name__)
 
 def _compact_unique(values: Any, *, limit: int = 12) -> list[str]:
     items: list[str] = []
@@ -102,15 +27,19 @@ def _compact_unique(values: Any, *, limit: int = 12) -> list[str]:
 def _quality_summary_validation_grade(quality_summary: dict[str, Any], gate: dict[str, Any] | None = None) -> str:
     payload = dict(quality_summary or {})
     gate_payload = dict(gate or {})
-    return str(
-        payload.get("effective_validation_grade")
-        or payload.get("validation_grade")
-        or payload.get("raw_validation_grade")
-        or gate_payload.get("effective_validation_grade")
-        or gate_payload.get("validation_grade")
-        or gate_payload.get("raw_validation_grade")
-        or ""
-    ).strip().upper()
+    return (
+        str(
+            payload.get("effective_validation_grade")
+            or payload.get("validation_grade")
+            or payload.get("raw_validation_grade")
+            or gate_payload.get("effective_validation_grade")
+            or gate_payload.get("validation_grade")
+            or gate_payload.get("raw_validation_grade")
+            or ""
+        )
+        .strip()
+        .upper()
+    )
 
 
 def _build_gate3_quality_record_contract(
@@ -281,11 +210,11 @@ def _gate_a_revision_actions(candidate: dict[str, Any]) -> list[str]:
 
 
 def _gate_a_payload(candidate: dict[str, Any]) -> dict[str, Any]:
-    completion_issues = [dict(item or {}) for item in list(candidate.get("completion_issues") or []) if isinstance(item, dict)]
+    completion_issues = [
+        dict(item or {}) for item in list(candidate.get("completion_issues") or []) if isinstance(item, dict)
+    ]
     hard_failures = _candidate_hard_failures(candidate)
-    hard_failure_codes = _compact_unique(
-        [dict(item or {}).get("reason_code") for item in hard_failures]
-    )
+    hard_failure_codes = _compact_unique([dict(item or {}).get("reason_code") for item in hard_failures])
     blocking_reasons = [
         str(item.get("reason_code") or item.get("issue") or item.get("field") or "").strip()
         for item in completion_issues
@@ -322,7 +251,9 @@ def _gate_a_payload(candidate: dict[str, Any]) -> dict[str, Any]:
         "trace_ids": _candidate_trace_ids(candidate),
         "family_outcome_summary": _candidate_family_outcome_summary(candidate),
         "blocking_reasons": blocking_reasons,
-        "warnings": ["spec_completeness_incomplete"] if str(candidate.get("spec_completeness") or "").strip() == "incomplete" else [],
+        "warnings": ["spec_completeness_incomplete"]
+        if str(candidate.get("spec_completeness") or "").strip() == "incomplete"
+        else [],
         "revision_actions": _gate_a_revision_actions(candidate),
         "evidence_refs": _candidate_trace_ids(candidate),
         "legacy_gate_mapping": ["gate_0", "pre_gate", "gate_1"],
@@ -333,11 +264,16 @@ def _gate_a_payload(candidate: dict[str, Any]) -> dict[str, Any]:
 def _gate_b_payload(candidate: dict[str, Any], gate: dict[str, Any]) -> dict[str, Any]:
     blocking_reasons = [str(item).strip() for item in list(gate.get("reason_codes") or []) if str(item).strip()]
     warnings = [str(item).strip() for item in list(gate.get("warning_codes") or []) if str(item).strip()]
-    review_decision = str(
-        dict(gate.get("business_admission_decision") or {}).get("decision")
-        or gate.get("gate_b_review_decision")
-        or ("pass" if gate.get("passed") else "reject" if blocking_reasons else "pending")
-    ).strip().lower() or "pending"
+    review_decision = (
+        str(
+            dict(gate.get("business_admission_decision") or {}).get("decision")
+            or gate.get("gate_b_review_decision")
+            or ("pass" if gate.get("passed") else "reject" if blocking_reasons else "pending")
+        )
+        .strip()
+        .lower()
+        or "pending"
+    )
     decision = "block" if blocking_reasons else "pass" if gate.get("passed") else "pending"
     return {
         "contract_version": "strategy_factory.gate_artifact.v2",
@@ -375,9 +311,7 @@ def _gate_b_payload(candidate: dict[str, Any], gate: dict[str, Any]) -> dict[str
 def _gate_c_payload(candidate: dict[str, Any], gate: dict[str, Any], final_status: str) -> dict[str, Any]:
     blockers = [str(item).strip() for item in list(candidate.get("gate_blockers") or []) if str(item).strip()]
     execution_audit_status = str(
-        candidate.get("execution_audit_gate_status")
-        or gate.get("execution_audit_gate_status")
-        or ""
+        candidate.get("execution_audit_gate_status") or gate.get("execution_audit_gate_status") or ""
     ).strip()
     evidence_gap_codes = list(candidate.get("evidence_gap_codes") or [])
     if execution_audit_status in {
@@ -474,6 +408,7 @@ def _enrich_quality_report_v2(
     report["summary"] = summary
     return report
 
+
 def _compat_setting(name: str, default):
     return default
 
@@ -501,8 +436,12 @@ def _build_gate_a_spec_override(candidate: dict[str, Any]) -> Optional[dict[str,
     if mode == "warn" and not hard_failure_codes:
         return None
     gate_a = _gate_a_payload(candidate)
-    blocking_reasons = [str(item).strip() for item in list(gate_a.get("blocking_reasons") or []) if str(item).strip()]
-    revision_actions = [str(item).strip() for item in list(gate_a.get("revision_actions") or []) if str(item).strip()]
+    blocking_reasons = [
+        str(item).strip() for item in list(gate_a.get("blocking_reasons") or []) if str(item).strip()
+    ]
+    revision_actions = [
+        str(item).strip() for item in list(gate_a.get("revision_actions") or []) if str(item).strip()
+    ]
     decision = "reject" if (mode == "reject" or hard_failure_codes) else "revise"
     trigger = (
         "research_protocol_hard_failure"

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from strategy_factory.application.services.submission_coordinator import StrategyUpsertService
+from strategy_factory.application.submission.persistence import StrategyUpsertService
+from strategy_factory.infrastructure.factory_repository import FactoryRepository
 from strategy_factory.contracts.trade_prediction_contract import TRADE_PREDICTION_CONTRACT_VERSION
 
 
@@ -20,14 +21,11 @@ class _DB:
         return dict(payload)
 
 
-class _Submitter:
+class _StatusRecorder:
     def __init__(self) -> None:
         self.status_updates: list[dict] = []
 
-    async def _persist_metrics(self, strategy_id, metrics, validation_report, risk_report, db) -> None:
-        return None
-
-    async def _update_strategy_status(
+    async def update_status(
         self,
         db,
         strategy_id,
@@ -52,9 +50,9 @@ class _Submitter:
 async def test_diagnostic_candidate_save_payload_uses_diagnostic_status(monkeypatch):
     monkeypatch.delenv("STRATEGY_FACTORY_DIAGNOSTIC_OBSERVATION_STATUS", raising=False)
     db = _DB()
-    submitter = _Submitter()
+    recorder = _StatusRecorder()
 
-    persisted = await StrategyUpsertService(submitter).persist_candidate(
+    persisted = await StrategyUpsertService(update_status=recorder.update_status).persist_candidate(
         strategy_id="diag-1",
         candidate={
             "diagnostic_observation": True,
@@ -66,7 +64,7 @@ async def test_diagnostic_candidate_save_payload_uses_diagnostic_status(monkeypa
         validation_report=None,
         risk_report=None,
         gate={"passed": False},
-        db=db,
+        repository=FactoryRepository(db),
         refresh_existing=False,
         read_only=False,
     )
@@ -74,17 +72,17 @@ async def test_diagnostic_candidate_save_payload_uses_diagnostic_status(monkeypa
     assert persisted is True
     assert db.saved_strategy is not None
     assert db.saved_strategy["status"] == "diagnostic"
-    assert submitter.status_updates[0]["status"] == "diagnostic"
-    assert submitter.status_updates[0]["reason"] == "factory_submit_diagnostic_observation"
+    assert recorder.status_updates[0]["status"] == "diagnostic"
+    assert recorder.status_updates[0]["reason"] == "factory_submit_diagnostic_observation"
 
 
 @pytest.mark.asyncio
 async def test_diagnostic_candidate_save_payload_honors_status_rollback(monkeypatch):
     monkeypatch.setenv("STRATEGY_FACTORY_DIAGNOSTIC_OBSERVATION_STATUS", "submitted")
     db = _DB()
-    submitter = _Submitter()
+    recorder = _StatusRecorder()
 
-    await StrategyUpsertService(submitter).persist_candidate(
+    await StrategyUpsertService(update_status=recorder.update_status).persist_candidate(
         strategy_id="diag-rollback",
         candidate={"diagnostic_observation": True},
         data={"id": "diag-rollback", "status": "draft"},
@@ -92,20 +90,20 @@ async def test_diagnostic_candidate_save_payload_honors_status_rollback(monkeypa
         validation_report=None,
         risk_report=None,
         gate={"passed": False},
-        db=db,
+        repository=FactoryRepository(db),
         refresh_existing=False,
         read_only=False,
     )
 
     assert db.saved_strategy is not None
     assert db.saved_strategy["status"] == "submitted"
-    assert submitter.status_updates[0]["status"] == "submitted"
+    assert recorder.status_updates[0]["status"] == "submitted"
 
 
 @pytest.mark.asyncio
 async def test_status_update_metadata_includes_strategy_explanation() -> None:
     db = _DB()
-    submitter = _Submitter()
+    recorder = _StatusRecorder()
 
     explanation = {
         "version": "strategy_explanation.v1",
@@ -114,7 +112,7 @@ async def test_status_update_metadata_includes_strategy_explanation() -> None:
         "why_generated": "source=external_llm; rationale=relative strength",
     }
 
-    persisted = await StrategyUpsertService(submitter).persist_candidate(
+    persisted = await StrategyUpsertService(update_status=recorder.update_status).persist_candidate(
         strategy_id="explained-1",
         candidate={"id": "candidate-explained", "strategy_explanation": explanation},
         data={
@@ -126,13 +124,13 @@ async def test_status_update_metadata_includes_strategy_explanation() -> None:
         validation_report=None,
         risk_report=None,
         gate={"passed": True},
-        db=db,
+        repository=FactoryRepository(db),
         refresh_existing=False,
         read_only=False,
     )
 
     assert persisted is True
-    metadata = submitter.status_updates[0]["metadata"]
+    metadata = recorder.status_updates[0]["metadata"]
     assert metadata["strategy_explanation"] == explanation
     assert metadata["strategy_explanation_summary"] == "Explained strategy summary"
     assert metadata["strategy_explanation_labels"] == ["strategy_explained", "type:momentum"]
@@ -141,7 +139,7 @@ async def test_status_update_metadata_includes_strategy_explanation() -> None:
 @pytest.mark.asyncio
 async def test_ready_trade_prediction_is_persisted_after_strategy_save() -> None:
     db = _DB()
-    submitter = _Submitter()
+    recorder = _StatusRecorder()
     contract = {
         "strategy_id": "temporary-candidate-id",
         "stock_code": "600000.SH",
@@ -156,7 +154,7 @@ async def test_ready_trade_prediction_is_persisted_after_strategy_save() -> None
         "contract_hash": "a" * 64,
     }
 
-    persisted = await StrategyUpsertService(submitter).persist_candidate(
+    persisted = await StrategyUpsertService(update_status=recorder.update_status).persist_candidate(
         strategy_id="strategy-final-id",
         candidate={"id": "temporary-candidate-id"},
         data={
@@ -172,7 +170,7 @@ async def test_ready_trade_prediction_is_persisted_after_strategy_save() -> None
         validation_report=None,
         risk_report=None,
         gate={"passed": True, "submission_lane": "formal_incubation"},
-        db=db,
+        repository=FactoryRepository(db),
         refresh_existing=False,
         read_only=False,
     )

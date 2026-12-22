@@ -30,8 +30,9 @@ for p in sys.path[:3]:
     print(f"  {p}", flush=True)
 
 # 触发 fragment loader 让 _inject_run_correction_metrics 装入 globals
-print("[verify] 加载 submission_gate.runner ...", flush=True)
-from strategy_factory.application.submission_gate import runner as sg_runner
+print("[verify] 加载 submission_gate.correction ...", flush=True)
+from strategy_factory.application.submission_gate import correction
+from strategy_factory.application.quality_reporting import normalize_quality_gate_result
 print(f"[verify] runner 已加载,有 _inject_run_correction_metrics? {hasattr(sg_runner, '_inject_run_correction_metrics')}", flush=True)
 print(f"[verify] runner 有 _estimate_run_correction_metrics? {hasattr(sg_runner, '_estimate_run_correction_metrics')}", flush=True)
 
@@ -80,7 +81,7 @@ backtest_metrics = {
 }
 
 print("\n[verify] 调用 _inject_run_correction_metrics ...", flush=True)
-result = sg_runner._inject_run_correction_metrics(
+result = correction._inject_run_correction_metrics(
     strategy,
     profile,
     normalized,
@@ -118,7 +119,7 @@ else:
 # 模拟 normalize 二次合并(模拟 entry.py 第 196 行后的合并逻辑)
 print("\n[verify] 模拟 entry.py 中的 normalize_quality_gate_result 合并 ...", flush=True)
 try:
-    merged = sg_runner.normalize_quality_gate_result({**normalized, **result})
+    merged = normalize_quality_gate_result({**normalized, **result})
     print(f"[verify] merged.multiple_testing_mode: {merged.get('multiple_testing_mode')!r}", flush=True)
     print(f"[verify] merged.deflated_sharpe_ratio: {merged.get('deflated_sharpe_ratio')!r}", flush=True)
 except Exception as e:

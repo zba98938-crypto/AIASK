@@ -161,7 +161,7 @@ async def test_collector_and_submitter_receive_bound_host_without_any_registry_l
     assert collector._get_sentiment_analyzer() is host.sentiment_analyzer
     assert await collector._load_index_klines("123456") == [{"close": 0.15}]
     submitter = scheduler._build_submitter(package)
-    assert await submitter._get_factor_pool_gateway().get_active_factors() == [{"name": "first"}]
+    assert await submitter.feedback.gateway().get_active_factors() == [{"name": "first"}]
     await scheduler.shutdown()
 
 
@@ -209,7 +209,7 @@ async def test_legacy_scheduler_reuses_dispatch_owner_for_same_db_only():
         assert first._get_factor_research_gateway().status()["runtime"] == "one"
         assert collector._get_sentiment_analyzer().label == "one"
         assert submitter.providers is not second.providers
-        assert (await submitter._get_factor_pool_gateway().get_active_factors())[0]["name"] == "one"
+        assert (await submitter.feedback.gateway().get_active_factors())[0]["name"] == "one"
         await first.shutdown()
         await second.shutdown()
     finally:

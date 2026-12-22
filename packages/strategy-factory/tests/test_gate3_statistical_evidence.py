@@ -18,15 +18,11 @@ import asyncio
 import pytest
 
 
-# Use the runtime-evaluation entry point from the same module that Gate-3
-# uses internally. The fragment loader rolls these up under
-# ``submission_gate.runner``; the easiest way to import the helpers is via
-# the application module that exposes them.
-from strategy_factory.application.submission_gate.runner import (  # type: ignore[attr-defined]
+from strategy_factory.application.submission_gate.measures import _run_statistical_gate
+from strategy_factory.application.submission_gate.statistical import (
     _classify_gate3_metric_value,
     _build_gate3_evaluation,
     _evaluate_statistical_admission,
-    _run_statistical_gate,
 )
 
 

@@ -13,6 +13,8 @@ from strategy_factory.domain.spawner import StrategySpawner
 from strategy_factory.domain.targets import _is_index_reference_code, _non_tradable_index_target_codes, _normalize_target_codes
 
 
+from strategy_factory.application.submission.plan import AdmissionPlan
+
 @pytest.mark.parametrize("code", ["sh000001", "sz399001", "SH000300", "000001.SH", "399006.SZ", "bj899050", "399001"])
 def test_explicit_index_namespaces_are_rejected(code):
     assert _is_index_reference_code(code)
@@ -94,18 +96,17 @@ def test_index_target_blocks_certificate_profile():
 @pytest.mark.parametrize("track", ["observe_incubation", "deferred_budget_queue", "formal_incubation"])
 def test_real_runtime_bootstrap_blocks_index_even_when_quality_passes(track):
     from _admission_helpers import _runtime_ready_candidate
-    from strategy_factory.application.submitter import StrategySubmitter
     from strategy_factory.application.services.admission_authority import SubmissionAdmissionAuthority
 
     candidate = _runtime_ready_candidate(observe_first=True)
     gate = {"passed": True, "strict_incubation_ready": True, "validation_grade": "B"}
-    baseline = StrategySubmitter._runtime_bootstrap_context(gate, candidate=candidate)
+    baseline = AdmissionPlan._runtime_bootstrap_context(gate, candidate=candidate)
     assert baseline["pre_observe_hard_reject_reasons"] == []
     candidate["target_symbols"] = ["002594", "sh000001"]
     result = SubmissionAdmissionAuthority.resolve(
         gate, candidate=candidate,
         refresh_existing=False, existing_status="draft", incubation_budget_track=track,
-        runtime_bootstrap_resolver=StrategySubmitter._runtime_bootstrap_context,
+        runtime_bootstrap_resolver=AdmissionPlan._runtime_bootstrap_context,
     )
     assert result["submission_lane"] == "rejected"
     assert "non_tradable_index_target" in result["submission_action_gaps"]
