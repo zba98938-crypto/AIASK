@@ -36,16 +36,16 @@ def _confirm_intent(client: TestClient, response, *, object_name: str, action: s
     return confirmed_payload
 
 
-def test_strategy_factory_database_error_is_classified(monkeypatch) -> None:
-    monkeypatch.setenv("AKSHARE_MCP_SQLITE_PATH", "/tmp/aiask-test.sqlite3")
+def test_strategy_factory_database_error_is_classified(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("AKSHARE_MCP_SQLITE_PATH", str(tmp_path / "aiask-test.sqlite3"))
     payload = _unavailable_factory(RuntimeError("unable to open database file"))
     assert payload["error_code"] == "STRATEGY_FACTORY_DATABASE_UNAVAILABLE"
     assert payload["data"]["database_backend"] == "sqlite"
     assert payload["data"]["database_configured"] is True
 
 
-def test_strategy_factory_db_env_and_recovery_are_classified(monkeypatch) -> None:
-    monkeypatch.setenv("AKSHARE_MCP_SQLITE_PATH", "/tmp/aiask-test.sqlite3")
+def test_strategy_factory_db_env_and_recovery_are_classified(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("AKSHARE_MCP_SQLITE_PATH", str(tmp_path / "aiask-test.sqlite3"))
 
     payload = _unavailable_factory(RuntimeError("database is locked"))
 

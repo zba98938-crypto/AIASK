@@ -16,16 +16,12 @@
 
 from __future__ import annotations
 
-import json
+import logging
 import os
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from .connector_safety import financial_connector_safety_metadata
-from .paths import aiask_agent_home
-from .sessions.store import now_iso
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -296,7 +292,7 @@ class ConnectorManager:
         from .gateway import PLATFORM_ENV_KEYS
 
         results: list[ConnectorInfo] = []
-        daemon_status = self._daemon.status if self._daemon and self._daemon.is_running else {}
+        daemon_status = self._daemon.status() if self._daemon is not None else {}
         listeners = daemon_status.get("listeners", {}) if isinstance(daemon_status, dict) else {}
 
         for platform, env_keys in PLATFORM_ENV_KEYS.items():

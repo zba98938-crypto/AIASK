@@ -5,76 +5,80 @@ import os
 import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
+from .acp import ACPManager
 from .api_envelope import REMOVED_PREFIX, removed_route_payload
-from .intents import public_intents
-from .plugin_runtime import _safe_slug
-from .route_auth import token_matches
-from .sessions.utils import redact_audit_text, sanitize_public_response
-
-# The compatibility server used to copy every global from ``server.py`` into
-# this module at runtime. That made dependencies invisible to static analysis
-# and let the ASGI/legacy implementations drift silently. Import the exact
-# compatibility surface explicitly instead.
-from .server import (
-    ACPManager,
-    ADAPTERS,
-    ActionIntentStore,
-    FullRuntimeManager,
-    GENERAL_FULL_TOOLSET,
-    HERMES_BASELINE,
-    HERMES_BASELINE_VERSION,
-    HERMES_RELEASE_TAG,
-    IntentExecutor,
-    MCPAggregator,
-    MemoryProviderManager,
-    ModelProviderRegistry,
-    NativePluginManager,
-    ProviderUsageStore,
-    QuantResearchStore,
-    SecurityScanner,
-    SkillPackManager,
-    SkillStore,
-    _ai_config_payload_for_runtime,
-    _ai_models_payload_for_runtime,
-    _ai_smoke_payload_for_runtime,
-    _ai_status_payload_for_runtime,
-    _artifact_content_payload,
+from .app.audit import (
     _audited_runtime_tool_call,
-    _build_runtime_and_executor,
-    _chat_completion_payload,
-    _cors_origins,
-    _handoff_queue_payload,
-    _header_token,
-    _hermes_full_enabled,
-    _is_loopback,
     _is_read_only_desktop_tool,
-    _json_dumps,
-    _mcp_action_error_payload,
-    _messages_from_responses_payload,
     _metadata_allows_read_only_desktop_call,
+)
+from .app.resources import build_app_resources
+from .capabilities import HERMES_BASELINE, HERMES_BASELINE_VERSION, HERMES_RELEASE_TAG, parity_summary
+from .capabilities.skill_store import SkillStore
+from .gateway import ADAPTERS
+from .hermes_payloads import (
+    parity_live_evidence as _parity_live_evidence,
+    redact_required_env as _redact_required_env,
+)
+from .intents import IntentExecutor, public_intents
+from .mcp_client import MCPAggregator
+from .mcp_payloads import mcp_action_error_payload as _mcp_action_error_payload
+from .models.providers import ModelProviderRegistry, ProviderUsageStore
+from .models.responses import (
+    chat_completion_payload as _chat_completion_payload,
+    messages_from_responses_payload as _messages_from_responses_payload,
+    responses_payload as _responses_payload,
+)
+from .models.settings import (
+    ai_config_payload_for_runtime as _ai_config_payload_for_runtime,
+    ai_models_payload_for_runtime as _ai_models_payload_for_runtime,
+    ai_smoke_payload_for_runtime as _ai_smoke_payload_for_runtime,
+    ai_status_payload_for_runtime as _ai_status_payload_for_runtime,
+    save_ai_config_for_runtime as _save_ai_config_for_runtime,
+)
+from .plugin_payloads import (
+    plugin_self_test_payload as _plugin_self_test_payload,
+    plugin_tools as _plugin_tools,
+    public_plugin_test_payload as _public_plugin_test_payload,
+)
+from .plugin_runtime import NativePluginManager, _safe_slug
+from .request_context import (
+    request_context_payload as _request_context_payload,
+    request_user_id_from_payload as _request_user_id_from_payload,
+)
+from .route_auth import (
+    hermes_full_enabled as _hermes_full_enabled,
+    is_loopback as _is_loopback,
+    token_matches,
+)
+from .routes.tools_catalog import build_tool_catalog_payload
+from .runtime import AgentRuntime
+from .security import SecurityScanner
+from .server_http_utils import (
+    cors_origins as _cors_origins,
+    header_token as _header_token,
+    json_dumps as _json_dumps,
+    query_bool as _query_bool,
+    read_json as _read_json,
+    truthy as _truthy,
+)
+from .sessions.memory_providers import MemoryProviderManager
+from .sessions.runs import (
+    _artifact_content_payload,
+    _handoff_queue_payload,
     _normalize_run_event,
-    _parity_live_evidence,
-    _plugin_self_test_payload,
-    _plugin_tools,
-    _public_plugin_test_payload,
-    _query_bool,
-    _read_json,
-    _redact_required_env,
-    _request_context_payload,
-    _request_user_id_from_payload,
-    _responses_payload,
     _run_trace_eval_payload,
-    _save_ai_config_for_runtime,
     _session_resume_context_payload,
     _session_summary_payload,
-    _truthy,
-    build_tool_catalog_payload,
-    load_project_env,
-    parity_summary,
-    read_only_desktop_result_guard,
 )
+from .sessions.utils import redact_audit_text, sanitize_public_response
+from .skill_packs import SkillPackManager
+from .tool_risk import read_only_desktop_result_guard
+from .tools.policy import GENERAL_FULL_TOOLSET
+
 
 def build_server(
     host: str = "127.0.0.1",
@@ -83,44 +87,19 @@ def build_server(
     runtime: AgentRuntime | None = None,
     intent_executor: IntentExecutor | None = None,
 ) -> ThreadingHTTPServer:
-    load_project_env()
-    if runtime is None:
-        default_runtime, default_executor = _build_runtime_and_executor()
-        runtime = default_runtime
-        intent_executor = intent_executor or default_executor
-    if intent_executor is None:
-        intent_executor = IntentExecutor(ActionIntentStore())
-    full_runtime_manager = FullRuntimeManager(runtime, intent_executor.store)
-    quant_store = QuantResearchStore(runtime.session_store.path)
-
-    def _build_native_full_runtime() -> AgentRuntime:
-        return full_runtime_manager.build()
-
-    async def _execute_confirmed_action(
-        target_tool: str,
-        target_action: str,
-        params: dict[str, Any],
-    ) -> dict[str, Any]:
-        from .adapters.confirmed_actions import execute_confirmed_action
-
-        selected_runtime = (
-            _build_native_full_runtime()
-            if str(target_tool or "").strip() in {"browser", "terminal", "process", "code"}
-            else None
-        )
-        result = await execute_confirmed_action(target_tool, target_action, params, runtime=selected_runtime)
-        if str(target_tool or "").strip() in {"acp", "mcp", "plugin", "skill", "skill_pack"} and result.get("success") is not False:
-            runtime.refresh_tool_registry()
-            full_runtime_manager.reset()
-        return result
-
-    intent_executor.set_confirmed_action_executor(_execute_confirmed_action)
+    factory = build_app_resources(runtime, intent_executor)
+    runtime = factory.runtime
+    intent_executor = factory.intent_executor
+    full_runtime_manager = factory.full_runtime_manager
+    _build_native_full_runtime = full_runtime_manager.build
 
     class AIASKAgentHTTPServer(ThreadingHTTPServer):
         def server_close(self) -> None:
             try:
-                full_runtime_manager.close()
-                runtime.close()
+                try:
+                    full_runtime_manager.close()
+                finally:
+                    runtime.close()
             finally:
                 super().server_close()
 

@@ -1,22 +1,34 @@
 from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
 import logging
+import os
+import shutil
+import sys
+
+from .app.composition import create_app
+from .capabilities import parity_summary
+from .env_config import load_project_env
+from .fallback_server import build_server
+from .gateway import ADAPTERS, GatewayConfigStore, GatewayMessageStore, GatewayRuntime
+from .mcp_client import MCPAggregator
+from .plugin_runtime import NativePluginManager
+from .rl_atropos import RLAtroposManager
+from .route_auth import is_loopback as _is_loopback
+from .runtime import AgentRuntime
+from .sessions.store import AgentSessionStore
+from .terminal_backends import list_backends
+from .tool_registry import build_default_tool_registry
+from .tools.policy import GENERAL_FULL_TOOLSET, ToolPolicy, ToolPolicyEngine
+
 
 logger = logging.getLogger(__name__)
 
 
-def _bind_server_helpers() -> None:
-    """Bind server launch helpers lazily to keep server.py as the public shim."""
-    from . import server as server_helpers
-
-    module_globals = globals()
-    for name, value in vars(server_helpers).items():
-        if name.startswith("__") or name == "main":
-            continue
-        module_globals[name] = value
-
 def main(argv: list[str] | None = None) -> None:
-    _bind_server_helpers()
-    _load_local_env_file()
+    load_project_env()
     args_list = list(sys.argv[1:] if argv is None else argv)
     if args_list and args_list[0] == "tui":
         from .tui import run as run_tui
@@ -51,30 +63,33 @@ def main(argv: list[str] | None = None) -> None:
                     policy_engine=ToolPolicyEngine(ToolPolicy(GENERAL_FULL_TOOLSET, True, (os.getcwd(),))),
                 ),
             )
-            gateway = GatewayRuntime(messages=GatewayMessageStore(temp_runtime.session_store.path))
-            rl = RLAtroposManager(temp_runtime.session_store.path)
-            parity = parity_summary(temp_runtime.tool_registry.names(), env=dict(os.environ), gateway_adapters=ADAPTERS.keys())
-            payload = {
-                "object": "aiask.doctor",
-                "mode": "full-hermes-native",
-                "embedded_vendor_runtime": False,
-                "dependencies": {
-                    "docker": bool(shutil.which("docker") or importlib.util.find_spec("docker")),
-                    "ssh": bool(shutil.which("ssh") or importlib.util.find_spec("asyncssh")),
-                    "textual": bool(importlib.util.find_spec("textual")),
-                    "atroposlib": bool(importlib.util.find_spec("atroposlib")),
-                    "tinker_atropos": bool(importlib.util.find_spec("tinker_atropos")),
-                },
-                "terminal_backends": list_backends(),
-                "gateway": gateway.status(),
-                "mcp": MCPAggregator().registration_diagnostics(),
-                "rl": rl.readiness(),
-                "plugins": NativePluginManager().readiness(),
-                "feature_mapping": parity.get("feature_mapping", []),
-                "missing_features": parity.get("missing_features", []),
-                "implemented_features_count": parity.get("implemented_features_count", 0),
-            }
-            print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+            try:
+                gateway = GatewayRuntime(messages=GatewayMessageStore(temp_runtime.session_store.path))
+                rl = RLAtroposManager(temp_runtime.session_store.path)
+                parity = parity_summary(temp_runtime.tool_registry.names(), env=dict(os.environ), gateway_adapters=ADAPTERS.keys())
+                payload = {
+                    "object": "aiask.doctor",
+                    "mode": "full-hermes-native",
+                    "embedded_vendor_runtime": False,
+                    "dependencies": {
+                        "docker": bool(shutil.which("docker") or importlib.util.find_spec("docker")),
+                        "ssh": bool(shutil.which("ssh") or importlib.util.find_spec("asyncssh")),
+                        "textual": bool(importlib.util.find_spec("textual")),
+                        "atroposlib": bool(importlib.util.find_spec("atroposlib")),
+                        "tinker_atropos": bool(importlib.util.find_spec("tinker_atropos")),
+                    },
+                    "terminal_backends": list_backends(),
+                    "gateway": gateway.status(),
+                    "mcp": MCPAggregator().registration_diagnostics(),
+                    "rl": rl.readiness(),
+                    "plugins": NativePluginManager().readiness(),
+                    "feature_mapping": parity.get("feature_mapping", []),
+                    "missing_features": parity.get("missing_features", []),
+                    "implemented_features_count": parity.get("implemented_features_count", 0),
+                }
+                print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+            finally:
+                temp_runtime.close()
             return
         raise SystemExit("unsupported doctor command; use: aiask-agent doctor --full-hermes-native")
     parser = argparse.ArgumentParser(description="Run the AIASK Agent HTTP server.")

@@ -10,15 +10,15 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import time
-from collections.abc import Callable
-from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from ..app.sessions import SessionRun
 from ..route_auth import is_loopback, token_matches
-import logging
+from ..sessions.runs import _normalize_run_event
 
 logger = logging.getLogger(__name__)
 
@@ -43,8 +43,7 @@ def _ws_authorized(websocket: WebSocket, token: str | None) -> bool:
 
 def create_ws_router(
     *,
-    session_store: Any,
-    normalize_run_event: Callable[[dict[str, Any]], dict[str, Any]],
+    sessions: SessionRun,
     poll_interval: float = 0.5,
     heartbeat_interval: float = 15.0,
 ) -> APIRouter:
@@ -75,11 +74,11 @@ def create_ws_router(
             while True:
                 # list_run_events 是同步 SQLite 查询,放到线程池避免阻塞事件循环
                 events = await loop.run_in_executor(
-                    None, lambda: session_store.list_run_events(run_id, after_event_id=last_event_id)
+                    None, lambda: sessions.session_store.list_run_events(run_id, after_event_id=last_event_id)
                 )
                 if events:
                     for raw in events:
-                        event = normalize_run_event(raw)
+                        event = _normalize_run_event(raw)
                         try:
                             eid = int(event.get("id") or 0)
                             if eid > last_event_id:

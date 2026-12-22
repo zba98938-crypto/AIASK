@@ -160,7 +160,11 @@ def test_gateway_shutdown_failure_still_releases_shared_model(tmp_path, monkeypa
             events.append("start")
 
         def status(self):
-            return {"running": True}
+            return {
+                "running": True,
+                "state": "running",
+                "listeners": {"telegram": {"state": "running", "message_count": 5}},
+            }
 
         async def stop(self):
             events.append("stop")
@@ -168,6 +172,7 @@ def test_gateway_shutdown_failure_still_releases_shared_model(tmp_path, monkeypa
 
     monkeypatch.setattr(gateway_daemon, "GatewayDaemon", FakeDaemon)
     monkeypatch.setenv("AIASK_GATEWAY_DAEMON_ENABLED", "1")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "local-placeholder")
     monkeypatch.setenv("AIASK_AGENT_ENABLE_HERMES_FULL", "1")
     monkeypatch.setenv("AIASK_AGENT_CONTROL_TOKEN", "test-token")
     client = MockModelClient()
@@ -177,4 +182,102 @@ def test_gateway_shutdown_failure_still_releases_shared_model(tmp_path, monkeypa
         with TestClient(create_app(runtime=runtime)) as http:
             status = http.get("/v1/gateway/daemon/status", headers={"X-AIASK-Agent-Control-Token": "test-token"})
             assert status.json()["data"]["running"] is True
+            connectors = http.get("/v1/connectors?type=platform", headers={"X-AIASK-Agent-Control-Token": "test-token"})
+            telegram = next(row for row in connectors.json()["data"] if row["name"] == "telegram")
+            assert telegram["connected"] is True
+            assert telegram["metadata"]["message_count"] == 5
     assert events == ["start", "stop", "close"]
+
+
+def test_server_gateway_command_uses_explicit_dependencies(capsys, monkeypatch) -> None:
+    import json
+
+    from aiask_agent.gateway import GatewayRuntime
+    from aiask_agent.server import main
+
+    monkeypatch.setattr(GatewayRuntime, "status", lambda self: {"running": False})
+    main(["gateway", "status"])
+    assert json.loads(capsys.readouterr().out) == {"running": False}
+
+
+def test_server_entry_points_and_isolated_session_router(tmp_path) -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from aiask_agent import AgentRuntime, AgentSessionStore
+    from aiask_agent.app.composition import create_app
+    from aiask_agent.app.sessions import SessionRun
+    from aiask_agent.fallback_server import build_server
+    from aiask_agent.intents import ActionIntentStore
+    from aiask_agent.models.client import MockModelClient
+    from aiask_agent.request_context import request_user_id_from_payload
+    from aiask_agent.route_auth import Auth
+    from aiask_agent.routes.run_history import create_run_history_router
+    from aiask_agent import server
+
+    assert server.create_app is create_app
+    assert server.build_server is build_server
+    runtime = AgentRuntime(session_store=AgentSessionStore(tmp_path / "state.sqlite3"), model_client=MockModelClient())
+    auth = Auth(
+        runtime=runtime,
+        build_full_runtime=lambda: None,
+        request_user_id_from_payload=request_user_id_from_payload,
+    )
+    sessions = SessionRun(runtime=runtime, intent_store=ActionIntentStore(tmp_path / "intents.sqlite3"))
+    app = FastAPI()
+    app.include_router(create_run_history_router(auth=auth, sessions=sessions))
+    try:
+        result = asyncio.run(runtime.run([{"role": "user", "content": "hello"}]))
+        with TestClient(app) as http:
+            response = http.get("/v1/runs")
+            assert response.status_code == 200
+            assert response.json()["data"][0]["run_id"] == result.run_id
+            assert http.get("/v1/ai/status").status_code == 404
+    finally:
+        runtime.close()
+
+
+def test_cancellation_during_model_call_matches_run_and_response(tmp_path) -> None:
+    from aiask_agent import AgentRuntime, AgentSessionStore
+    from aiask_agent.models.client import ModelResponse
+
+    store = AgentSessionStore(tmp_path / "state.sqlite3")
+
+    class CancelDuringCompletion:
+        async def complete(self, **kwargs):
+            run = store.list_runs(limit=1)[0]
+            store.update_run(run["run_id"], status="cancelled", payload=run["payload"])
+            return ModelResponse(content="late reply")
+
+    runtime = AgentRuntime(session_store=store, model_client=CancelDuringCompletion())
+    try:
+        result = asyncio.run(runtime.run([{"role": "user", "content": "hello"}]))
+        assert result.status == "cancelled"
+        assert not any(item["event"] in {"run.completed", "model.delta"} for item in result.audit_events)
+        assert "late reply" not in [message.get("content") for message in store.get_messages(result.session_id)]
+        assert store.get_response(result.response_id)["status"] == result.status
+        assert store.get_run(result.run_id)["status"] == result.status
+        assert store.get_run(result.run_id)["payload"]["status"] == result.status
+    finally:
+        runtime.close()
+
+
+def test_response_and_chat_streams_are_served_from_the_same_runtime(tmp_path) -> None:
+    from fastapi.testclient import TestClient
+
+    from aiask_agent import AgentRuntime, AgentSessionStore
+    from aiask_agent.models.client import MockModelClient
+    from aiask_agent.server import create_app
+
+    store = AgentSessionStore(tmp_path / "state.sqlite3")
+    runtime = AgentRuntime(session_store=store, model_client=MockModelClient())
+    with TestClient(create_app(runtime=runtime)) as http:
+        response = http.post("/v1/responses", json={"input": "hello", "stream": True})
+        assert response.headers["content-type"].startswith("text/event-stream")
+        assert "event: response.completed" in response.text
+        assert response.text.endswith("data: [DONE]\n\n")
+        chat = http.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "hello"}], "stream": True})
+        assert chat.headers["content-type"].startswith("text/event-stream")
+        assert "chat.completion.chunk" in chat.text
+        assert chat.text.endswith("data: [DONE]\n\n")
+        assert len(store.list_runs(status="completed")) == 2

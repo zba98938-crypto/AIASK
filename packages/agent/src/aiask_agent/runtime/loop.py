@@ -489,11 +489,18 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
                         "tool_call_count": len(model_response.tool_calls),
                     },
                 )
+                total_usage = self._merge_usage(total_usage, model_response.usage)
+                # Cancellation can arrive while the model is awaiting its response.
+                # Do not start the returned tools or persist a late assistant turn.
+                if self._run_cancel_requested(run_id):
+                    status = "cancelled"
+                    final_content = final_content or "Agent run cancelled."
+                    emit("run.cancelled", {"reason": "cancel_requested"})
+                    break
                 if model_response.content:
                     emit("model.delta", {"iteration": iteration, "content": model_response.content})
                 elif not model_response.tool_calls:
                     emit("model.empty_response", {"iteration": iteration})
-                total_usage = self._merge_usage(total_usage, model_response.usage)
                 assistant_message = {
                     "role": "assistant",
                     "content": model_response.content,
@@ -859,7 +866,7 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
                 final_content = "AIASK model returned an empty response."
                 emit("response.fallback", {"reason": "empty_model_response"})
 
-        if status != "failed":
+        if status not in {"failed", "cancelled"}:
             emit("run.completed", {"status": status})
         try:
             for plugin_event in await self.plugin_manager.on_session_end(session_id=sid, run_id=run_id, status=status):
@@ -920,9 +927,10 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
             result.audit_events = audit_events
             result.events = persisted_events
             payload = final_payload()
-        self.session_store.save_response(response_id, sid, payload)
-        # Do not clobber a cancellation recorded while the run was in flight.
+        # Finalization hooks may also yield to a pending cancellation request.
         if status != "cancelled" and self._run_cancel_requested(run_id):
-            status = "cancelled"
-        self.session_store.update_run(run_id, status=status, payload=payload)
+            result.status = "cancelled"
+            payload = final_payload()
+        self.session_store.save_response(response_id, sid, payload)
+        self.session_store.update_run(run_id, status=result.status, payload=payload)
         return result

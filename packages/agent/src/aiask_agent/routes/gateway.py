@@ -1,16 +1,14 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .action_intents import create_external_action_intent_payload
+from ..app.plugins import PluginGateway
+from ..route_auth import Auth
 from ..sessions.utils import redact_audit_text, sanitize_for_audit, sanitize_public_response
-
-
-FullToolCall = Callable[[Request, str, dict[str, Any]], Any]
+from .action_intents import create_external_action_intent_payload
 
 
 def _public_gateway_payload(value: Any) -> Any:
@@ -19,31 +17,20 @@ def _public_gateway_payload(value: Any) -> Any:
 
 def create_gateway_router(
     *,
-    require_api: Callable[[Request], Any],
-    require_full: Callable[[Request], Any],
-    full_tool_call: FullToolCall,
-    intent_store: Any,
-    session_store: Any,
-    gateway_runtime_factory: Callable[[], Any],
-    message_store_factory: Callable[[], Any],
-    directory_store_factory: Callable[[], Any],
-    config_store_factory: Callable[[], Any],
-    delivery_router_factory: Callable[..., Any],
-    adapter_for: Callable[[Any], Any],
-    normalize_platform: Callable[[str | None], str],
-    gateway_daemon_status_payload: Callable[[], dict[str, Any]],
+    auth: Auth,
+    plugin_gateway: PluginGateway,
 ) -> APIRouter:
     router = APIRouter()
 
     @router.get("/v1/gateway/status")
     async def gateway_status_api(request: Request) -> dict[str, Any]:
-        require_full(request)
-        return _public_gateway_payload(gateway_runtime_factory().status())
+        auth.require_full(request)
+        return _public_gateway_payload(plugin_gateway.gateway.runtime().status())
 
     @router.get("/v1/gateway/platforms")
     async def gateway_platforms_api(request: Request) -> dict[str, Any]:
-        require_full(request)
-        return {"object": "list", "data": _public_gateway_payload(gateway_runtime_factory().list_platforms()), "secrets_redacted": True}
+        auth.require_full(request)
+        return {"object": "list", "data": _public_gateway_payload(plugin_gateway.gateway.runtime().list_platforms()), "secrets_redacted": True}
 
     @router.get("/v1/gateway/pairing")
     async def gateway_pairing_status_api(
@@ -52,7 +39,7 @@ def create_gateway_router(
         user_id: str | None = None,
         session_id: str | None = None,
     ) -> dict[str, Any]:
-        result = await full_tool_call(
+        result = await plugin_gateway.full_tool_call(
             request,
             "agent_gateway_pairing",
             {
@@ -75,13 +62,13 @@ def create_gateway_router(
     @router.post("/v1/gateway/pairing")
     async def gateway_pairing_create_api(request: Request) -> dict[str, Any]:
         payload = dict(await request.json() or {})
-        require_full(request)
+        auth.require_full(request)
         action = str(payload.get("action") or "create").strip().lower() or "create"
         if action != "create":
             raise HTTPException(400, detail=f"unsupported gateway pairing action: {action}")
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="gateway.pairing_create",
             params={
                 "action": "create",
@@ -98,24 +85,24 @@ def create_gateway_router(
 
     @router.get("/v1/gateway/messages")
     async def gateway_messages_api(request: Request, platform: str | None = None, limit: int = 100) -> dict[str, Any]:
-        require_full(request)
-        return {"object": "list", "data": _public_gateway_payload(message_store_factory().list(platform=platform, limit=limit)), "secrets_redacted": True}
+        auth.require_full(request)
+        return {"object": "list", "data": _public_gateway_payload(plugin_gateway.gateway.message_store().list(platform=platform, limit=limit)), "secrets_redacted": True}
 
     @router.get("/v1/gateway/directory")
     async def gateway_directory_api(request: Request, platform: str | None = None, kind: str | None = None, limit: int = 200) -> dict[str, Any]:
-        require_full(request)
-        return {"object": "list", "data": _public_gateway_payload(directory_store_factory().list(platform=platform, kind=kind, limit=limit)), "secrets_redacted": True}
+        auth.require_full(request)
+        return {"object": "list", "data": _public_gateway_payload(plugin_gateway.gateway.directory_store().list(platform=platform, kind=kind, limit=limit)), "secrets_redacted": True}
 
     @router.post("/v1/gateway/directory/refresh")
     async def gateway_directory_refresh_api(request: Request) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         raw_body = await request.body()
         payload = json.loads(raw_body.decode("utf-8")) if raw_body else {}
         if not isinstance(payload, dict):
             raise HTTPException(400, detail="directory refresh payload must be a JSON object")
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="gateway.directory_refresh",
             params={"action": "refresh"},
             request_payload=payload,
@@ -127,11 +114,11 @@ def create_gateway_router(
 
     @router.post("/v1/gateway/send")
     async def gateway_send_api(request: Request) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         payload = dict(await request.json() or {})
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="gateway.send_message",
             params={
                 "platform": str(payload.get("platform") or "local"),
@@ -151,11 +138,11 @@ def create_gateway_router(
 
     @router.post("/v1/gateway/direct-deliver")
     async def gateway_direct_deliver_api(request: Request) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         payload = dict(await request.json() or {})
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="gateway.direct_deliver",
             params={
                 "platform": str(payload.get("platform") or "local"),
@@ -175,14 +162,14 @@ def create_gateway_router(
 
     @router.post("/v1/gateway/messages/{message_id}/retry")
     async def gateway_retry_api(request: Request, message_id: str) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         raw_body = await request.body()
         payload = json.loads(raw_body.decode("utf-8")) if raw_body else {}
         if not isinstance(payload, dict):
             raise HTTPException(400, detail="retry payload must be a JSON object")
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="gateway.retry",
             params={
                 "message_id": str(message_id or ""),
@@ -198,15 +185,15 @@ def create_gateway_router(
 
     @router.post("/v1/gateway/platforms/{platform}/start")
     async def gateway_platform_start_api(request: Request, platform: str) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         raw_body = await request.body()
         payload = json.loads(raw_body.decode("utf-8")) if raw_body else {}
         if not isinstance(payload, dict):
             raise HTTPException(400, detail="platform start payload must be a JSON object")
-        normalized = normalize_platform(platform)
+        normalized = plugin_gateway.gateway.normalize_platform(platform)
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="gateway.platform_start",
             params={"platform": normalized},
             request_payload={**payload, "platform": normalized},
@@ -218,15 +205,15 @@ def create_gateway_router(
 
     @router.post("/v1/gateway/platforms/{platform}/stop")
     async def gateway_platform_stop_api(request: Request, platform: str) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         raw_body = await request.body()
         payload = json.loads(raw_body.decode("utf-8")) if raw_body else {}
         if not isinstance(payload, dict):
             raise HTTPException(400, detail="platform stop payload must be a JSON object")
-        normalized = normalize_platform(platform)
+        normalized = plugin_gateway.gateway.normalize_platform(platform)
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="gateway.platform_stop",
             params={"platform": normalized},
             request_payload={**payload, "platform": normalized},
@@ -238,26 +225,26 @@ def create_gateway_router(
 
     @router.get("/v1/gateway/platforms/{platform}/health")
     async def gateway_platform_health_api(request: Request, platform: str) -> dict[str, Any]:
-        require_full(request)
-        status = config_store_factory().platform_status(normalize_platform(platform))
-        data = await adapter_for(status).health()
-        data["runtime"] = gateway_runtime_factory().runtime_status()
-        recent = message_store_factory().list(platform=platform, limit=20)
+        auth.require_full(request)
+        status = plugin_gateway.gateway.config_store().platform_status(plugin_gateway.gateway.normalize_platform(platform))
+        data = await plugin_gateway.gateway.adapter_for(status).health()
+        data["runtime"] = plugin_gateway.gateway.runtime().runtime_status()
+        recent = plugin_gateway.gateway.message_store().list(platform=platform, limit=20)
         data["last_inbound"] = next((item for item in recent if item.get("direction") == "inbound"), None)
         data["last_outbound"] = next((item for item in recent if item.get("direction") == "outbound"), None)
         return {"object": "gateway.platform_health", "data": _public_gateway_payload(data), "secrets_redacted": True}
 
     @router.post("/v1/gateway/webhooks/{platform}")
     async def gateway_webhook_api(request: Request, platform: str) -> dict[str, Any]:
-        require_api(request)
+        auth.require_api(request)
         raw_body = await request.body()
         payload = json.loads(raw_body.decode("utf-8")) if raw_body else {}
         if not isinstance(payload, dict):
             raise HTTPException(400, detail="webhook payload must be a JSON object")
         signature = request.headers.get("X-AIASK-Gateway-Signature") or request.headers.get("X-Hub-Signature-256")
-        status = config_store_factory().platform_status(normalize_platform(platform))
-        adapter_result = await adapter_for(status).handle_inbound(payload=payload, headers=dict(request.headers), body=raw_body)
-        item = delivery_router_factory(messages=message_store_factory()).record_inbound(
+        status = plugin_gateway.gateway.config_store().platform_status(plugin_gateway.gateway.normalize_platform(platform))
+        adapter_result = await plugin_gateway.gateway.adapter_for(status).handle_inbound(payload=payload, headers=dict(request.headers), body=raw_body)
+        item = plugin_gateway.gateway.delivery_router(messages=plugin_gateway.gateway.message_store()).record_inbound(
             platform=platform,
             payload=dict(adapter_result.get("payload") or payload),
             signature=signature,
@@ -268,7 +255,7 @@ def create_gateway_router(
 
     @router.get("/v1/gateway/daemon/status")
     async def gateway_daemon_status_api(request: Request) -> dict[str, Any]:
-        require_full(request)
-        return _public_gateway_payload(gateway_daemon_status_payload())
+        auth.require_full(request)
+        return _public_gateway_payload(plugin_gateway.gateway.daemon_status_payload())
 
     return router

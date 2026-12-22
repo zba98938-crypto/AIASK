@@ -24,11 +24,9 @@ class GatewayRouteFactories:
         self,
         *,
         runtime: AgentRuntime,
-        app: Any,
         daemon_getter: Callable[[], Any],
     ) -> None:
         self._runtime = runtime
-        self._app = app
         self._daemon_getter = daemon_getter
 
     def message_store(self) -> GatewayMessageStore:
@@ -70,7 +68,7 @@ class GatewayRouteFactories:
             mcp_aggregator=getattr(self._runtime, "_mcp_aggregator", None),
             plugin_manager=getattr(self._runtime, "_plugin_manager", None),
             gateway_config=GatewayConfigStore(),
-            gateway_daemon=getattr(self._app.state, "_daemon", None) if include_daemon and hasattr(self._app, "state") else None,
+            gateway_daemon=self._daemon_getter() if include_daemon else None,
         )
 
     def webhook_store(self) -> WebhookStore:

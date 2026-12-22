@@ -1,17 +1,15 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .action_intents import create_external_action_intent_payload
-from ..plugin_payloads import public_plugin_test_payload
-from ..plugin_runtime import _safe_slug
+from ..app.plugins import PluginGateway
+from ..plugin_payloads import plugin_self_test_payload, plugin_tools, public_plugin_test_payload
+from ..plugin_runtime import NativePluginManager, _safe_slug
+from ..route_auth import Auth
 from ..sessions.utils import sanitize_public_response
-
-
-FullToolCall = Callable[[Request, str, dict[str, Any]], Awaitable[dict[str, Any]]]
+from .action_intents import create_external_action_intent_payload
 
 
 def _public_control_payload(value: Any) -> Any:
@@ -46,21 +44,15 @@ def _plugin_tool_result_payload(*, object_name: str, result: dict[str, Any]) -> 
 
 def create_plugins_skills_router(
     *,
-    require_full: Callable[[Request], Any],
-    full_tool_call: FullToolCall,
-    intent_store: Any,
-    session_store: Any,
-    build_full_runtime: Callable[[], Any],
-    plugin_manager_factory: Callable[[], Any],
-    plugin_self_test_payload: Callable[[dict[str, Any], str], dict[str, Any]],
-    plugin_tools: Callable[[dict[str, Any]], list[dict[str, Any]]],
+    auth: Auth,
+    plugin_gateway: PluginGateway,
 ) -> APIRouter:
     router = APIRouter()
 
     @router.get("/v1/skills")
     async def skills(request: Request) -> dict[str, Any]:
-        require_full(request)
-        result = await build_full_runtime().tool_registry.call_tool("agent_skill_manage", {"action": "snapshot"})
+        auth.require_full(request)
+        result = await plugin_gateway.full_runtime_manager.build().tool_registry.call_tool("agent_skill_manage", {"action": "snapshot"})
         snapshot = dict(result.get("data") or {})
         rows = []
         for item in list(snapshot.get("skills") or []):
@@ -81,7 +73,7 @@ def create_plugins_skills_router(
 
     @router.post("/v1/skills")
     async def skill_create(request: Request) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         payload = await request.json()
         data = dict(payload or {})
         name = str(data.get("name") or "").strip()
@@ -90,8 +82,8 @@ def create_plugins_skills_router(
             data["description"] = description
             data["content"] = f"---\ndescription: {description}\n---\n\n# {name or 'Runtime Skill'}\n"
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="skill.install",
             params={"action": "install", **data},
             request_payload=data,
@@ -103,14 +95,14 @@ def create_plugins_skills_router(
 
     @router.patch("/v1/skills/{name}")
     async def skill_update(request: Request, name: str) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         payload = await request.json()
         data = dict(payload or {})
         if "enabled" in data and "content" not in data:
             params = {"action": "set_enabled", "name": name, "enabled": bool(data.get("enabled", True))}
             return create_external_action_intent_payload(
-                intent_store=intent_store,
-                session_store=session_store,
+                intent_store=plugin_gateway.intent_store,
+                session_store=plugin_gateway.session_store,
                 action="skill.set_enabled",
                 params=params,
                 request_payload={**data, "name": name},
@@ -125,8 +117,8 @@ def create_plugins_skills_router(
             data["content"] = f"---\ndescription: {description}\n---\n\n# {name}\n"
         params = {"action": "update", "name": name, **data}
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="skill.update",
             params=params,
             request_payload={**data, "name": name},
@@ -138,10 +130,10 @@ def create_plugins_skills_router(
 
     @router.delete("/v1/skills/{name}")
     async def skill_delete(request: Request, name: str) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="skill.uninstall",
             params={"action": "uninstall", "name": name},
             request_payload={"name": name},
@@ -153,21 +145,21 @@ def create_plugins_skills_router(
 
     @router.get("/v1/plugins")
     async def plugins(request: Request) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         return {
             "object": "list",
-            "data": _public_control_payload(plugin_manager_factory().list()),
+            "data": _public_control_payload(NativePluginManager().list()),
             "secrets_redacted": True,
         }
 
     @router.post("/v1/plugins")
     async def plugin_upsert(request: Request) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         payload = await request.json()
         data = dict(payload or {})
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="plugin.upsert",
             params={"action": "upsert", **data},
             request_payload=data,
@@ -179,12 +171,12 @@ def create_plugins_skills_router(
 
     @router.patch("/v1/plugins/{name}")
     async def plugin_toggle(request: Request, name: str) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         payload = dict(await request.json() or {})
         action = "enable" if bool(payload.get("enabled", True)) else "disable"
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action=f"plugin.{action}",
             params={"action": action, "name": name, **payload},
             request_payload={**payload, "name": name},
@@ -196,8 +188,8 @@ def create_plugins_skills_router(
 
     @router.post("/v1/plugins/{name}/tools/{tool}/test")
     async def plugin_tool_test(request: Request, name: str, tool: str) -> dict[str, Any]:
-        require_full(request)
-        manager = plugin_manager_factory()
+        auth.require_full(request)
+        manager = NativePluginManager()
         plugin = manager.get(name)
         if not plugin:
             raise HTTPException(404, detail=f"plugin not found: {name}")
@@ -220,7 +212,7 @@ def create_plugins_skills_router(
                 error=f"plugin tool wrapper name collision for {wrapped}",
                 error_code="PLUGIN_TOOL_NAME_COLLISION",
             )
-        full = build_full_runtime()
+        full = plugin_gateway.full_runtime_manager.build()
         if full.tool_registry.get(wrapped) is None:
             return public_plugin_test_payload(
                 object_name="plugin.tool_test",
@@ -241,8 +233,8 @@ def create_plugins_skills_router(
 
     @router.get("/v1/plugins/{name}/commands")
     async def plugin_commands(request: Request, name: str) -> dict[str, Any]:
-        require_full(request)
-        manager = plugin_manager_factory()
+        auth.require_full(request)
+        manager = NativePluginManager()
         if not manager.get(name):
             raise HTTPException(404, detail=f"plugin not found: {name}")
         return {
@@ -253,9 +245,9 @@ def create_plugins_skills_router(
 
     @router.post("/v1/plugins/{name}/commands/{command}/test")
     async def plugin_command_test(request: Request, name: str, command: str) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         payload = dict(await request.json() or {})
-        manager = plugin_manager_factory()
+        manager = NativePluginManager()
         plugin = manager.get(name)
         if not plugin:
             return public_plugin_test_payload(
@@ -281,7 +273,7 @@ def create_plugins_skills_router(
                 error=f"plugin command wrapper name collision for {wrapped}",
                 error_code="PLUGIN_COMMAND_NAME_COLLISION",
             )
-        full = build_full_runtime()
+        full = plugin_gateway.full_runtime_manager.build()
         if full.tool_registry.get(wrapped) is None:
             return public_plugin_test_payload(
                 object_name="plugin.command_test",

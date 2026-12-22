@@ -1,29 +1,25 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Awaitable, Callable
 from typing import Any
 
 from fastapi import APIRouter, Request
 
+from ..app.plugins import PluginGateway
 from ..capabilities import parity_summary
 from ..gateway import ADAPTERS
-from ..runtime import AgentRuntime
+from ..hermes_payloads import parity_live_evidence, redact_required_env
+from ..route_auth import Auth, hermes_full_enabled
+from .tools_catalog import build_tool_catalog_payload
 
 
 def create_health_router(
     *,
-    runtime: AgentRuntime,
-    build_full_runtime: Callable[[], AgentRuntime],
-    hermes_full_enabled: Callable[[], bool],
-    full_runtime_active: Callable[[], bool],
-    require_api: Callable[[Request], None],
-    tool_catalog_payload: Callable[[AgentRuntime], dict[str, Any]],
-    capabilities_payload: Callable[[Request], Awaitable[dict[str, Any]]],
-    redact_required_env: Callable[..., Any],
-    parity_live_evidence: Callable[[dict[str, Any]], dict[str, Any]],
+    auth: Auth,
+    plugin_gateway: PluginGateway,
 ) -> APIRouter:
     router = APIRouter()
+    runtime = plugin_gateway.runtime
 
     @router.get("/health")
     async def health() -> dict[str, Any]:
@@ -31,7 +27,7 @@ def create_health_router(
 
     @router.get("/health/detailed")
     async def health_detailed() -> dict[str, Any]:
-        parity_names = build_full_runtime().tool_registry.names() if hermes_full_enabled() else runtime.tool_registry.names()
+        parity_names = plugin_gateway.full_runtime_manager.build().tool_registry.names() if hermes_full_enabled() else runtime.tool_registry.names()
         parity = parity_summary(parity_names, env=dict(os.environ), gateway_adapters=ADAPTERS.keys())
         return {
             "status": "ok",
@@ -51,7 +47,7 @@ def create_health_router(
             "hermes": {
                 "mode": "aiask_native",
                 "full_mode_enabled": hermes_full_enabled(),
-                "full_mode_active": full_runtime_active(),
+                "full_mode_active": plugin_gateway.full_runtime_manager.active(),
                 "parity": redact_required_env(
                     parity,
                     redact_sensitive_names=True,
@@ -69,18 +65,18 @@ def create_health_router(
 
     @router.get("/v1/capabilities/parity")
     async def capabilities_parity(request: Request) -> dict[str, Any]:
-        require_api(request)
-        selected = build_full_runtime() if hermes_full_enabled() else runtime
+        auth.require_api(request)
+        selected = plugin_gateway.full_runtime_manager.build() if hermes_full_enabled() else runtime
         return parity_summary(selected.tool_registry.names(), env=dict(os.environ), gateway_adapters=ADAPTERS.keys())
 
     @router.get("/v1/tools")
     async def tools(request: Request) -> dict[str, Any]:
-        require_api(request)
-        return tool_catalog_payload(runtime)
+        auth.require_api(request)
+        return build_tool_catalog_payload(runtime)
 
     @router.get("/v1/capabilities")
     async def capabilities(request: Request) -> dict[str, Any]:
-        require_api(request)
-        return await capabilities_payload(request)
+        auth.require_api(request)
+        return await plugin_gateway.capabilities_payload(request)
 
     return router
