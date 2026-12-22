@@ -51,6 +51,9 @@ def finalize_gate_report(*args, **kwargs):
 
 
 def gate_0_structural(*args, **kwargs):
+    from ..runtime.composition import compatibility_providers
+    if "dsl_compiler" not in kwargs:
+        kwargs["dsl_compiler"] = compatibility_providers().strategy_dsl_compiler
     return _quality_gate_export("gate_0_structural")(*args, **kwargs)
 
 
@@ -59,10 +62,16 @@ async def gate_1_fast_screen(*args, **kwargs):
 
 
 async def run_gated_filter(*args, **kwargs):
+    from ..runtime.composition import compatibility_providers
+    if "dsl_compiler" not in kwargs:
+        kwargs["dsl_compiler"] = compatibility_providers().strategy_dsl_compiler
     return await _quality_gate_export("run_gated_filter")(*args, **kwargs)
 
 
 async def run_gated_submission_pipeline(*args, **kwargs):
+    from ..runtime.composition import compatibility_providers
+    if "dsl_compiler" not in kwargs:
+        kwargs["dsl_compiler"] = compatibility_providers().strategy_dsl_compiler
     return await _quality_gate_export("run_gated_submission_pipeline")(*args, **kwargs)
 
 

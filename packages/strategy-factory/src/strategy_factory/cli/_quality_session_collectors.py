@@ -94,7 +94,12 @@ async def _run_strategy_factory_once(
         )
     started_monotonic = time.monotonic()
     started_at = _iso_now()
-    raw_result = await runner._execute_cycle()
+    try:
+        raw_result = await runner._execute_cycle()
+    finally:
+        close = getattr(runner, "aclose", None)
+        if callable(close):
+            await close()
     normalized = factory_mod._normalize_cycle_result(
         raw_result,
         elapsed_seconds=time.monotonic() - started_monotonic,
@@ -150,20 +155,6 @@ async def _run_factor_mining_once(
     candidate_count = max(1, min(candidate_count, 30))
     evolution_generations = max(0, min(evolution_generations, 5))
     started_at = _iso_now()
-    def _clear_factor_research_cache() -> bool:
-        try:
-            from strategy_factory.application.research.factor_research import (
-                FactorResearchBuilder,
-            )
-
-            clear = getattr(FactorResearchBuilder, "_cache_clear", None)
-            if callable(clear):
-                clear()
-                return True
-        except Exception as exc:  # noqa: BLE001 - cache invalidation must not fail the round
-            LOGGER.debug("Factor research cache clear failed: %s", exc)
-        return False
-
     def _compact_strict_candidate_results(rows: Any, *, limit: int = 5) -> list[dict[str, Any]]:
         compact: list[dict[str, Any]] = []
         for row in list(rows or [])[: max(0, limit)]:
@@ -243,7 +234,8 @@ async def _run_factor_mining_once(
             evolution_generations=evolution_generations,
         )
         maintenance_result = await _run_post_mining_maintenance(runtime)
-        cache_cleared = _clear_factor_research_cache()
+        # Each following quality run creates its own research builder and empty pool cache.
+        cache_cleared = False
         quality_summary = dict((result or {}).get("quality_summary") or {})
         quarantine_reappraisal = dict((result or {}).get("quarantine_reappraisal") or {})
         strict_candidate_results = _compact_strict_candidate_results(
@@ -272,6 +264,7 @@ async def _run_factor_mining_once(
                 },
                 "maintenance": maintenance_result,
                 "factor_research_cache_cleared": cache_cleared,
+                "factor_research_cache_scope": "per_runtime",
                 "quality_reject_reasons": dict(quality_summary.get("reject_reasons") or {}),
                 "strict_candidate_results": strict_candidate_results,
                 "pool_size": int((result or {}).get("pool_size") or 0),

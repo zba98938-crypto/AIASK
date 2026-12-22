@@ -156,19 +156,14 @@ def _load_strategy_factory_runtime_kwargs(db: Any | None = None) -> dict[str, An
     )
 
     ensure_default_runtime_services()
-    return build_scheduler_runtime_kwargs(db=db)
+    from ..runtime.composition import compatibility_providers
+
+    return build_scheduler_runtime_kwargs(db=db, providers=compatibility_providers())
 
 
-def _build_scheduler():
-    _configure_runtime_env()
+def _build_scheduler(runtime_kwargs):
     from strategy_factory.api import get_strategy_factory_scheduler
-    from strategy_factory.api.runtime import build_scheduler_runtime_kwargs
-    from strategy_factory.runtime.default_bootstrap import (
-        ensure_default_runtime_services,
-    )
-
-    ensure_default_runtime_services()
-    return get_strategy_factory_scheduler(**build_scheduler_runtime_kwargs())
+    return get_strategy_factory_scheduler(**runtime_kwargs)
 
 
 class StrategyFactoryRunner:
@@ -195,6 +190,8 @@ class StrategyFactoryRunner:
         self.dispatch_shard_size = max(1, int(dispatch_shard_size or 0)) if dispatch_shard_size else None
         self.dispatch_default_universe = bool(dispatch_default_universe)
         self.dispatch_default_universe_limit = dispatch_default_universe_limit
+        self._runtime_kwargs = None
+        self._scheduler = None
         self._run_count = 0
         self._success_count = 0
         self._partial_count = 0
@@ -203,8 +200,11 @@ class StrategyFactoryRunner:
         self._pending_batch_dispatch: str | None = None
 
     async def _execute_cycle(self) -> dict[str, Any]:
-        runtime_kwargs = _load_strategy_factory_runtime_kwargs()
-        scheduler = _build_scheduler()
+        if self._scheduler is None:
+            self._runtime_kwargs = _load_strategy_factory_runtime_kwargs()
+            self._scheduler = _build_scheduler(self._runtime_kwargs)
+        runtime_kwargs = self._runtime_kwargs
+        scheduler = self._scheduler
         if self.dispatch_run:
             return await self._execute_dispatch_run_batch(scheduler, runtime_kwargs)
         await self._claim_queued_dispatch(runtime_kwargs)
@@ -220,6 +220,12 @@ class StrategyFactoryRunner:
             result,
             elapsed_seconds=(datetime.now().astimezone() - started).total_seconds(),
         )
+
+    async def aclose(self):
+        scheduler, self._scheduler = self._scheduler, None
+        self._runtime_kwargs = None
+        if scheduler is not None and callable(getattr(scheduler, "shutdown", None)):
+            await scheduler.shutdown()
 
     async def _claim_queued_dispatch(self, runtime_kwargs: dict[str, Any]) -> dict[str, Any] | None:
         db_provider = runtime_kwargs.get("db_provider")
@@ -438,7 +444,10 @@ async def _run_async(args: argparse.Namespace) -> int:
         dispatch_default_universe_limit=args.dispatch_default_universe_limit,
     )
     if args.once:
-        result = await runner.run_once()
+        try:
+            result = await runner.run_once()
+        finally:
+            await runner.aclose()
         from strategy_factory.api.runner_result import write_runner_result
 
         write_runner_result("strategy_factory", result)
@@ -456,7 +465,10 @@ async def _run_async(args: argparse.Namespace) -> int:
             "partial", "partial_infra", "partial_llm", "degraded", "blocked", "skipped",
         } else 1
 
-    await runner.run_forever()
+    try:
+        await runner.run_forever()
+    finally:
+        await runner.aclose()
     return 0
 
 

@@ -19,11 +19,6 @@ from .sector_taxonomy import normalize_sector_labels
 logger = logging.getLogger(__name__)
 
 
-def get_sentiment_analyzer():
-    from ..infrastructure.mcp_services import get_sentiment_analyzer as _get_sentiment_analyzer
-
-    return _get_sentiment_analyzer()
-
 class DataCollector:
     """汇总每日市场数据快照。"""
 
@@ -406,15 +401,13 @@ class DataCollector:
 
     def _get_sentiment_analyzer(self):
         if self._sentiment_analyzer_factory is None:
-            self._sentiment_analyzer_factory = get_sentiment_analyzer
+            raise RuntimeError("missing_provider=sentiment_analyzer")
         return self._sentiment_analyzer_factory()
 
     async def _load_index_klines(self, code: str, *, limit: int = 60) -> List[dict]:
         provider = self._index_kline_provider
         if provider is None:
-            from ..infrastructure.mcp_services import get_index_kline_provider
-
-            provider = get_index_kline_provider()
+            return []
         result = provider(code, limit=limit)
         if hasattr(result, "__await__"):
             result = await result

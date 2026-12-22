@@ -253,7 +253,7 @@ async def test_deleted_strategy_does_not_delete_attempt_history(db):
 
 
 @pytest.mark.asyncio
-async def test_both_provider_adapters_preserve_partial_unknown_counts(monkeypatch):
+async def test_both_provider_adapters_preserve_partial_unknown_counts():
     from akshare_mcp.adapters.signal_tracker.provider import (
         AKShareSignalTrackerProvider,
     )
@@ -263,8 +263,11 @@ async def test_both_provider_adapters_preserve_partial_unknown_counts(monkeypatc
                "transitions_reason": "lifecycle_scan_partial_writes_unknown"}
     async def scan(*args):
         return payload
-    monkeypatch.setattr(provider_adapters, "get_strategy_lifecycle_scan_runner", lambda: scan)
-    canonical = await provider_adapters.LegacySignalTrackerProvider(object()).run_lifecycle_scan(object(), [])
+    from strategy_factory.api.runtime import RuntimeProviders
+    provider = provider_adapters.LegacySignalTrackerProvider(
+        object(), providers=RuntimeProviders(strategy_lifecycle_scan_runner=scan),
+    )
+    canonical = await provider.run_lifecycle_scan(object(), [])
     legacy = await AKShareSignalTrackerProvider(SimpleNamespace(_run_lifecycle_scan=scan)).run_lifecycle_scan(object(), [])
     assert canonical == payload
     assert legacy == payload

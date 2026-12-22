@@ -127,7 +127,6 @@ from ..domain.targets import (
     _normalize_research_task_contract,
     _normalize_target_codes,
 )
-from ..infrastructure.mcp_services import get_autonomy_lifecycle_runtime, get_runtime_warmup_runner
 
 if TYPE_CHECKING:
     from ..contracts.factory import (
@@ -147,44 +146,6 @@ try:
     _MARKET_TIMEZONE = ZoneInfo(_MARKET_TIMEZONE_NAME)
 except Exception:
     _MARKET_TIMEZONE = timezone(timedelta(hours=8))
-
-_FALLBACK_AUTONOMY_PHASE_ORDER = (
-    "prepared",
-    "generating",
-    "reviewing",
-    "recording",
-    "submitting",
-    "completed",
-)
-
-
-def _summarize_autonomy_lifecycle_fallback(lifecycle: Optional[dict[str, Any]]) -> dict[str, Any]:
-    payload = dict(lifecycle or {})
-    return {
-        "state": payload.get("state"),
-        "current_phase": payload.get("current_phase"),
-        "failed_phase": payload.get("failed_phase"),
-        "terminal_phase": payload.get("terminal_phase"),
-        "phase_status_counts": dict(payload.get("phase_status_counts") or {}),
-        "completed_phase_count": int(payload.get("completed_phase_count") or 0),
-        "event_count": int(payload.get("event_count") or len(payload.get("events") or [])),
-        "phase_order": list(payload.get("phase_order") or _FALLBACK_AUTONOMY_PHASE_ORDER),
-    }
-
-
-def _load_autonomy_lifecycle_runtime():
-    try:
-        return get_autonomy_lifecycle_runtime()
-    except Exception:
-        return SimpleNamespace(
-            AUTONOMY_PHASE_ORDER=_FALLBACK_AUTONOMY_PHASE_ORDER,
-            summarize_autonomy_lifecycle=_summarize_autonomy_lifecycle_fallback,
-        )
-
-
-_AUTONOMY_LIFECYCLE_RUNTIME = _load_autonomy_lifecycle_runtime()
-AUTONOMY_PHASE_ORDER = _AUTONOMY_LIFECYCLE_RUNTIME.AUTONOMY_PHASE_ORDER
-summarize_autonomy_lifecycle = _AUTONOMY_LIFECYCLE_RUNTIME.summarize_autonomy_lifecycle
 
 def _extract_event_context(*args, **kwargs):
     return _local_extract_event_context(*args, **kwargs)
@@ -3035,8 +2996,8 @@ class _StrategyFactorySchedulerLoopMixin:
                         request_is_compatibility_failure=self._request_is_compatibility_failure,
                         request_is_empty_200_response=self._request_is_empty_200_response,
                         normalize_external_request_status=self._normalize_external_request_status,
-                        summarize_autonomy_lifecycle=summarize_autonomy_lifecycle,
-                        autonomy_phase_order=AUTONOMY_PHASE_ORDER,
+                        summarize_autonomy_lifecycle=self._lifecycle.summarize_autonomy_lifecycle,
+                        autonomy_phase_order=self._lifecycle.AUTONOMY_PHASE_ORDER,
                     )
                 )
                 async with _agg_lock:
@@ -3149,6 +3110,8 @@ class _StrategyFactorySchedulerLoopMixin:
 
         async def run_once(self, db=None, *, execution_mode=None, dispatch_id: Optional[str] = None, target_codes: Optional[list[str]] = None) -> dict:
             """执行一次完整的策略工厂流程。"""
+            if self.dependencies is not None:
+                self.dependencies.check_cancelled()
             current_loop = asyncio.get_running_loop()
             run_once_lock = self._get_run_once_task_lock()
             async with run_once_lock:

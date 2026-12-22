@@ -31,7 +31,6 @@ from ..domain.constants import (
 )
 from ..domain.strategy_profile import infer_candidate_strategy_profile
 from ..domain.targets import _build_task_signature, _normalize_research_task_contract, _normalize_target_codes
-from ..infrastructure.mcp_services import build_strategy_vector_profile, get_factor_pool_gateway
 
 if TYPE_CHECKING:
     from ..contracts.factory import FactorPoolGateway, IncubationGateway, RiskGateway, ValidationGateway
@@ -110,12 +109,20 @@ class _StrategySubmitterHelpersMixin:
             if self._incubation_gateway is None:
                 from ..infrastructure.runtime_adapters import IncubationGatewayImpl
 
-                self._incubation_gateway = IncubationGatewayImpl()
+                service = self.providers.strategy_incubation_service_factory
+                pipeline = self.providers.strategy_incubation_pipeline_service_factory
+                self._incubation_gateway = IncubationGatewayImpl(
+                    service() if service is not None else None,
+                    pipeline() if pipeline is not None else None,
+                )
             return self._incubation_gateway
 
         def _get_factor_pool_gateway(self) -> "FactorPoolGateway":
             if getattr(self, "_factor_pool_gateway", None) is None:
-                self._factor_pool_gateway = get_factor_pool_gateway()
+                factory = self.providers.factor_pool_gateway
+                if factory is None or (gateway := factory()) is None:
+                    raise RuntimeError("missing_provider=factor_pool_gateway")
+                self._factor_pool_gateway = gateway
             return self._factor_pool_gateway
 
         @staticmethod

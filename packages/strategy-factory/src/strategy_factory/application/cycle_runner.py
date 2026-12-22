@@ -9,7 +9,10 @@ import inspect
 import os
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .factory_scheduler import StrategyFactoryScheduler
 
 from ._cycle_success_summary import build_success_run_summary
 from .factory_market_views import build_research_window_status
@@ -722,7 +725,8 @@ class FactoryCycleRunner:
                         (entry.get("error_message") or "")[:200],
                     )
 
-            collector = factory_pkg.DataCollector()
+            build_collector = getattr(scheduler, "_build_collector", None)
+            collector = build_collector(factory_pkg) if callable(build_collector) else factory_pkg.DataCollector()
             snapshot = await collector.collect(db)
             snapshot["factory_run_id"] = results["run_id"]
             snapshot["trace_id"] = trace_id

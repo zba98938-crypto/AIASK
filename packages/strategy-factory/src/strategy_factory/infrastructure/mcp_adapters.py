@@ -418,9 +418,9 @@ class MCPFactorResearchGatewayImpl:
         if scheduler is None:
             raise _provider_error("factor_research_gateway")
         if builder is None:
-            from ..application.factor_research import FactorResearchBuilder
+            from ..application.research.factor_research_builder import FactorResearchBuilder
 
-            builder = FactorResearchBuilder
+            builder = FactorResearchBuilder(scheduler=scheduler)
         self._scheduler = scheduler
         self._builder = builder
 

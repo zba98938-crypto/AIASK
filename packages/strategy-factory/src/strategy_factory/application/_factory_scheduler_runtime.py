@@ -53,7 +53,6 @@ from .run_models import (
 )
 from .utils import _extract_event_context as _local_extract_event_context
 from ..domain.targets import _extract_target_codes_from_payload, _normalize_target_codes
-from ..infrastructure.mcp_services import get_autonomy_lifecycle_runtime, get_runtime_warmup_runner
 
 if TYPE_CHECKING:
     from ..contracts.factory import (
@@ -73,53 +72,6 @@ try:
     _MARKET_TIMEZONE = ZoneInfo(_MARKET_TIMEZONE_NAME)
 except Exception:
     _MARKET_TIMEZONE = timezone(timedelta(hours=8))
-
-_FALLBACK_AUTONOMY_PHASE_ORDER = (
-    "prepared",
-    "generating",
-    "reviewing",
-    "recording",
-    "submitting",
-    "completed",
-)
-
-_RUNTIME_PROVIDER_ERROR = (
-    "strategy-factory requires runtime providers for full cycle execution; "
-    "pass db_provider=... and runtime_adapters=... or configure the AKShare runtime bridge"
-)
-
-
-def _runtime_provider_error(provider: str, exc: BaseException) -> RuntimeError:
-    return RuntimeError(f"{_RUNTIME_PROVIDER_ERROR}; missing_provider={provider}")
-
-
-def _summarize_autonomy_lifecycle_fallback(lifecycle: Optional[dict[str, Any]]) -> dict[str, Any]:
-    payload = dict(lifecycle or {})
-    return {
-        "state": payload.get("state"),
-        "current_phase": payload.get("current_phase"),
-        "failed_phase": payload.get("failed_phase"),
-        "terminal_phase": payload.get("terminal_phase"),
-        "phase_status_counts": dict(payload.get("phase_status_counts") or {}),
-        "completed_phase_count": int(payload.get("completed_phase_count") or 0),
-        "event_count": int(payload.get("event_count") or len(payload.get("events") or [])),
-        "phase_order": list(payload.get("phase_order") or _FALLBACK_AUTONOMY_PHASE_ORDER),
-    }
-
-
-def _load_autonomy_lifecycle_runtime():
-    try:
-        return get_autonomy_lifecycle_runtime()
-    except Exception:
-        return SimpleNamespace(
-            AUTONOMY_PHASE_ORDER=_FALLBACK_AUTONOMY_PHASE_ORDER,
-            summarize_autonomy_lifecycle=_summarize_autonomy_lifecycle_fallback,
-        )
-
-
-_AUTONOMY_LIFECYCLE_RUNTIME = _load_autonomy_lifecycle_runtime()
-AUTONOMY_PHASE_ORDER = _AUTONOMY_LIFECYCLE_RUNTIME.AUTONOMY_PHASE_ORDER
-summarize_autonomy_lifecycle = _AUTONOMY_LIFECYCLE_RUNTIME.summarize_autonomy_lifecycle
 
 def _extract_event_context(*args, **kwargs):
     return _local_extract_event_context(*args, **kwargs)
@@ -159,15 +111,20 @@ class _StrategyFactorySchedulerRuntimeMixin:
         def _load_db(self):
             if callable(self._db_provider):
                 return self._db_provider()
-            from ..infrastructure.mcp_services import get_db_provider
-
-            return get_db_provider()()
+            raise RuntimeError("strategy-factory requires runtime providers for full cycle execution; missing_provider=db_provider")
 
         def _adapt_gateway_repository(self, db):
             runtime_repo = getattr(self._runtime_adapters, "repository", None) if self._runtime_adapters is not None else None
             if runtime_repo is not None and getattr(runtime_repo, "raw", None) is db:
                 return runtime_repo
             return db
+
+        def _build_collector(self, factory_pkg):
+            sentiment = self.providers.sentiment_analyzer
+            kwargs = {"index_kline_provider": self.providers.index_kline_provider}
+            if sentiment is not None:
+                kwargs["sentiment_analyzer_factory"] = lambda: sentiment
+            return self._call_factory_with_supported_kwargs(factory_pkg.DataCollector, kwargs)
 
         def _build_deduplicator(self, factory_pkg):
             deduplicator_cls = factory_pkg.Deduplicator
@@ -178,7 +135,7 @@ class _StrategyFactorySchedulerRuntimeMixin:
 
         def _build_submitter(self, factory_pkg):
             submitter_cls = factory_pkg.StrategySubmitter
-            kwargs = {}
+            kwargs = {"providers": self.providers}
             if self._validation_gateway is not None:
                 kwargs["validation_gateway"] = self._validation_gateway
             if self._risk_gateway is not None:
@@ -219,16 +176,17 @@ class _StrategyFactorySchedulerRuntimeMixin:
                     "schedules": [],
                 }
 
-            from . import factory_scheduler as scheduler_module
-
-            runner = scheduler_module.get_runtime_warmup_runner()
+            runner = self.providers.runtime_warmup_runner
+            if runner is None:
+                raise RuntimeError("strategy-factory requires runtime providers for full cycle execution; missing_provider=runtime_warmup_runner")
             try:
-                return await runner(
+                result = runner(
                     task_type=FACTORY_STARTUP_WARMUP_TASK_TYPE,
                     force=FACTORY_STARTUP_WARMUP_FORCE,
                     limit=FACTORY_STARTUP_WARMUP_LIMIT,
                     source="strategy_factory",
                 )
+                return await result if inspect.isawaitable(result) else result
             except Exception as exc:
                 return {
                     "ok": False,

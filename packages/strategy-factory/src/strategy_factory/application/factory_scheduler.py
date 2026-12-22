@@ -18,7 +18,6 @@ from ..domain.constants import (
     AUTONOMY_CANDIDATES_PER_TASK,
     AUTONOMY_STARTUP_DELAY_SEC,
     FACTORY_DAILY_RUN_TIME,
-    FACTORY_ERROR_BACKOFF_SEC,
     FACTORY_EVENT_RUNTIME_MODE,
     FACTORY_FACTOR_AUTO_REFRESH,
     FACTORY_FACTOR_REFRESH_TIMEOUT_SEC,
@@ -55,6 +54,8 @@ from .run_models import (
     summarize_stage_results,
 )
 from .scheduler_metrics import SchedulerMetrics
+from . import autonomy_lifecycle
+from ..contracts.dependencies import RuntimeDependencies, RuntimeProviders
 from .services.readiness_service import ReadinessService
 from .runtime import (
     _call_optional_async as _runtime_call_optional_async,
@@ -62,7 +63,6 @@ from .runtime import (
 )
 from .utils import _extract_event_context as _local_extract_event_context
 from ..domain.targets import _extract_target_codes_from_payload, _normalize_target_codes
-from ..infrastructure.mcp_services import get_autonomy_lifecycle_runtime, get_runtime_warmup_runner
 
 if TYPE_CHECKING:
     from ..contracts.factory import (
@@ -82,44 +82,6 @@ try:
     _MARKET_TIMEZONE = ZoneInfo(_MARKET_TIMEZONE_NAME)
 except Exception:
     _MARKET_TIMEZONE = timezone(timedelta(hours=8))
-
-_FALLBACK_AUTONOMY_PHASE_ORDER = (
-    "prepared",
-    "generating",
-    "reviewing",
-    "recording",
-    "submitting",
-    "completed",
-)
-
-
-def _summarize_autonomy_lifecycle_fallback(lifecycle: Optional[dict[str, Any]]) -> dict[str, Any]:
-    payload = dict(lifecycle or {})
-    return {
-        "state": payload.get("state"),
-        "current_phase": payload.get("current_phase"),
-        "failed_phase": payload.get("failed_phase"),
-        "terminal_phase": payload.get("terminal_phase"),
-        "phase_status_counts": dict(payload.get("phase_status_counts") or {}),
-        "completed_phase_count": int(payload.get("completed_phase_count") or 0),
-        "event_count": int(payload.get("event_count") or len(payload.get("events") or [])),
-        "phase_order": list(payload.get("phase_order") or _FALLBACK_AUTONOMY_PHASE_ORDER),
-    }
-
-
-def _load_autonomy_lifecycle_runtime():
-    try:
-        return get_autonomy_lifecycle_runtime()
-    except Exception:
-        return SimpleNamespace(
-            AUTONOMY_PHASE_ORDER=_FALLBACK_AUTONOMY_PHASE_ORDER,
-            summarize_autonomy_lifecycle=_summarize_autonomy_lifecycle_fallback,
-        )
-
-
-_AUTONOMY_LIFECYCLE_RUNTIME = _load_autonomy_lifecycle_runtime()
-AUTONOMY_PHASE_ORDER = _AUTONOMY_LIFECYCLE_RUNTIME.AUTONOMY_PHASE_ORDER
-summarize_autonomy_lifecycle = _AUTONOMY_LIFECYCLE_RUNTIME.summarize_autonomy_lifecycle
 
 def _extract_event_context(*args, **kwargs):
     return _local_extract_event_context(*args, **kwargs)
@@ -153,9 +115,16 @@ class StrategyFactoryScheduler(_StrategyFactorySchedulerAnalysisMixin, _Strategy
             autonomy_gateway: Optional["AutonomyGateway"] = None,
             factor_research_gateway: Optional["FactorResearchGateway"] = None,
             runtime_adapters: Optional["RuntimeAdapters"] = None,
+            dependencies: RuntimeDependencies | None = None,
         ):
             self.schedule_mode: str = FACTORY_SCHEDULE_MODE if FACTORY_SCHEDULE_MODE in ("continuous", "daily") else "continuous"
             self._market_timezone = _MARKET_TIMEZONE
+            self.dependencies = dependencies
+            self.providers = dependencies.providers if dependencies is not None else RuntimeProviders()
+            self._lifecycle = self.providers.autonomy_lifecycle_runtime or autonomy_lifecycle
+            if dependencies is not None:
+                db_provider = dependencies.db_provider
+                runtime_adapters = dependencies.adapters
             self._readiness_service = ReadinessService()
             # daily 模式的运行时间
             if run_time is not None:
@@ -213,7 +182,7 @@ class StrategyFactoryScheduler(_StrategyFactorySchedulerAnalysisMixin, _Strategy
             # 优化 1：交易日历
             self._trading_calendar = get_trading_calendar()
             # 优化 5：可观测性指标
-            self._metrics = SchedulerMetrics(uptime_start=datetime.now(_MARKET_TIMEZONE).isoformat())
+            self._metrics = SchedulerMetrics(uptime_start=self._now().isoformat())
             self._db_provider = db_provider
             self._runtime_adapters = runtime_adapters
             self._vector_gateway = vector_gateway
@@ -239,6 +208,8 @@ class StrategyFactoryScheduler(_StrategyFactorySchedulerAnalysisMixin, _Strategy
             return self._run_once_task_lock
 
         def _now(self) -> datetime:
+            if self.dependencies is not None:
+                return self.dependencies.clock(self._market_timezone)
             return datetime.now(self._market_timezone)
 
         def _is_trading_day(self, now: datetime) -> bool:
@@ -400,6 +371,13 @@ class StrategyFactoryScheduler(_StrategyFactorySchedulerAnalysisMixin, _Strategy
             logger.info("StrategyFactory stopped")
 
         async def shutdown(self):
+            try:
+                await self._stop_loop()
+            finally:
+                if self.dependencies is not None:
+                    await self.dependencies.aclose()
+
+        async def _stop_loop(self):
             self._running = False
             self._metrics.current_state = "shutting_down"
             task = self._task

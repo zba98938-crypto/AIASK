@@ -849,7 +849,7 @@ async def test_budget_feedback_fallback_includes_quality_report_fields():
     from strategy_factory.application.research.factor_research_builder import (
         FactorResearchBuilder,
     )
-    from strategy_factory.infrastructure.mcp_services import clear_runtime_services
+    from strategy_factory.infrastructure.runtime_services import clear_runtime_services
 
     class FakeDB:
         async def get_signal_stats(self, strategy_id):
@@ -874,7 +874,7 @@ async def test_budget_feedback_fallback_includes_quality_report_fields():
             }
 
     clear_runtime_services()
-    overview = await FactorResearchBuilder._load_feedback_evidence_overview(
+    overview = await FactorResearchBuilder()._load_feedback_evidence_overview(
         FakeDB(),
         {"id": "factory_quality_a"},
     )

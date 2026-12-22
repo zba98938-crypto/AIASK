@@ -461,12 +461,10 @@ async def test_submit_one_auto_promotes_deferred_strict_ready_candidate_to_forma
 
     monkeypatch.setattr(submitter_runner, "_local_run_submission_quality_gate", _gate3_strict_ready)
     monkeypatch.setattr(submitter_runner, "_local_update_strategy_status", _status_update)
-    monkeypatch.setattr(
-        "strategy_factory.application.services.lifecycle_coordinator.build_strategy_vector_profile",
-        _vector_profile,
-    )
+    from strategy_factory.api.runtime import RuntimeProviders
 
     submitter = StrategySubmitter(
+        providers=RuntimeProviders(strategy_vector_profile_builder=_vector_profile),
         validation_gateway=_Gateway(),
         risk_gateway=_Gateway(),
         incubation_gateway=_IncubationGateway(),

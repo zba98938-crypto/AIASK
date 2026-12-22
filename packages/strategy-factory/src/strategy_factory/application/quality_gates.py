@@ -38,7 +38,7 @@ from ..domain.targets import _build_target_alignment_contract
 from ..domain.targets import _extract_target_codes_from_payload
 from ..domain.targets import _normalize_target_codes
 from ..domain.targets import _normalize_research_task_contract
-from ..infrastructure.mcp_services import get_strategy_dsl_compiler
+from aiask_quant_core.strategy_dsl import compile_strategy_blueprint
 from .backtest_filter import build_target_quality_gate_summary
 from ..contracts.candidate_contract import (
     apply_resolved_candidate_envelope,
@@ -1043,7 +1043,7 @@ def _enrich_legacy_gate_0_candidate(candidate: dict) -> dict:
     return enriched
 
 
-def gate_0_structural(candidate: dict) -> GateResult:
+def gate_0_structural(candidate: dict, *, dsl_compiler=None) -> GateResult:
     """纯同步结构校验。"""
     reasons: list[str] = []
     strategy_type = str(candidate.get("strategy_type") or "").strip()
@@ -1121,8 +1121,8 @@ def gate_0_structural(candidate: dict) -> GateResult:
             reasons.append("dsl_rule_missing_dsl_payload")
         else:
             try:
-                compile_strategy_blueprint = get_strategy_dsl_compiler()
-                compile_strategy_blueprint(candidate, tune_for_factory=True)
+                compiler = dsl_compiler or compile_strategy_blueprint
+                compiler(candidate, tune_for_factory=True)
             except Exception as exc:
                 reasons.append(f"dsl_compile_failed:{type(exc).__name__}")
 
@@ -1818,6 +1818,7 @@ async def run_gated_filter(
     db,
     backtest_filter,
     *,
+    dsl_compiler=None,
     kline_cache: Optional[Dict[str, list]] = None,
 ) -> Dict[str, Any]:
     """执行 Gate-0 → Gate-1 → Gate-2 全流程。
@@ -1840,7 +1841,7 @@ async def run_gated_filter(
             )
             candidate.clear()
             candidate.update(prepared_candidate)
-            result = gate_0_structural(candidate)
+            result = gate_0_structural(candidate, dsl_compiler=dsl_compiler) if dsl_compiler else gate_0_structural(candidate)
             candidate["gate_0_result"] = {"passed": result.passed, "reasons": result.reasons}
             if result.passed:
                 gate_0_passed.append(candidate)
@@ -2105,6 +2106,7 @@ async def run_gated_submission_pipeline(
     deduplicator=None,
     submitter=None,
     gated_runner=None,
+    dsl_compiler=None,
     kline_cache: Optional[Dict[str, list]] = None,
 ) -> Dict[str, Any]:
     """执行 Gate-0/1/2 → 去重 → Gate-3 的统一工厂门禁编排。"""
@@ -2124,6 +2126,7 @@ async def run_gated_submission_pipeline(
         db,
         backtest_filter,
         kline_cache=kline_cache,
+        **({"dsl_compiler": dsl_compiler} if dsl_compiler is not None and gated_runner is None else {}),
     )
     gate_report = _compact_quality_gate_report(
         gate_run.get("gate_report") or gate_run.get("quality_gate") or {}

@@ -10,6 +10,7 @@ from collections import Counter
 from typing import TYPE_CHECKING, Any, List, Optional
 from uuid import uuid4
 
+from ..contracts.dependencies import RuntimeProviders
 from .quality_gates import build_completed_gate_3_report
 from .quality_reporting import build_quality_report, normalize_quality_gate_result
 from .submission_gate import run_submission_quality_gate as _local_run_submission_quality_gate
@@ -28,7 +29,6 @@ from ..domain.constants import (
     SUBMIT_CONCURRENCY,
 )
 from ..domain.targets import _build_task_signature, _normalize_research_task_contract, _normalize_target_codes
-from ..infrastructure.mcp_services import build_strategy_vector_profile
 
 if TYPE_CHECKING:
     from ..contracts.factory import FactorPoolGateway, IncubationGateway, RiskGateway, ValidationGateway
@@ -103,13 +103,15 @@ class StrategySubmitter(_StrategySubmitterHelpersMixin, _StrategySubmitterPolicy
             risk_gateway: Optional["RiskGateway"] = None,
             incubation_gateway: Optional["IncubationGateway"] = None,
             factor_pool_gateway: Optional["FactorPoolGateway"] = None,
+            providers: RuntimeProviders | None = None,
         ):
+            self.providers = providers or RuntimeProviders()
             self._validation_gateway = validation_gateway
             self._risk_gateway = risk_gateway
             self._incubation_gateway = incubation_gateway
             self._factor_pool_gateway = factor_pool_gateway
             self._submission_coordinator = SubmissionCoordinator(self)
-            self._lifecycle_coordinator = StrategyLifecycleCoordinator(self)
+            self._lifecycle_coordinator = StrategyLifecycleCoordinator(self, providers=self.providers)
             self._update_strategy_status = _update_strategy_status
             # PR-S3: 持久化失败 DLQ —— _save_metric_with_retry 全部 attempts 失败后写入此处
             self._persistence_dlq: list[dict] = []

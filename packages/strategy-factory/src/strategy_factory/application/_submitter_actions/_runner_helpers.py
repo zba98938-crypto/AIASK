@@ -82,11 +82,6 @@ from ...domain.constants import (
     SUBMIT_CONCURRENCY,
 )
 from ...domain.targets import _build_task_signature, _normalize_research_task_contract, _normalize_target_codes
-from ...infrastructure.mcp_services import (
-    build_strategy_vector_profile,
-    get_strategy_promotion_pipeline_service,
-    get_strategy_runtime_control_service,
-)
 
 if TYPE_CHECKING:
     from ...contracts.factory import IncubationGateway, RiskGateway, ValidationGateway

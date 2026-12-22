@@ -89,7 +89,7 @@ from ..infrastructure.factory_schema import (
     verify_factory_schema,
 )
 from ..contracts.factor_queries import FactorResearchQueries
-from ..infrastructure.mcp_services import (
+from ..infrastructure.runtime_services import (
     build_strategy_vector_profile,
     clear_runtime_services,
     configure_runtime_services,
@@ -121,7 +121,8 @@ from ..infrastructure.mcp_services import (
 )
 
 
-from ..runtime.composition import build_scheduler_runtime_kwargs
+from ..contracts.dependencies import RuntimeDependencies, RuntimeProviders
+from ..runtime.composition import build_scheduler_runtime_kwargs, compose_runtime
 
 
 def create_theme_response_regression():
@@ -206,6 +207,9 @@ __all__ = [
     # Runtime services configuration
     "configure_runtime_services",
     "clear_runtime_services",
+    "RuntimeDependencies",
+    "RuntimeProviders",
+    "compose_runtime",
     "build_scheduler_runtime_kwargs",
     "create_theme_response_regression",
     # Runtime service getters

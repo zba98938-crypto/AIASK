@@ -9,12 +9,6 @@ import numpy as np
 
 from ..domain.targets import _resolve_strategy_sample_selection, _resolve_validation_focus_layer
 from ..domain.constants import FACTORY_VALIDATION_PANEL_SAMPLE_SIZE
-from ..infrastructure.mcp_services import (
-    get_normalize_klines,
-    get_risk_model_class,
-    get_strategy_registry,
-    get_validation_runtime,
-)
 
 _TREND_EXECUTABLE_DSL_TYPES = {"ma_cross", "momentum", "volatility_breakout", "event_structure_breakout"}
 

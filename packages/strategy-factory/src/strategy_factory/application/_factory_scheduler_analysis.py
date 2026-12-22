@@ -56,7 +56,6 @@ from .run_models import (
 from .utils import _extract_event_context as _local_extract_event_context
 from ..domain.strategy_profile import apply_candidate_strategy_profile
 from ..domain.targets import _extract_target_codes_from_payload, _normalize_target_codes
-from ..infrastructure.mcp_services import get_autonomy_lifecycle_runtime, get_runtime_warmup_runner
 
 if TYPE_CHECKING:
     from ..contracts.factory import (
@@ -76,44 +75,6 @@ try:
     _MARKET_TIMEZONE = ZoneInfo(_MARKET_TIMEZONE_NAME)
 except Exception:
     _MARKET_TIMEZONE = timezone(timedelta(hours=8))
-
-_FALLBACK_AUTONOMY_PHASE_ORDER = (
-    "prepared",
-    "generating",
-    "reviewing",
-    "recording",
-    "submitting",
-    "completed",
-)
-
-
-def _summarize_autonomy_lifecycle_fallback(lifecycle: Optional[dict[str, Any]]) -> dict[str, Any]:
-    payload = dict(lifecycle or {})
-    return {
-        "state": payload.get("state"),
-        "current_phase": payload.get("current_phase"),
-        "failed_phase": payload.get("failed_phase"),
-        "terminal_phase": payload.get("terminal_phase"),
-        "phase_status_counts": dict(payload.get("phase_status_counts") or {}),
-        "completed_phase_count": int(payload.get("completed_phase_count") or 0),
-        "event_count": int(payload.get("event_count") or len(payload.get("events") or [])),
-        "phase_order": list(payload.get("phase_order") or _FALLBACK_AUTONOMY_PHASE_ORDER),
-    }
-
-
-def _load_autonomy_lifecycle_runtime():
-    try:
-        return get_autonomy_lifecycle_runtime()
-    except Exception:
-        return SimpleNamespace(
-            AUTONOMY_PHASE_ORDER=_FALLBACK_AUTONOMY_PHASE_ORDER,
-            summarize_autonomy_lifecycle=_summarize_autonomy_lifecycle_fallback,
-        )
-
-
-_AUTONOMY_LIFECYCLE_RUNTIME = _load_autonomy_lifecycle_runtime()
-AUTONOMY_PHASE_ORDER = _AUTONOMY_LIFECYCLE_RUNTIME.AUTONOMY_PHASE_ORDER
-summarize_autonomy_lifecycle = _AUTONOMY_LIFECYCLE_RUNTIME.summarize_autonomy_lifecycle
 
 def _extract_event_context(*args, **kwargs):
     return _local_extract_event_context(*args, **kwargs)
@@ -485,8 +446,7 @@ class _StrategyFactorySchedulerAnalysisMixin:
                 },
             }
 
-        @staticmethod
-        def _aggregate_task_lifecycle_metrics(task_results: List[dict]) -> dict:
+        def _aggregate_task_lifecycle_metrics(self, task_results: List[dict]) -> dict:
             lifecycle_state_counts: dict[str, int] = {}
             phase_status_counts: dict[str, int] = {}
             failed_phase_counts: dict[str, int] = {}
@@ -507,7 +467,7 @@ class _StrategyFactorySchedulerAnalysisMixin:
                 "lifecycle_state_counts": lifecycle_state_counts,
                 "phase_status_counts": phase_status_counts,
                 "failed_phase_counts": failed_phase_counts,
-                "observable_phases": observable_phases or list(AUTONOMY_PHASE_ORDER),
+                "observable_phases": observable_phases or list(self._lifecycle.AUTONOMY_PHASE_ORDER),
             }
 
         @staticmethod

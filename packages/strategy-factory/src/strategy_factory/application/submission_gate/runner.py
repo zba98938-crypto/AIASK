@@ -27,7 +27,7 @@ from ...domain.targets import (
     _normalize_research_task_contract,
     _resolve_validation_focus_layer,
 )
-from ...infrastructure.mcp_services import get_normalize_klines, get_strategy_registry, get_validation_runtime
+from ...infrastructure.analytics import get_strategy_registry
 from ...contracts.candidate_contract import (
     apply_resolved_candidate_envelope,
     build_candidate_contract_hash,
@@ -2281,9 +2281,9 @@ def _inject_run_correction_metrics(
             except Exception:
                 family_returns = None
 
-        # validation_runtime:从 mcp_services 拉真实运行时
+        # Load the optional validation components only for this correction.
         try:
-            from strategy_factory.infrastructure.mcp_services import get_validation_runtime
+            from strategy_factory.infrastructure.analytics import get_validation_runtime
             validation_runtime = get_validation_runtime()
         except Exception:
             validation_runtime = None

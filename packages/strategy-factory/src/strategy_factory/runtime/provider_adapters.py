@@ -10,21 +10,39 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from ..infrastructure.runtime_services import (
-    get_db_provider,
-    get_strategy_domain_projection_service,
-    get_strategy_incubation_pipeline_service,
-    get_strategy_incubation_service,
-    get_strategy_lifecycle_scan_runner,
-    get_strategy_runtime_risk_service,
-    get_strategy_vector_governance_service,
-)
+from ..contracts.dependencies import RuntimeProviders, require_provider
+from .composition import compatibility_providers
 
 
 class LegacyIncubationProvider:
+    """Compatibility boundary for hosts that only expose the original private methods."""
+
     def __init__(self, support: Any):
+        from ..application.incubation.predictions import IncubationPredictionService
+
         self.support = support
-        self.settlements: dict[str, dict[str, Any]] = {}
+        self.predictions = IncubationPredictionService()
+
+    @property
+    def dry_run(self) -> bool:
+        return bool(getattr(self.support, "dry_run", False))
+
+    @property
+    def run_time(self):
+        return getattr(self.support, "run_time", None)
+
+    async def start_paper_runtime(self) -> None:
+        start = getattr(self.support, "_start_paper_trading_daemons", None)
+        if callable(start) and not self.dry_run:
+            await start()
+
+    async def stop_paper_runtime(self) -> None:
+        stop = getattr(self.support, "_stop_paper_trading_daemons", None)
+        if callable(stop) and not self.dry_run:
+            await stop()
+
+    _start_paper_trading_daemons = start_paper_runtime
+    _stop_paper_trading_daemons = stop_paper_runtime
 
     async def get_db(self) -> Any:
         """Public name required by ``IncubationRuntimeSupport``."""
@@ -39,10 +57,12 @@ class LegacyIncubationProvider:
         return await self.get_db()
 
     async def scan_and_accept_strategies(self, db: Any) -> dict[str, Any]:
-        return await self.support._intake.scan_and_accept(db)
+        from ..application.incubation.provider import summarize_intake
+
+        return summarize_intake(await self.support._intake.scan_and_accept(db))
 
     async def run_recompile_remediation(self, db: Any) -> dict[str, Any]:
-        return await self.support._run_recompile_remediation(db)
+        return await self.support._run_recompile_remediation(db) or {}
 
     async def list_incubating_strategies(self, db: Any, limit: int = 100) -> list[dict[str, Any]]:
         del limit
@@ -65,10 +85,21 @@ class LegacyIncubationProvider:
         result = await self.support._settle_strategy_orders(
             db, strategy, signal_result=signal_result
         )
-        payload = dict(result or {})
-        strategy_id = str(strategy.get("id") or len(self.settlements))
-        self.settlements[strategy_id] = payload
-        return payload
+        if result is None:
+            raise RuntimeError("settlement_result_missing")
+        return dict(result)
+
+    async def cleanup_rejected_positions(self, db: Any) -> dict[str, Any]:
+        method = getattr(self.support, "_run_rejected_strategy_position_cleanup", None)
+        return await method(db) if callable(method) else {"status": "skipped", "reason": "unsupported"}
+
+    async def close_stale_paper_positions(self, db: Any, strategies: list[dict[str, Any]]) -> dict[str, Any]:
+        method = getattr(self.support, "_run_stale_paper_position_closure", None)
+        return await method(db, strategies=strategies) if callable(method) else {"status": "skipped", "reason": "unsupported"}
+
+    async def run_execution_audit_acceptance(self, db: Any, strategies: list[dict[str, Any]]) -> dict[str, Any]:
+        method = getattr(self.support, "_run_execution_audit_acceptance", None)
+        return await method(db, strategies=strategies) if callable(method) else {"status": "skipped", "reason": "unsupported"}
 
     async def verify_forward_returns(self, db: Any, strategy: dict[str, Any]) -> dict[str, Any]:
         return await self.support._forward_verifier.verify(db, strategy)
@@ -82,114 +113,16 @@ class LegacyIncubationProvider:
         return dict(result or {})
 
     async def verify_trade_predictions(self, db: Any) -> dict[str, Any]:
-        return await self.support._trade_prediction_verifier.verify_pending(db)
+        verifier = self.support._trade_prediction_verifier
+        method = getattr(verifier, "verify_pending", None) or getattr(verifier, "verify", None)
+        if not callable(method):
+            raise RuntimeError("verifier_method_missing")
+        return await method(db)
 
     async def write_daily_predictions(
-        self,
-        db: Any,
-        strategy: dict[str, Any],
-        signal_result: dict[str, Any],
+        self, db: Any, strategy: dict[str, Any], signal_result: dict[str, Any],
     ) -> dict[str, Any]:
-        """Write predictions from signals already persisted by Phase 3.
-
-        This hook deliberately reads the signal ledger instead of generating a
-        second signal pass.  The incubation service owns signal generation and
-        paper-order settlement; the prediction writer only creates the
-        prediction view for those same signals.
-        """
-        from ..application.research.daily_prediction_writer import DailyPredictionWriter
-
-        strategy_id = str(strategy.get("id") or "").strip()
-        get_signals = getattr(db, "get_signals", None)
-        get_klines = getattr(db, "get_klines", None)
-        save = getattr(db, "save_strategy_trade_prediction", None)
-        if not callable(get_signals) or not callable(get_klines) or not callable(save):
-            return {"status": "degraded", "reason": "prediction_storage_unavailable", "written": 0}
-
-        # The signal generator normally returns the closed-bar date.  Older
-        # providers sometimes omit it or return the wall-clock Saturday/Sunday
-        # date.  Never use that date to label a prediction: recover the latest
-        # date that is actually present in the persisted signal ledger.
-        raw_day = signal_result.get("signal_date")
-        try:
-            requested_day = raw_day if isinstance(raw_day, date) else date.fromisoformat(str(raw_day)[:10])
-        except (TypeError, ValueError):
-            requested_day = None
-
-        signals = []
-        signal_day: date | None = requested_day
-        if signal_day is not None:
-            signals = await get_signals(
-                strategy_id, start_date=signal_day, end_date=signal_day, limit=500
-            )
-        if not signals:
-            recent = await get_signals(strategy_id, limit=500)
-            dated: list[tuple[date, dict[str, Any]]] = []
-            for payload in list(recent or []):
-                item = dict(payload or {})
-                token = str(item.get("signal_date") or "")[:10]
-                try:
-                    day = date.fromisoformat(token)
-                except ValueError:
-                    continue
-                dated.append((day, item))
-            if dated:
-                signal_day = max(day for day, _ in dated)
-                signals = [item for day, item in dated if day == signal_day]
-        if signal_day is None:
-            return {"status": "degraded", "reason": "signal_date_unavailable", "written": 0}
-
-        writer = DailyPredictionWriter()
-        written: list[dict[str, Any]] = []
-        errors: list[str] = []
-        for signal in list(signals or []):
-            item = dict(signal or {})
-            code = str(item.get("code") or "").strip()
-            if not code:
-                continue
-            try:
-                bars = list(await get_klines(code, limit=400) or [])
-                # A sync can already contain bars newer than the signal being
-                # materialised.  Bound the input to the signal date so the
-                # writer cannot label a 10-21 signal with a 10-23 bar.
-                bounded: list[dict[str, Any]] = []
-                for bar in bars:
-                    raw_bar_day = str(
-                        bar.get("date") or bar.get("trade_date") or bar.get("time") or ""
-                    )[:10]
-                    try:
-                        if date.fromisoformat(raw_bar_day) <= signal_day:
-                            bounded.append(dict(bar))
-                    except (TypeError, ValueError):
-                        continue
-                result = await writer.write(
-                    db,
-                    strategy=strategy,
-                    code=code,
-                    klines=bounded,
-                    signal=int(item.get("signal") or 0),
-                    # ``bounded`` already excludes bars newer than the signal;
-                    # use the current closed-session clock so the signal-day
-                    # bar itself is retained (midnight would be treated as an
-                    # in-progress bar by the writer).
-                    now=datetime.now().astimezone(),
-                )
-                if result.get("status") == "ok":
-                    written.append(result)
-                elif result.get("status") not in {"skipped", "degraded"}:
-                    errors.append(f"{code}:{result.get('reason') or result.get('status')}")
-                elif result.get("status") == "degraded":
-                    errors.append(f"{code}:{result.get('reason') or 'degraded'}")
-            except Exception as exc:  # one symbol must not abort the cycle
-                errors.append(f"{code}:{type(exc).__name__}:{exc}")
-        return {
-            "status": "ok" if not errors else "degraded",
-            "strategy_id": strategy_id,
-            "signal_date": signal_day.isoformat(),
-            "written": len(written),
-            "predictions": written,
-            "errors": errors[:20],
-        }
+        return await self.predictions.write_daily_predictions(db, strategy, signal_result)
 
     # Horizon scoring and calibration are implemented by the host (akshare-mcp
     # owns HorizonScorer / CalibrationService); strategy-factory must not import
@@ -206,23 +139,14 @@ class LegacyIncubationProvider:
             return {"status": "degraded", "reason": "run_calibration_unavailable"}
         return await hook(db)
 
-    async def evaluate_selective_gate(self, db: Any, *, signal_date: Any) -> dict[str, Any]:
-        from strategy_factory.application.selective_gate import SelectiveGate
-
-        if not isinstance(signal_date, date):
-            signal_date = date.fromisoformat(str(signal_date)[:10])
-        # The legacy incubation adapter has no executor contract.  Passing no
-        # executor is intentional: an ordered decision is persisted, while the
-        # gate remains fail-closed until a calibrated execution adapter exists.
-        return await SelectiveGate().evaluate_session(
-            db,
-            signal_date=signal_date,
-            persist=True,
-            executor=None,
-        )
+    async def evaluate_selective_gate(self, db: Any, *, signal_date: date | datetime | str) -> dict[str, Any]:
+        return await self.predictions.evaluate_selective_gate(db, signal_date=signal_date)
 
     async def get_read_only_db(self) -> Any:
-        return await self.support._get_read_only_db()
+        readonly = getattr(self.support, "get_read_only_db", None) or getattr(self.support, "_get_read_only_db", None)
+        if not callable(readonly):
+            raise RuntimeError("dry_run_requires_read_only_database_provider")
+        return await readonly()
 
     async def run_pipeline(self, db: Any, strategies: list[dict[str, Any]]) -> dict[str, Any]:
         return await self.support._run_pipeline(db, strategies=strategies)
@@ -247,7 +171,11 @@ class LegacyIncubationProvider:
         return await self.support._accelerator.evaluate_batch(db, strategies, verifications)
 
     async def monitor_alerts(self, db: Any) -> dict[str, Any]:
-        return await self.support._alert_monitor.check(db, run_result=None)
+        monitor = self.support._alert_monitor
+        method = getattr(monitor, "check", None) or getattr(monitor, "monitor", None)
+        if not callable(method):
+            raise RuntimeError("alert_monitor_method_missing")
+        return await method(db)
 
 
 class LegacyFactorMiningProvider:
@@ -418,11 +346,12 @@ class LegacyFactorMiningProvider:
 
 
 class LegacySignalTrackerProvider:
-    def __init__(self, support: Any):
+    def __init__(self, support: Any, *, providers: RuntimeProviders | None = None):
+        self.providers = providers if providers is not None else compatibility_providers()
         self.support = support
 
     async def get_db(self) -> Any:
-        db = get_db_provider()()
+        db = require_provider(self.providers.db_provider, "db_provider")()
         return await db if hasattr(db, "__await__") else db
 
     def get_default_universe(self) -> list[dict[str, Any]]:
@@ -474,7 +403,8 @@ class LegacySignalTrackerProvider:
         return payload
 
     async def _incubation_result(self, db, strategies, *, as_of=None):
-        service = get_strategy_incubation_service()
+        factory = self.providers.strategy_incubation_service_factory
+        service = factory() if factory is not None else None
         if service is None:
             return {}
         # ``as_of`` comes from the orchestrator's requested signal date. Using
@@ -497,37 +427,42 @@ class LegacySignalTrackerProvider:
         return {"metrics_recorded": result.get("metrics_recorded", 0)}
 
     async def run_incubation_pipeline(self, db, strategies):
-        service = get_strategy_incubation_pipeline_service()
+        factory = self.providers.strategy_incubation_pipeline_service_factory
+        service = factory() if factory is not None else None
         result = await service.run_batch(db, strategies=strategies) if service else {}
         return {"snapshots_created": result.get("count", 0), "auto_promoted": result.get("auto_promoted", 0)}
 
     async def run_submitted_runtime_pipeline(self, db, strategies):
-        service = get_strategy_incubation_pipeline_service()
+        factory = self.providers.strategy_incubation_pipeline_service_factory
+        service = factory() if factory is not None else None
         if service:
             for strategy in strategies:
                 await service.run_strategy(db, strategy)
         return {"snapshots_created": len(strategies) if service else 0}
 
     async def run_runtime_risk_scan(self, db, strategies):
-        service = get_strategy_runtime_risk_service()
+        factory = self.providers.strategy_runtime_risk_service_factory
+        service = factory() if factory is not None else None
         result = await service.scan(db, strategies, enforce_actions=True) if service else {}
         return {"events_detected": result.get("event_count", 0), "actions_taken": result.get("action_count", 0)}
 
     async def run_lifecycle_scan(self, db, strategies):
         del strategies
-        runner = get_strategy_lifecycle_scan_runner()
+        runner = self.providers.strategy_lifecycle_scan_runner
         result = await runner(db) if callable(runner) else {}
         transitions = result.get("transitions", 0)
         return {**result, "transitions": (None if transitions is None else
                 len(transitions) if isinstance(transitions, list) else int(transitions or 0))}
 
     async def reconcile_vector_registry(self, db, strategies):
-        service = get_strategy_vector_governance_service()
+        factory = self.providers.strategy_vector_governance_service_factory
+        service = factory() if factory is not None else None
         result = await service.reconcile_registry(db, strategies=strategies) if service else {}
         return {"updates": result.get("registry_updated", 0)}
 
     async def snapshot_domain_projections(self, db, strategies):
-        service = get_strategy_domain_projection_service()
+        factory = self.providers.strategy_domain_projection_service_factory
+        service = factory() if factory is not None else None
         result = await service.rebuild_batch(db, strategies=strategies) if service else {}
         return {"snapshots_created": result.get("count", 0)}
 

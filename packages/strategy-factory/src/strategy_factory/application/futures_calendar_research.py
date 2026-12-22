@@ -20,19 +20,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from aiask_quant_core.runtime_paths import project_path, runtime_path
+from aiask_quant_core.strategy_dsl import compile_strategy_blueprint
+from ..contracts.dependencies import RuntimeProviders
+
 import numpy as np
 import pandas as pd
 import logging
 
 logger = logging.getLogger(__name__)
-
-
-def _resolve_repo_root() -> Path:
-    current = Path(__file__).resolve()
-    for parent in current.parents:
-        if (parent / "package.json").exists() and (parent / "docs").is_dir():
-            return parent
-    return current.parents[5]
 
 
 def _resolve_sc_pack_artifact(pattern: str, fallback: str) -> Path:
@@ -42,7 +38,7 @@ def _resolve_sc_pack_artifact(pattern: str, fallback: str) -> Path:
     return DEFAULT_SC_PACK_DIR / fallback
 
 
-DEFAULT_SC_PACK_DIR = _resolve_repo_root() / "docs" / "原油" / "ai_ready"
+DEFAULT_SC_PACK_DIR = project_path("docs/原油/ai_ready")
 DEFAULT_SC_DATA_PATH = _resolve_sc_pack_artifact(
     "tables/timeseries/dataset_*_sc_spread_timeseries_all_daily.csv",
     "tables/timeseries/dataset_18_sc_spread_timeseries_all_daily.csv",
@@ -55,7 +51,7 @@ DEFAULT_SC_NOTES_PATH = _resolve_sc_pack_artifact(
     "strategy_notes/doc_*_sc_spread_data_notes.md",
     "strategy_notes/doc_07_sc_spread_data_notes.md",
 )
-DEFAULT_OUTPUT_DIR = DEFAULT_SC_PACK_DIR / "outputs" / "sc_calendar_research"
+DEFAULT_OUTPUT_DIR = runtime_path("reports", "sc_calendar_research")
 CAPITAL_BUCKETS = (1_000_000.0, 5_000_000.0, 10_000_000.0, 30_000_000.0, 100_000_000.0)
 GENERALIZATION_UNDERLYINGS = (
     ("I", "铁矿石"),
@@ -304,9 +300,11 @@ class FuturesCalendarResearchAdapter:
         output_dir: Path = DEFAULT_OUTPUT_DIR,
         memo_path: Path = DEFAULT_SC_MEMO_PATH,
         notes_path: Path = DEFAULT_SC_NOTES_PATH,
+        providers: RuntimeProviders | None = None,
     ) -> None:
+        self.providers = providers or RuntimeProviders()
         self.data_path = Path(data_path)
-        self.output_dir = Path(output_dir)
+        self.output_dir = project_path(output_dir, name="calendar research output")
         self.memo_path = Path(memo_path)
         self.notes_path = Path(notes_path)
         self._memo_text = _load_optional_text(self.memo_path)
@@ -715,12 +713,9 @@ class FuturesCalendarResearchAdapter:
             "symbol": underlying,
         }
 
-    @staticmethod
-    def _compile_strategy_blueprint_safe(candidate: dict[str, Any], market_frame: pd.DataFrame) -> dict[str, Any]:
-        from ..infrastructure.mcp_services import get_strategy_dsl_compiler
-
-        compile_strategy_blueprint = get_strategy_dsl_compiler()
-        compiled = compile_strategy_blueprint(candidate, market_frame=market_frame, tune_for_factory=True)
+    def _compile_strategy_blueprint_safe(self, candidate: dict[str, Any], market_frame: pd.DataFrame) -> dict[str, Any]:
+        compile_strategy = self.providers.strategy_dsl_compiler or compile_strategy_blueprint
+        compiled = compile_strategy(candidate, market_frame=market_frame, tune_for_factory=True)
         return dict(compiled or {})
 
     @staticmethod
@@ -2039,17 +2034,9 @@ class FuturesCalendarResearchAdapter:
         research_context: dict[str, Any],
         baseline_candidates: list[dict[str, Any]],
     ) -> dict[str, Any]:
-        try:
-            from ..infrastructure.mcp_services import get_strategy_llm_provider_loader
-            get_strategy_llm_provider = get_strategy_llm_provider_loader()
-        except Exception as exc:
-            return {
-                "status": "provider_import_failed",
-                "reason": str(exc),
-                "candidates": baseline_candidates,
-            }
-        provider = get_strategy_llm_provider()
-        if not provider.is_enabled():
+        load_provider = self.providers.strategy_llm_provider_loader
+        provider = load_provider() if load_provider is not None else None
+        if provider is None or not provider.is_enabled():
             return {
                 "status": "provider_disabled",
                 "reason": "StrategyLLMProvider is not configured in the current environment.",

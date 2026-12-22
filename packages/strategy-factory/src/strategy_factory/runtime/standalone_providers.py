@@ -140,6 +140,21 @@ class StandaloneIncubationSupport:
     async def get_db(self) -> Any:
         return _resolve_db(self._db_provider)
 
+    async def start_paper_runtime(self) -> None:
+        return None
+
+    async def stop_paper_runtime(self) -> None:
+        return None
+
+    async def cleanup_rejected_positions(self, db: Any) -> dict[str, Any]:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
+    async def close_stale_paper_positions(self, db: Any, strategies: list[dict]) -> dict[str, Any]:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
+    async def run_execution_audit_acceptance(self, db: Any, strategies: list[dict]) -> dict[str, Any]:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
     async def scan_and_accept_strategies(self, _db: Any) -> dict[str, Any]:
         return {"accepted": 0, "reason": STANDALONE_MARKER}
 
@@ -161,7 +176,7 @@ class StandaloneIncubationSupport:
     async def generate_signals(self, _db: Any, _strategy: dict[str, Any]) -> dict[str, Any]:
         return {"signals_generated": 0}
 
-    async def settle_strategy_orders(self, _db: Any, _strategy: Any, _signal_result: Any) -> dict[str, Any]:
+    async def settle_strategy_orders(self, db: Any, strategy: Any, signal_result: Any) -> dict[str, Any]:
         return {}
 
     async def verify_forward_returns(self, _db: Any, _strategy: Any, **_kwargs: Any) -> dict[str, Any]:
@@ -179,8 +194,27 @@ class StandaloneIncubationSupport:
     async def verify_trade_predictions(self, _db: Any) -> dict[str, Any]:
         return {}
 
-    async def run_accelerator(self, _db: Any) -> dict[str, Any]:
-        return {}
+    async def get_read_only_db(self) -> Any:
+        # There is no source to read in this profile. Never initialize a writeable DB.
+        return None
+
+    async def run_pipeline(self, db: Any, strategies: list[dict[str, Any]]) -> dict[str, Any]:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
+    async def run_accelerator(self, db: Any, strategies=None, verifications=None) -> dict[str, Any]:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
+    async def write_daily_predictions(self, db: Any, strategy: dict, signal_result: dict) -> dict:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
+    async def score_horizon_predictions(self, db: Any) -> dict:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
+    async def run_calibration(self, db: Any) -> dict:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
+    async def evaluate_selective_gate(self, db: Any, *, signal_date: Any) -> dict:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
 
     async def monitor_alerts(self, _db: Any, **_kwargs: Any) -> dict[str, Any]:
         return {}

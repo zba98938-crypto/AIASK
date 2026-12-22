@@ -9,7 +9,7 @@ from aiask_quant_core.backtest.utils import normalize_trade_date
 
 from ..domain.constants import FACTORY_VALIDATION_PANEL_SAMPLE_SIZE
 from ..domain.targets import _resolve_strategy_sample_selection, _normalize_target_codes, _is_index_reference_code
-from ..infrastructure.mcp_services import (
+from ..infrastructure.analytics import (
     get_backtest_engine_class,
     get_normalize_klines,
     get_risk_model_class,

@@ -53,7 +53,11 @@ def test_maintained_runner_passes_codes_and_claims_before_cycle(monkeypatch):
     runner = module.StrategyFactoryRunner(target_codes=["600519"], execution_mode="shadow_readonly")
     monkeypatch.setattr(runner, "_claim_queued_dispatch", claim)
     monkeypatch.setattr(module, "_load_strategy_factory_runtime_kwargs", lambda: {"db_provider": "fake"})
-    monkeypatch.setattr(module, "_build_scheduler", Scheduler)
+    def build(kwargs):
+        assert kwargs == {"db_provider": "fake"}
+        return Scheduler()
+
+    monkeypatch.setattr(module, "_build_scheduler", build)
     result = asyncio.run(runner.run_once())
     assert result["success"]
     assert events == [

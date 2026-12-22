@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..contracts.dependencies import RuntimeProviders, require_provider
+
 from ..application.factor_mining import FactorMiningOrchestrator
 from ..infrastructure.runtime_services import (
-    get_factor_mining_factory,
     get_factor_mining_support_factory,
 )
 from .provider_adapters import LegacyFactorMiningProvider
@@ -102,9 +103,11 @@ class FactorMiningRuntime:
         }
 
 
-def build_factor_mining_runtime(*, support: Any | None = None) -> FactorMiningRuntime:
-    resolved_support = support or get_factor_mining_support_factory()()
-    return FactorMiningRuntime(resolved_support)
+def build_factor_mining_runtime(*, support: Any | None = None, providers: RuntimeProviders | None = None) -> FactorMiningRuntime:
+    if support is None:
+        factory = require_provider(providers.factor_mining_support_factory, "factor_mining_support_factory") if providers is not None else get_factor_mining_support_factory()
+        support = factory()
+    return FactorMiningRuntime(support)
 
 
 def get_factor_mining_runtime() -> FactorMiningRuntime:

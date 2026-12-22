@@ -83,11 +83,6 @@ from ...domain.constants import (
 )
 from ...domain.targets import _build_task_signature, _normalize_research_task_contract, _normalize_target_codes
 from ...domain.targets import _non_tradable_index_target_codes
-from ...infrastructure.mcp_services import (
-    build_strategy_vector_profile,
-    get_strategy_promotion_pipeline_service,
-    get_strategy_runtime_control_service,
-)
 
 if TYPE_CHECKING:
     from ...contracts.factory import IncubationGateway, RiskGateway, ValidationGateway
@@ -4243,7 +4238,10 @@ class _StrategySubmitterActionsMixin:
                 logger.warning("StrategyFactory: ensure live-ready paper account failed for %s: %s", strategy.get("id"), exc)
 
             try:
-                runtime_control = await get_strategy_runtime_control_service().set_control(
+                factory = self.providers.strategy_runtime_control_service
+                if factory is None:
+                    raise RuntimeError("missing_provider=strategy_runtime_control_service")
+                runtime_control = await factory().set_control(
                     db,
                     strategy,
                     control_mode="monitor",
@@ -4294,7 +4292,10 @@ class _StrategySubmitterActionsMixin:
 
             promotion_auto_apply = not bool(trade_prediction_gate.get("hard_block"))
             try:
-                promotion_review = await get_strategy_promotion_pipeline_service().review(
+                factory = self.providers.strategy_promotion_pipeline_service
+                if factory is None:
+                    raise RuntimeError("missing_provider=strategy_promotion_pipeline_service")
+                promotion_review = await factory().review(
                     db,
                     strategy,
                     source="strategy_factory_live_ready_review",

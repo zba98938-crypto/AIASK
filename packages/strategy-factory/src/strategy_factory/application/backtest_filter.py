@@ -34,7 +34,7 @@ from ..domain.targets import _extract_target_codes_from_payload
 from ..domain.targets import _normalize_target_codes
 from ..domain.targets import _non_tradable_index_target_codes
 from ..domain.targets import _normalize_research_task_contract
-from ..infrastructure.mcp_services import get_backtest_engine_class
+from ..infrastructure.analytics import get_backtest_engine_class
 from ..contracts.candidate_contract import (
     apply_resolved_candidate_envelope,
     build_candidate_contract_hash,

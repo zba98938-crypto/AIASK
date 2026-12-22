@@ -76,10 +76,10 @@ from ..domain.constants import (
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "BacktestFilter": ("..application.backtest_filter", "BacktestFilter"),
-    "DataCollector": ("..application.collect", "DataCollector"),
+    "DataCollector": (".runtime_components", "DataCollector"),
     "Deduplicator": ("..application.deduplicator", "Deduplicator"),
     "EliminationChecker": ("..application.elimination", "EliminationChecker"),
-    "FactorResearchBuilder": ("..application.research.factor_research", "FactorResearchBuilder"),
+    "FactorResearchBuilder": (".factor_research", "FactorResearchBuilder"),
     "LOCAL_EVENT_ENGINE_NAME": ("..application.event_engine", "LOCAL_EVENT_ENGINE_NAME"),
     "LocalEventDrivenResearchEngine": ("..application.event_engine", "LocalEventDrivenResearchEngine"),
     "MarketOpportunityScanner": ("..application.research.opportunity", "MarketOpportunityScanner"),
@@ -87,7 +87,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "StockStrategyMatrixPlanner": ("..application.research.matrix", "StockStrategyMatrixPlanner"),
     "StrategyFactoryScheduler": ("..application.factory_scheduler", "StrategyFactoryScheduler"),
     "StrategySpawner": ("..application.research.spawner", "StrategySpawner"),
-    "StrategySubmitter": ("..application.submitter", "StrategySubmitter"),
+    "StrategySubmitter": (".runtime_components", "StrategySubmitter"),
     # Theme-graph / event-driven research public exports (so akshare-mcp does not
     # need to reach into strategy_factory.application.research.* internals; see
     # tests/test_factory_db_only_boundary.py boundary contract).
@@ -212,6 +212,10 @@ def _reject_removed_legacy_scheduler_kwargs(kwargs: dict[str, Any]) -> None:
 
 def get_strategy_factory_scheduler(**kwargs):
     _reject_removed_legacy_scheduler_kwargs(kwargs)
+    if not kwargs:
+        from ..runtime.composition import compatibility_providers, build_scheduler_runtime_kwargs
+        if compatibility_providers().db_provider is not None:
+            kwargs = build_scheduler_runtime_kwargs()
     return _build_scheduler(_get_local_scheduler_target(), kwargs)
 
 

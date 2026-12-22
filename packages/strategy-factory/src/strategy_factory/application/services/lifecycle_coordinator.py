@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import inspect
 import logging
 from typing import Any, Optional
 from uuid import uuid4
 
 from .._runtime_toggles import diagnostic_observation_final_status
 from ..utils import _update_strategy_status as _local_update_strategy_status
-from ...infrastructure.mcp_services import build_strategy_vector_profile
+from ...contracts.dependencies import RuntimeProviders
 
 logger = logging.getLogger(__name__)
 
@@ -243,8 +244,16 @@ class LifecycleTransitionResult:
 
 
 class StrategyLifecycleCoordinator:
-    def __init__(self, submitter: Any) -> None:
+    def __init__(self, submitter: Any, *, providers: RuntimeProviders | None = None) -> None:
         self._submitter = submitter
+        self._providers = providers or RuntimeProviders()
+
+    async def _vector_profile(self, db, strategy):
+        builder = self._providers.strategy_vector_profile_builder
+        if builder is None:
+            raise RuntimeError("missing_provider=strategy_vector_profile_builder")
+        value = builder(db, strategy)
+        return await value if inspect.isawaitable(value) else value
 
     def _build_trace_context(self, request: LifecycleTransitionRequest) -> dict[str, Any]:
         candidate = dict(request.candidate or {})
@@ -373,9 +382,9 @@ class StrategyLifecycleCoordinator:
         if not callable(upsert):
             return None
         try:
-            from ...infrastructure.mcp_services import get_execution_audit_snapshot_builder
-
-            build_execution_audit_snapshot_payload = get_execution_audit_snapshot_builder()
+            build_execution_audit_snapshot_payload = self._providers.execution_audit_snapshot_builder
+            if build_execution_audit_snapshot_payload is None:
+                return None
 
             quality_summary = dict((request.quality_report or {}).get("summary") or {})
             snapshot_row = await upsert(
@@ -444,9 +453,9 @@ class StrategyLifecycleCoordinator:
         final_status: str,
     ) -> Optional[dict[str, Any]]:
         try:
-            from ...infrastructure.mcp_services import get_closure_review_builder
-
-            build_closure_review = get_closure_review_builder()
+            build_closure_review = self._providers.closure_review_builder
+            if build_closure_review is None:
+                return {"available": False, "reason": "closure_review_provider_missing"}
 
             strategy_view = {
                 **dict(request.data or {}),
@@ -695,7 +704,7 @@ class StrategyLifecycleCoordinator:
                 result.steps.append(step)
                 step, result.vector_profile = await self._step(
                     "build_vector_profile",
-                    build_strategy_vector_profile(db, enriched_data),
+                    self._vector_profile(db, enriched_data),
                     retryable=True,
                 )
                 any_step_failed = any_step_failed or step.status != "success"

@@ -117,10 +117,9 @@ def configure_akshare_storage_runtime_hooks() -> None:
     )
 
 
-def configure_strategy_factory_runtime_services() -> None:
-    """Register AKShare service providers in Strategy Factory's host registry."""
-
-    from strategy_factory.api.runtime import configure_runtime_services
+def build_strategy_factory_providers():
+    """Create host inputs without installing or replacing process defaults."""
+    from strategy_factory.api.runtime import RuntimeProviders
 
     from ..services.decision_event_builder import build_event_context
     from ..services.factor_mining_factory import get_factor_mining_factory
@@ -155,9 +154,7 @@ def configure_strategy_factory_runtime_services() -> None:
     from ..services.lifecycle_scan import run_lifecycle_scan
     from ..services.strategy_lifecycle_shared.queries import quality_queries
 
-    configure_akshare_storage_runtime_hooks()
-
-    configure_runtime_services(
+    return RuntimeProviders(
         db_provider=get_strategy_factory_db_provider(),
         factor_scheduler=get_factor_scheduler,
         factor_mining_factory=get_factor_mining_factory,
@@ -204,6 +201,14 @@ def configure_strategy_factory_runtime_services() -> None:
     )
 
 
+def configure_strategy_factory_runtime_services() -> None:
+    """Compatibility entry for hosts that still populate the public registry."""
+    from strategy_factory.api.runtime import configure_runtime_services
+
+    configure_akshare_storage_runtime_hooks()
+    configure_runtime_services(**build_strategy_factory_providers().as_kwargs())
+
+
 def build_strategy_factory_runtime_adapters(db: Any | None = None) -> Any:
     """Compatibility shim for the canonical Strategy Factory runtime adapters."""
 
@@ -221,6 +226,7 @@ def build_strategy_factory_scheduler_kwargs(db: Any | None = None) -> dict[str, 
 
 
 __all__ = [
+    "build_strategy_factory_providers",
     "configure_akshare_storage_runtime_hooks",
     "build_strategy_factory_runtime_adapters",
     "build_strategy_factory_scheduler_kwargs",

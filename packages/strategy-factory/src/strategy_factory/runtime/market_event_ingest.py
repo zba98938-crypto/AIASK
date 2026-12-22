@@ -8,6 +8,8 @@ from __future__ import annotations
 import inspect
 from typing import Any
 
+from ..contracts.dependencies import RuntimeProviders, require_provider
+
 from ..application.market_event_ingest import MarketEventIngestOrchestrator
 from ..infrastructure.runtime_services import (
     get_db_provider,
@@ -258,12 +260,14 @@ class MarketEventIngestRuntime:
 
 
 def build_market_event_ingest_runtime(
-    *, support: Any | None = None, db_provider: Any | None = None
+    *, support: Any | None = None, db_provider: Any | None = None, providers: RuntimeProviders | None = None
 ) -> MarketEventIngestRuntime:
-    resolved_support = support if support is not None else get_market_event_ingest_support_factory()()
+    if support is None:
+        factory = require_provider(providers.market_event_ingest_support_factory, "market_event_ingest_support_factory") if providers is not None else get_market_event_ingest_support_factory()
+        support = factory()
     if db_provider is None:
-        db_provider = get_db_provider()
-    return MarketEventIngestRuntime(resolved_support, db_provider=db_provider)
+        db_provider = require_provider(providers.db_provider, "db_provider") if providers is not None else get_db_provider()
+    return MarketEventIngestRuntime(support, db_provider=db_provider)
 
 
 def get_market_event_ingest_runtime() -> MarketEventIngestRuntime:

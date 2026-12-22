@@ -74,6 +74,9 @@ def _apply_scheduler_runtime_injections(scheduler: Any, kwargs: dict[str, Any]) 
 
 def _get_local_strategy_factory_scheduler(**kwargs):
     global _local_factory_scheduler
+    if (dependencies := kwargs.get("dependencies")) is not None:
+        scheduler_cls = _load_local_symbol(".factory_scheduler", "StrategyFactoryScheduler")
+        return dependencies.scheduler(lambda: scheduler_cls(**kwargs))
     if _local_factory_scheduler is None:
         scheduler_cls = _load_local_symbol(".factory_scheduler", "StrategyFactoryScheduler")
         filtered_kwargs = _filter_supported_kwargs(scheduler_cls, kwargs)
@@ -85,7 +88,7 @@ def _get_local_strategy_factory_scheduler(**kwargs):
 
 @lru_cache(maxsize=1)
 def _build_local_runtime_view():
-    from ..infrastructure.mcp_services import get_backtest_engine_class
+    from ..infrastructure.analytics import get_backtest_engine_class
 
     StrategySpawner = _load_local_symbol(".research.spawner", "StrategySpawner")
     BacktestFilter = _load_local_symbol(".backtest_filter", "BacktestFilter")
@@ -94,7 +97,7 @@ def _build_local_runtime_view():
     EliminationChecker = _load_local_symbol(".elimination", "EliminationChecker")
     LocalEventDrivenResearchEngine = _load_local_symbol(".event_engine", "LocalEventDrivenResearchEngine")
     get_local_event_engine = _load_local_symbol(".event_engine", "get_local_event_engine")
-    FactorResearchBuilder = _load_local_symbol(".research.factor_research", "FactorResearchBuilder")
+    FactorResearchBuilder = _load_local_symbol(".research.factor_research_builder", "FactorResearchBuilder")
     StrategyFactoryScheduler = _load_local_symbol(".factory_scheduler", "StrategyFactoryScheduler")
     MarketOpportunityScanner = _load_local_symbol(".research.opportunity", "MarketOpportunityScanner")
     _build_strategy_panels = _load_local_symbol(".panels", "_build_strategy_panels")
