@@ -198,3 +198,35 @@ def test_target_detection_rejects_incompatible_linux_abis(monkeypatch):
             tool["_current_target"]()
     monkeypatch.setattr(tool["platform"], "libc_ver", lambda: ("glibc", "2.35"))
     assert tool["_current_target"]().startswith("x86_64-manylinux_2_35-")
+
+
+@pytest.mark.parametrize(
+    ("folder", "runtime", "test_tools"),
+    [
+        ("agent", {"mcp", "httpx", "httpx2", "uvicorn"}, {"pytest", "pytest-asyncio"}),
+        ("akshare-mcp", {"mcp", "httpx", "starlette", "uvicorn"}, {"packaging", "pytest", "pytest-asyncio"}),
+        ("strategy-factory", {"scipy"}, {"pytest", "pytest-asyncio"}),
+        ("aiask-quant-core", {"scipy"}, {"pytest", "pytest-asyncio"}),
+    ],
+)
+def test_individual_manifests_cover_runtime_and_async_tests(folder, runtime, test_tools):
+    """The combined environment can hide a missing dependency in one package."""
+    project = _manifest(folder)["project"]
+    targets = {
+        target: dict(line.split("==") for line in _entries(LOCKS / f"{target}.txt"))
+        for target in TARGETS
+    }
+    for profile, requirements, required in (
+        ("standard", project["dependencies"], runtime),
+        ("test", project["optional-dependencies"].get("test", []), test_tools),
+    ):
+        declared = {canonicalize_name(req.name): req for req in map(Requirement, requirements)}
+        assert required <= declared.keys(), (folder, profile, required - declared.keys())
+        exported = {Requirement(line) for line in _entries(ROOT / f"requirements/{profile}.in")}
+        for name in required:
+            req = declared[name]
+            assert req in exported
+            assert req.marker is None
+            for target, locked in targets.items():
+                assert req.specifier.contains(locked[name]), (target, req, locked[name])
+    assert test_tools.isdisjoint(canonicalize_name(Requirement(raw).name) for raw in project["dependencies"])

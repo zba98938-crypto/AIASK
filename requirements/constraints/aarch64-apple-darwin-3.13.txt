@@ -1,6 +1,6 @@
 # Generated from pyproject.toml by scripts/dependencies/profiles.py. Do not edit.
 # Target aarch64-apple-darwin-3.13
-# Profiles and pins SHA256 b01366cb1a54a878e833809f6d6dc59382e08549cbd01aec8333aa4572ae7f8b
+# Profiles and pins SHA256 c8ea8aee5f26f74f52d6598055abd3ccc1ab7125cbd3969e83169d6407d330e3
 altair==6.4.0
 annotated-doc==0.0.7
 annotated-types==0.8.0

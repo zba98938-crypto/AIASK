@@ -1,6 +1,6 @@
 # Generated from pyproject.toml by scripts/dependencies/profiles.py. Do not edit.
 # Target x86_64-manylinux_2_35-3.12
-# Profiles and pins SHA256 ec78facb810d069ee2ced3e6d6efb7b68a7576f69e88854266839f14e50ba836
+# Profiles and pins SHA256 fe75766cbfd50ecde088d44c04d97e54471a5d6a5d224b2840129b93fe80e23e
 altair==6.4.0
 annotated-doc==0.0.7
 annotated-types==0.8.0

@@ -7,6 +7,7 @@ dependencies = [
     "aiask-quant-core",
     "numpy==2.2.6",
     "pandas==2.3.3",
+    "scipy==1.17.1",
     "mcp>=2.0,<3.0",
 ]
 
