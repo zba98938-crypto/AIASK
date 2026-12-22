@@ -409,8 +409,8 @@ async def _rerun_personal_strategy_backtest(
     *,
     history_limit: int = 1200,
 ) -> dict:
-    from ...services.backtest import BacktestEngine
-    from ...services.strategy_acceptance_remediation import (
+    from ....services.backtest import BacktestEngine
+    from ....services.strategy_acceptance_remediation import (
         StrategyAcceptanceRemediationService,
         _strategy_runtime_params,
     )
@@ -496,7 +496,7 @@ async def _rerun_personal_strategy_backtest(
 
 
 async def _recompile_personal_strategy_runtime(db, strategy: dict) -> dict:
-    from ...services.strategy_recompile_backfill import build_trend_strategy_recompile_backfill
+    from ....services.strategy_recompile_backfill import build_trend_strategy_recompile_backfill
 
     strategy_payload = dict(strategy or {})
     current_status = _trimmed(strategy_payload.get("status")).lower()
@@ -538,7 +538,7 @@ async def _run_personal_strategy_post_update_pipeline(
     db,
     strategy: dict,
 ) -> tuple[dict, dict, list[str]]:
-    from .strategy_mgr_lifecycle import (
+    from ..strategy_mgr_lifecycle import (
         handle_execution_audit_acceptance,
         handle_review_report_recheck,
         handle_submission_replay,

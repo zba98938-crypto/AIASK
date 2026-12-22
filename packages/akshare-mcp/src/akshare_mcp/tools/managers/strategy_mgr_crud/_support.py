@@ -40,7 +40,7 @@ logger = logging.getLogger(__name__)
 
 def _load_signal_quality_registry_snapshot():
     try:
-        from ...services.signal_quality_registry import (
+        from ....services.signal_quality_registry import (
             get_default_signal_quality_registry,
             get_default_signal_quality_registry_snapshot,
         )
@@ -210,7 +210,7 @@ def _resolve_strategy_status_filter(raw_status, *, default: str = "visible"):
 
 async def _load_similar_vector_profiles(db, strategy_id: str) -> list:
     try:
-        from ...services.vector_platform import get_strategy_vector_platform
+        from ....services.vector_platform import get_strategy_vector_platform
         return await get_strategy_vector_platform().find_similar_profiles(db, strategy_id, limit=5)
     except Exception as exc:
         logger.warning("strategy_manager.detail similar profiles failed for %s: %s", strategy_id, exc)
@@ -219,7 +219,7 @@ async def _load_similar_vector_profiles(db, strategy_id: str) -> list:
 
 async def _load_vector_profiles(db, strategy_id: str, *, limit: int = 3) -> list:
     try:
-        from ...services.vector_platform import get_strategy_vector_platform
+        from ....services.vector_platform import get_strategy_vector_platform
 
         return await get_strategy_vector_platform().list_profiles(
             db,
@@ -235,7 +235,7 @@ async def _load_vector_profiles(db, strategy_id: str, *, limit: int = 3) -> list
 
 async def _load_latest_vector_index_snapshot(db, index_name: str = "strategy_behavior") -> dict | None:
     try:
-        from ...services.vector_platform import get_strategy_vector_platform
+        from ....services.vector_platform import get_strategy_vector_platform
 
         rows = await get_strategy_vector_platform().list_index_snapshots(
             db,

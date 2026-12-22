@@ -6,7 +6,7 @@ from typing import Any
 from ...utils import ok
 from ...core.cache_manager import cached
 from akshare_mcp.services.market.spot import get_stock_list_cached
-from ...storage.sqlite.schema_base import default_sqlite_path
+from aiask_quant_core.storage.sqlite.schema_base import default_sqlite_path
 
 
 async def _stock_list_from_db(limit: int, offset: int) -> tuple[list[dict], int]:

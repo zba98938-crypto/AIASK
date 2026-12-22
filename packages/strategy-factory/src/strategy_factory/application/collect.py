@@ -1233,7 +1233,7 @@ class DataCollector:
         factor_ic_failures: List[dict] = []
         # PR-F6: 动态筛选有效因子，替代硬编码 FACTORY_RESEARCH_FACTORS
         try:
-            from ..research.factor_effectiveness import select_effective_factors
+            from .research.factor_effectiveness import select_effective_factors
             _effective_factors = await select_effective_factors(db)
         except Exception:
             _effective_factors = list(FACTORY_RESEARCH_FACTORS)

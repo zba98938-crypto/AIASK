@@ -38,7 +38,7 @@ from akshare_mcp.services.market.data_quality import build_quality_meta, infer_m
 from akshare_mcp.date_utils import get_latest_trading_date
 from akshare_mcp.data_source import data_source
 from akshare_mcp.storage import run_with_db_cleanup
-from akshare_mcp.storage.sqlite.schema_base import default_sqlite_path
+from aiask_quant_core.storage.sqlite.schema_base import default_sqlite_path
 
 _RETRY_SLEEP_SECONDS = float(os.getenv("AKSHARE_RETRY_SLEEP_SECONDS", "0.5"))
 _FINANCE_RETRY = int(os.getenv("AKSHARE_FINANCE_RETRY", "2"))

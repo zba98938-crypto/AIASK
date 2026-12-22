@@ -1,6 +1,6 @@
 """Enforce the package dependency DAG declared in runtime-boundary.json.
 
-The extraction plan depends on one structural fact: the four AIASK packages form
+The extraction plan depends on one structural fact: the eight AIASK packages form
 an acyclic graph, and reverse dependencies reach strategy-factory only through
 its public ``api``/``runtime`` surfaces. That fact is what makes the ownership
 migration tractable — so it needs a guard, not just a paragraph in a document.
@@ -22,15 +22,15 @@ PACKAGES_ROOT = Path(__file__).resolve().parents[2]
 AIASK_ROOT = PACKAGES_ROOT.parent
 BOUNDARY_JSON = AIASK_ROOT / "docs" / "architecture" / "runtime-boundary.json"
 
-#: distribution directory -> import name
+#: source directory -> import name
 PACKAGE_MODULES: dict[str, str] = {
     "aiask-quant-core": "aiask_quant_core",
     "strategy-factory": "strategy_factory",
     "akshare-mcp": "akshare_mcp",
-    "aiask-data-mcp": "aiask_data_mcp",
-    "aiask-finance-mcp-servers": "aiask_finance_mcp",
+    "data-mcp": "aiask_data_mcp",
+    "finance-mcp-servers": "aiask_finance_mcp",
     "aiask-skills": "aiask_skills",
-    "aiask-agent-reference": "aiask_reference_host",
+    "reference-host": "aiask_reference_host",
     "agent": "aiask_agent",
 }
 
@@ -63,8 +63,7 @@ _ALLOWED_REVERSE_DEPENDENCY_FILES = {"default_bootstrap.py"}
 
 def _source_files(distribution: str) -> list[Path]:
     src = PACKAGES_ROOT / distribution / "src"
-    if not src.is_dir():
-        return []
+    assert src.is_dir(), f"Source directory missing for {distribution}"
     return [
         path
         for path in src.rglob("*.py")
@@ -130,6 +129,7 @@ def _dotted_targets(path: Path) -> set[str]:
             targets.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
             targets.add(node.module)
+            targets.update(f"{node.module}.{alias.name}" for alias in node.names)
         elif isinstance(node, ast.Call):
             for arg in node.args:
                 if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
@@ -254,7 +254,7 @@ def test_strategy_factory_reverse_dependency_is_confined_to_one_file() -> None:
 # --- public surface encapsulation ---------------------------------------------
 
 
-@pytest.mark.parametrize("distribution", ["akshare-mcp", "agent"])
+@pytest.mark.parametrize("distribution", sorted(set(PACKAGE_MODULES) - {"strategy-factory"}))
 def test_outside_packages_use_only_the_public_surface(distribution: str) -> None:
     """Downstream packages must not reach into strategy-factory internals."""
     offenders: list[str] = []
@@ -266,7 +266,7 @@ def test_outside_packages_use_only_the_public_surface(distribution: str) -> None
                 offenders.append(f"{path.relative_to(PACKAGES_ROOT)} -> {target}")
 
     assert offenders == [], (
-        f"{distribution} must reach strategy-factory only through .api/.runtime/.contracts:\n"
+        f"{distribution} must reach strategy-factory only through .api/.runtime:\n"
         + "\n".join(sorted(offenders)[:20])
     )
 
@@ -291,7 +291,7 @@ def test_boundary_json_declares_the_same_dag() -> None:
     ]
 
     # The JSON uses distribution names; map them to the import names LAYER keys on.
-    # "aiask-agent" is the distribution; its source directory is "agent".
+    # The source directory and distribution name can differ.
     to_module = {
         "aiask-quant-core": "aiask_quant_core",
         "strategy-factory": "strategy_factory",
@@ -325,7 +325,7 @@ def test_boundary_json_pins_four_factories_and_sidecar() -> None:
     assert "signal_tracker" not in declared["four_factories"]
 
 
-@pytest.mark.parametrize("distribution", ["akshare-mcp", "agent"])
+@pytest.mark.parametrize("distribution", sorted(set(PACKAGE_MODULES) - {"strategy-factory"}))
 def test_no_textual_reference_to_private_subpackages(distribution: str) -> None:
     """Even a comment must not name an internal subpackage.
 
@@ -391,3 +391,63 @@ def test_boundary_json_envelope_matches_the_implementation() -> None:
 
     assert declared["protocol_version"] == PROTOCOL_VERSION
     assert tuple(declared["required_fields"]) == REQUIRED_ENVELOPE_FIELDS
+
+
+def test_all_distribution_sources_are_scanned_and_dependency_edges_match():
+    """A missing directory must fail the check, even for a package with no imports."""
+    import re
+    import tomllib
+
+    declared = json.loads(BOUNDARY_JSON.read_bytes())["package_dag"]["allowed_edges"]
+    manifests = {
+        path.parent.name: tomllib.loads(path.read_text(encoding="utf-8"))["project"]
+        for path in PACKAGES_ROOT.glob("*/pyproject.toml")
+    }
+    assert set(PACKAGE_MODULES) == set(manifests)
+    names = {info["name"] for info in manifests.values()}
+    assert set(declared) == names
+    for directory, project in manifests.items():
+        module = PACKAGE_MODULES[directory]
+        sources = _source_files(directory)
+        assert PACKAGES_ROOT / directory / "src" / module / "__init__.py" in sources
+        dependencies = {
+            re.match(r"^[\w.-]+", requirement).group(0)
+            for requirement in project.get("dependencies", [])
+        }
+        assert set(declared[project["name"]]) == dependencies & names, directory
+        imported = {name for path in sources for name in _imported_roots(path) if name in LAYER}
+        if directory == "strategy-factory":
+            # The only allowed optional host lookup is independently checked above.
+            imported.discard("akshare_mcp")
+        modules = {manifests[key]["name"]: name for key, name in PACKAGE_MODULES.items()}
+        assert imported - {module} <= {modules[name] for name in declared[project["name"]]}, directory
+
+
+def test_internal_module_targets_exist_even_in_nested_imports():
+    """Resolve relative imports from the file's package without loading any providers."""
+    from importlib.util import resolve_name
+
+    failures = []
+    targets = set()
+    packages = {}
+    for directory in PACKAGE_MODULES:
+        source_root = PACKAGES_ROOT / directory / "src"
+        for path in _source_files(directory):
+            parts = path.relative_to(source_root).with_suffix("").parts
+            packages[path] = ".".join(parts[:-1])
+            target = parts[:-1] if parts[-1] == "__init__" else parts
+            targets.update(".".join(target[:end]) for end in range(1, len(target) + 1))
+
+    for path, package in packages.items():
+        tree = ast.parse(path.read_bytes(), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                imports = [resolve_name("." * node.level + (node.module or ""), package)]
+            elif isinstance(node, ast.Import):
+                imports = [alias.name for alias in node.names]
+            else:
+                continue
+            for name in imports:
+                if name.partition(".")[0] in LAYER and name not in targets:
+                    failures.append(f"{path.relative_to(PACKAGES_ROOT)}:{node.lineno}: {name}")
+    assert not failures, failures
