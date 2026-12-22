@@ -66,6 +66,9 @@ def register_factory_schema() -> dict[str, Any]:
         init_factory_schema,
         source_module=FACTORY_SCHEMA_SOURCE,
     )
+    from .factory_repository import register_factory_repository
+
+    register_factory_repository()
     return {
         "registered": True,
         "namespace": FACTORY_SCHEMA_NAMESPACE,

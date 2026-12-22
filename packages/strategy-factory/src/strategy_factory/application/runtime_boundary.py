@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
-from aiask_quant_core.storage.contracts import REQUIRED_REPOSITORY_METHODS
+from ..contracts.storage import REQUIRED_REPOSITORY_METHODS
 
 
 RUNTIME_BOUNDARY_CONTRACT_VERSION = "strategy_factory.runtime_boundary.v1"

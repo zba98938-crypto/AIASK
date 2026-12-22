@@ -74,6 +74,8 @@ from ..domain.stage_status import (
 )
 from ..infrastructure.factory_repository import (
     FactoryRepository,
+    SQLiteFactoryRepository,
+    register_factory_repository,
     FactoryRepositoryError,
     assert_factory_domain_ready,
     build_factory_repository,
@@ -174,6 +176,8 @@ __all__ = [
     "StrategyFactoryRepositoryAdapter",
     # Factory-domain persistence facade (Phase 2 ownership)
     "FactoryRepository",
+    "SQLiteFactoryRepository",
+    "register_factory_repository",
     "FactoryRepositoryError",
     "assert_factory_domain_ready",
     "build_factory_repository",

@@ -92,23 +92,26 @@ def configure_akshare_storage_runtime_hooks() -> None:
         with_execution_audit_snapshot_metadata,
     )
 
+    from strategy_factory.api.semantic_contract import build_signal_evidence_records
+
+    def embedding_service():
+        from ..services.text_embedding import get_strategy_text_embedding_service
+
+        return get_strategy_text_embedding_service()
+
+    def record_rejected_klines(**kwargs):
+        from ..services.data_sync import data_sync_service
+
+        return data_sync_service.record_rejected_klines(**kwargs)
+
     configure_storage_runtime_hooks(
-        signal_evidence_builder=__import__(
-            "strategy_factory.api.semantic_contract",
-            fromlist=["build_signal_evidence_records"],
-        ).build_signal_evidence_records,
+        signal_evidence_builder=build_signal_evidence_records,
         execution_audit_snapshot_builder=build_execution_audit_snapshot_payload,
         execution_audit_snapshot_metadata=with_execution_audit_snapshot_metadata,
         event_extractor=extract_events,
         headline_sentiment_classifier=sentiment_analyzer._classify_headline,
-        text_embedding_service_factory=lambda: __import__(
-            "akshare_mcp.services.text_embedding",
-            fromlist=["get_strategy_text_embedding_service"],
-        ).get_strategy_text_embedding_service(),
-        rejected_kline_recorder=lambda **kwargs: __import__(
-            "akshare_mcp.services.data_sync",
-            fromlist=["data_sync_service"],
-        ).data_sync_service.record_rejected_klines(**kwargs),
+        text_embedding_service_factory=embedding_service,
+        rejected_kline_recorder=record_rejected_klines,
         execution_audit_gate_evaluator=evaluate_execution_audit_gate,
         cleanup_callbacks=(close_shared_runtime_clients,),
     )
