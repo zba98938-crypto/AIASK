@@ -84,14 +84,14 @@ class MarketDataRepository(Protocol):
     ) -> list[Mapping[str, Any]]: ...
 
 
-@runtime_checkable
-class StrategyFactoryRepository(Protocol):
-    """Repository contract observed across Strategy Factory storage hosts.
+# Listing dispatches belongs to the public API, but third-party scheduler
+# hosts have never needed it for the runtime readiness check.
+OPTIONAL_FACTORY_METHODS = ("list_strategy_factory_dispatches",)
 
-    Union of :class:`MarketDataRepository` and the factory-domain methods. Kept
-    whole for backwards compatibility; new code that only persists factory state
-    should depend on the narrower domain list rather than this union.
-    """
+
+@runtime_checkable
+class PublicStrategyFactoryRepository(Protocol):
+    """Original host API, including dispatch reads but no scheduler requirements."""
 
     async def get_klines(self, code: str, limit: int = 500) -> list[Mapping[str, Any]]: ...
 
@@ -148,10 +148,6 @@ class StrategyFactoryRepository(Protocol):
 
     async def update_strategy_task_run(self, task_run_id: Any, **kwargs: Any) -> Any: ...
 
-    async def reclaim_stale_strategy_task_runs(
-        self, max_age_seconds: int = 21600, task_name: Optional[str] = None
-    ) -> list[Mapping[str, Any]]: ...
-
     async def list_stock_universe(self, limit: int = 200, offset: int = 0) -> list[Mapping[str, Any]]: ...
 
     async def list_factory_event_clusters(self, status: Optional[str] = None, limit: int = 200) -> list[Mapping[str, Any]]: ...
@@ -170,10 +166,6 @@ class StrategyFactoryRepository(Protocol):
 
     async def list_strategy_factory_run_artifacts(self, run_id: str) -> list[Mapping[str, Any]]: ...
 
-    async def save_scheduler_state(self, payload: Mapping[str, Any]) -> Any: ...
-
-    async def load_scheduler_state(self, state_key: str = "strategy_factory_scheduler") -> Mapping[str, Any]: ...
-
     async def create_strategy_factory_dispatch(self, payload: Mapping[str, Any]) -> Any: ...
 
     async def update_strategy_factory_dispatch(self, dispatch_id: str, **kwargs: Any) -> Any: ...
@@ -187,7 +179,22 @@ class StrategyFactoryRepository(Protocol):
     ) -> list[Mapping[str, Any]]: ...
 
 
+@runtime_checkable
+class StrategyFactoryRepository(PublicStrategyFactoryRepository, Protocol):
+    """Full storage API for scheduler-enabled hosts."""
+
+    async def reclaim_stale_strategy_task_runs(
+        self, max_age_seconds: int = 21600, task_name: Optional[str] = None
+    ) -> list[Mapping[str, Any]]: ...
+
+    async def save_scheduler_state(self, payload: Mapping[str, Any]) -> Any: ...
+
+    async def load_scheduler_state(self, state_key: str = "strategy_factory_scheduler") -> Mapping[str, Any]: ...
+
+
 __all__ = [
+    "OPTIONAL_FACTORY_METHODS",
+    "PublicStrategyFactoryRepository",
     "FACTORY_DOMAIN_REPOSITORY_METHODS",
     "MARKET_DATA_REPOSITORY_METHODS",
     "MarketDataRepository",

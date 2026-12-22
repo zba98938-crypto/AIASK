@@ -4,6 +4,7 @@ import json
 from typing import Any, List, Optional
 
 from aiask_quant_core.incubation_stages import normalize_incubation_stage
+from aiask_quant_core.storage.sqlite.repository import storage_keywords
 
 from ._base import (
     _coerce_ts,
@@ -221,6 +222,7 @@ class _IncReadsMixin:
         result["payload"] = self._decode_json_field(result.get("payload"), {})
         return result
 
+    @storage_keywords(payload="evidence")
     async def save_strategy_candidate_evidence(self, evidence: dict) -> dict:
         payload = dict(evidence or {})
         candidate_id = str(payload.get("candidate_id") or "").strip()
@@ -316,6 +318,7 @@ class _IncReadsMixin:
         result["payload"] = self._decode_json_field(result.get("payload"), {})
         return result
 
+    @storage_keywords(payload="evidence")
     async def save_strategy_signal_evidence(self, evidence: dict) -> dict:
         payload = dict(evidence or {})
         signal_id = str(payload.get("signal_id") or "").strip()

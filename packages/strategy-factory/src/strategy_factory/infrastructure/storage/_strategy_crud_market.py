@@ -4,15 +4,17 @@ import json
 import logging
 from typing import List, Optional
 
-logger = logging.getLogger(__name__)
-
+from aiask_quant_core.storage.sqlite.repository import storage_keywords
 from aiask_quant_core.storage.sqlite.strategy_factory_json_budget import (
     bounded_json_text,
     strategy_json_field_max_bytes,
 )
 
+logger = logging.getLogger(__name__)
+
 
 class _StrategyCrudMarketMixin:
+    @storage_keywords(snapshot="data")
     async def save_daily_snapshot(self, snapshot_date, data: dict) -> None:
         normalized_snapshot_date = self._coerce_date(snapshot_date)
         if normalized_snapshot_date is None:

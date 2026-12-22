@@ -5,6 +5,7 @@ import logging
 from datetime import datetime, timezone
 from typing import List, Optional
 
+from aiask_quant_core.storage.sqlite.repository import storage_keywords
 from aiask_quant_core.storage.sqlite.strategy_factory_json_budget import (
     bounded_json_text,
     strategy_json_field_max_bytes,
@@ -14,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 class _FactoryRunsMixin:
+    @storage_keywords(results="run")
     async def save_strategy_factory_run(self, run: dict) -> None:
         run_id = str(run.get("run_id") or "").strip()
         if not run_id:

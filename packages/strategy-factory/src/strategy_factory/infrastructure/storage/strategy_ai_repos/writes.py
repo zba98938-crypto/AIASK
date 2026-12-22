@@ -6,6 +6,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, List, Optional
 
+from aiask_quant_core.storage.sqlite.repository import storage_keywords
 from aiask_quant_core.storage.sqlite.strategy_factory_json_budget import (
     bounded_json_text,
     strategy_json_field_max_bytes,
@@ -375,6 +376,7 @@ class _WritesMixin:
             result[key] = self._decode_json_field(result.get(key), {})
         return result
 
+    @storage_keywords(payload="experiment")
     async def save_strategy_generation_experiment(self, experiment: dict) -> dict:
         payload = dict(experiment or {})
         async with self.acquire() as conn:
@@ -496,6 +498,7 @@ class _WritesMixin:
         result["result"] = self._decode_json_field(result.get("result"), {})
         return result
 
+    @storage_keywords(payload="run")
     async def save_strategy_task_run(self, run: dict) -> dict:
         payload = dict(run or {})
         started_at = self._coerce_timestamp(payload.get("started_at"))
@@ -526,6 +529,7 @@ class _WritesMixin:
             )
         return self._decode_task_run(dict(row))
 
+    @storage_keywords(task_run_id="run_id")
     async def update_strategy_task_run(
         self,
         run_id: int,

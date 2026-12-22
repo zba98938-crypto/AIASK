@@ -3,9 +3,31 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Protocol
+from functools import wraps
+from typing import Any, Awaitable, Callable, ParamSpec, Protocol, TypeVar
 
 from ..runtime_hooks import StorageContext
+
+
+P = ParamSpec("P")
+T = TypeVar("T")
+
+
+def storage_keywords(**aliases: str):
+    """Accept contract keywords without changing existing SQLite call signatures."""
+    def decorate(method: Callable[P, Awaitable[T]]) -> Callable[P, Awaitable[T]]:
+        @wraps(method)
+        async def invoke(*args: P.args, **kwargs: P.kwargs) -> T:
+            for public_name, sqlite_name in aliases.items():
+                if public_name in kwargs:
+                    if sqlite_name in kwargs:
+                        raise TypeError(f"{method.__name__} received both {public_name} and {sqlite_name}")
+                    kwargs[sqlite_name] = kwargs.pop(public_name)
+            return await method(*args, **kwargs)
+
+        return invoke
+
+    return decorate
 
 
 class RepositoryDriver(Protocol):

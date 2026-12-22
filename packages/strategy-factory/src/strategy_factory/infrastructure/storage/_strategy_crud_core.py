@@ -6,13 +6,14 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, List, Optional
 from uuid import uuid4
 
-logger = logging.getLogger(__name__)
-
+from aiask_quant_core.storage.sqlite.repository import storage_keywords
 from aiask_quant_core.storage.sqlite.strategy_factory_json_budget import (
     bounded_json_text,
     strategy_json_field_max_bytes,
     strategy_params_max_bytes,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class _StrategyCrudCoreMixin:
@@ -466,6 +467,7 @@ class _StrategyCrudCoreMixin:
                         now,
                     )
 
+        @storage_keywords(payload="metrics")
         async def save_strategy_metrics(self, strategy_id: str, period: str, metrics: dict) -> None:
             now = datetime.now(timezone.utc)
             async with self.acquire() as conn:
@@ -721,6 +723,7 @@ class _StrategyCrudCoreMixin:
                 )
             return dict(row) if row else None
 
+        @storage_keywords(parent_strategy_id="parent_id", reason="spawn_reason", snapshot="birth_regime")
         async def save_strategy_lineage(self, strategy_id: str, parent_id: Optional[str],
                                          spawn_reason: str, birth_regime: dict) -> None:
             async with self.acquire() as conn:
@@ -731,6 +734,7 @@ class _StrategyCrudCoreMixin:
                     json.dumps(birth_regime, ensure_ascii=False, default=str),
                 )
 
+        @storage_keywords(log_date="elimination_date")
         async def save_elimination_log(self, strategy_id: str, elimination_date, red_flags: list,
                                         reason: str) -> None:
             async with self.acquire() as conn:

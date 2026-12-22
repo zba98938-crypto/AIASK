@@ -5,6 +5,7 @@ import logging
 from datetime import datetime, timezone
 from typing import List, Optional
 
+from aiask_quant_core.storage.sqlite.repository import storage_keywords
 from aiask_quant_core.storage.sqlite.strategy_factory_json_budget import (
     bounded_json_text,
     strategy_json_field_max_bytes,
@@ -229,6 +230,7 @@ class _EventsMixin:
             rows = await conn.fetch(sql, *params)
         return [self._decode_factory_event_cluster(dict(row)) for row in rows]
 
+    @storage_keywords(payload="item")
     async def save_factory_theme_definition(self, item: dict) -> dict:
         payload = dict(item or {})
         theme_code = str(payload.get("theme_code") or "").strip()

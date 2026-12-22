@@ -1,5 +1,6 @@
 """Public exports of the canonical factory contracts."""
 
+from ..contracts.storage import PublicStrategyFactoryRepository as StrategyFactoryRepository
 from ..contracts.factory import (
     AutonomyGateway,
     ExecutableStrategy,
@@ -14,7 +15,6 @@ from ..contracts.factory import (
     ResearchValidationContract,
     RiskGateway,
     StrategyExecutionAssumptions,
-    StrategyFactoryRepository,
     StrategyPortfolioSpec,
     StrategyResearchContract,
     StrategySubmissionAudit,

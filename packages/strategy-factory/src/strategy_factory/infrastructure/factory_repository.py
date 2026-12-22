@@ -15,6 +15,7 @@ from aiask_quant_core.storage.sqlite.value_codecs import SQLiteValueCodecs
 from ..contracts.storage import (
     FACTORY_DOMAIN_REPOSITORY_METHODS,
     MARKET_DATA_REPOSITORY_METHODS,
+    OPTIONAL_FACTORY_METHODS,
 )
 from .storage._strategy_crud_core import _StrategyCrudCoreMixin
 from .storage._strategy_crud_market import _StrategyCrudMarketMixin
@@ -232,8 +233,11 @@ class FactoryRepository:
         """The underlying connection, for code that still needs direct access."""
         return self._connection
 
+    def _declares(self, method: str) -> bool:
+        return method in self.domain_methods or method in OPTIONAL_FACTORY_METHODS
+
     def supports(self, method: str) -> bool:
-        return callable(getattr(self._repository, method, None))
+        return self._declares(method) and callable(getattr(self._repository, method, None))
 
     def missing_capabilities(self) -> list[str]:
         """Factory-domain methods the injected connection does not implement."""
@@ -258,7 +262,7 @@ class FactoryRepository:
                 f"{method} reads market data and is not part of the factory domain; "
                 "use the market-data provider directly"
             )
-        if self.domain_methods and method not in self.domain_methods:
+        if not self._declares(method):
             raise FactoryRepositoryError(
                 f"{method} is not a declared factory-domain method"
             )
