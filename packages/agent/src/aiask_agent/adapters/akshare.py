@@ -227,7 +227,7 @@ async def stock_news_digest(arguments: dict[str, Any]) -> dict[str, Any]:
         payload["code"] = payload["stock_code"]
     if payload.get("ticker") and not payload.get("code"):
         payload["code"] = payload["ticker"]
-    module = import_module("akshare_mcp.tools.news.news_feed")
+    module = import_module("akshare_mcp.services.news.news_feed")
     code = str(payload.get("code") or "").strip()
     fn = getattr(module, "get_stock_news" if code else "get_market_news")
     return await call_function(fn, payload)
