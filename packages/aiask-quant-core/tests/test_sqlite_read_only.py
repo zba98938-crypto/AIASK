@@ -34,3 +34,13 @@ async def test_read_only_adapter_does_not_create_missing_db_or_directory(tmp_pat
     with pytest.raises(sqlite3.OperationalError):
         await adapter.initialize()
     assert not path.parent.exists()
+
+
+def test_status_never_creates_or_truncates_files(tmp_path):
+    path = tmp_path / "absent" / "database"
+    assert SQLiteAdapter(path=path, read_only=True).status()["writable"] is False
+    assert not path.parent.exists()
+    probe = tmp_path / ".sqlite_write_probe"
+    probe.write_bytes(b"keep this file")
+    SQLiteAdapter(path=tmp_path / "other").status()
+    assert probe.read_bytes() == b"keep this file"

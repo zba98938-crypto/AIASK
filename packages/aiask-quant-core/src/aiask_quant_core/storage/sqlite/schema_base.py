@@ -515,6 +515,14 @@ class SQLiteConnection:
             self._maybe_commit()
         return f"SQLITE {count}"
 
+    async def execute_migration(self, sql: str) -> None:
+        """Versioned SQL must not use legacy best-effort DDL skips."""
+        if not self._transaction_depth:
+            raise RuntimeError("migration_requires_transaction")
+        with self._lock:
+            for statement in _split_sql(sql):
+                self._execute_one(statement, (), strict=True)
+
     async def executemany(self, sql: str, args_iter: Iterable[Iterable[Any]]) -> str:
         prepared_rows = [_prepare_statement(sql, tuple(row)) for row in args_iter]
         statement = prepared_rows[0][0] if prepared_rows else _prepare_statement(sql, ())[0]
@@ -549,7 +557,7 @@ class SQLiteConnection:
             return None
         return next(iter(row.values()))
 
-    def _execute_one(self, statement: str, args: tuple[Any, ...]) -> int:
+    def _execute_one(self, statement: str, args: tuple[Any, ...], *, strict: bool = False) -> int:
         if not statement:
             return 0
         lowered = statement.lower()
@@ -557,6 +565,8 @@ class SQLiteConnection:
             return 0
         add_column = _ADD_COLUMN_RE.match(statement)
         if add_column:
+            if strict and not self._table_exists(_normalize_identifier(add_column.group("table"))):
+                raise sqlite3.OperationalError(f"no such table: {add_column.group('table')}")
             self._add_column_if_missing(add_column.group("table"), add_column.group("definition"))
             return 1
         prepared, ordered_args = _prepare_statement(statement, args)
@@ -564,7 +574,7 @@ class SQLiteConnection:
             self._conn.execute(prepared, ordered_args)
             return 1
         except sqlite3.OperationalError as exc:
-            if self._is_safe_schema_skip(prepared, exc):
+            if not strict and self._is_safe_schema_skip(prepared, exc):
                 logger.debug("Skipped SQLite-incompatible schema SQL: %s (%s)", prepared[:160], exc)
                 return 0
             raise
@@ -704,9 +714,17 @@ class SchemaBase:
             conn.execute("PRAGMA synchronous = NORMAL")
             self.connection = conn
             self._connection_wrapper = SQLiteConnection(conn, self._lock)
+            try:
+                await self._init_tables()
+            except BaseException:
+                # Never publish an adapter whose migrations failed. Preserve the
+                # initialization lock so queued callers recheck the same gate.
+                self._connection_wrapper = None
+                self.connection = None
+                conn.close()
+                raise
             self._initialized = True
             logger.info("Connected to SQLite database %s", self.path)
-            await self._init_tables()
             # PR-S5: 新建 DB 时强制做一次 VACUUM 锁定 auto_vacuum=INCREMENTAL。
             # 因为 SQLite 的 auto_vacuum 设置在 DB header 的固定 byte，
             # 必须在写入第一个 page 之前（即 sqlite3.connect 创建文件那一瞬间）
@@ -737,46 +755,47 @@ class SchemaBase:
         from .schema_providers import init_domain_schema
         from .schema_vector import init_vector_tables
 
-        async with self.acquire() as conn:
-            await run_app_core_migrations(conn)
-            await init_market_tables(conn)
+        # Initialization holds the lock. Calling acquire() here would recurse.
+        conn = self._require_wrapper()
+        await run_app_core_migrations(conn)
+        await init_market_tables(conn)
 
-            # The factory-domain schema is owned by Strategy Factory.  Resolve
-            # it through the registry; a standalone quant-core process may
-            # legitimately run without factory tables.
-            strategy_outcome = await init_domain_schema(
-                "strategy_runtime",
-                conn,
-                sqlite_python_enabled=False,
+        # The factory-domain schema is owned by Strategy Factory.  Resolve
+        # it through the registry; a standalone quant-core process may
+        # legitimately run without factory tables.
+        strategy_outcome = await init_domain_schema(
+            "strategy_runtime",
+            conn,
+            sqlite_python_enabled=False,
+        )
+        if not strategy_outcome.get("initialized"):
+            logger.warning(
+                "Factory-domain schema provider is not registered; "
+                "factory tables will not be created in this process"
             )
-            if not strategy_outcome.get("initialized"):
-                logger.warning(
-                    "Factory-domain schema provider is not registered; "
-                    "factory tables will not be created in this process"
-                )
 
-            await init_vector_tables(conn, False)
-            await record_schema_namespace_checkpoint(
-                conn,
-                namespace="market_runtime",
-                migration_key="sqlite_bootstrap_v1",
-                source_module="aiask_quant_core.storage.sqlite.schema_market",
-            )
-            await record_schema_namespace_checkpoint(
-                conn,
-                namespace="strategy_runtime",
-                migration_key="sqlite_bootstrap_v1",
-                # Record who actually created the tables, not who used to.
-                source_module=str(
-                    strategy_outcome.get("source_module") or "unregistered"
-                ),
-            )
-            await record_schema_namespace_checkpoint(
-                conn,
-                namespace="vector_runtime",
-                migration_key="sqlite_bootstrap_v1",
-                source_module="aiask_quant_core.storage.sqlite.schema_vector",
-            )
+        await init_vector_tables(conn, False)
+        await record_schema_namespace_checkpoint(
+            conn,
+            namespace="market_runtime",
+            migration_key="sqlite_bootstrap_v1",
+            source_module="aiask_quant_core.storage.sqlite.schema_market",
+        )
+        await record_schema_namespace_checkpoint(
+            conn,
+            namespace="strategy_runtime",
+            migration_key="sqlite_bootstrap_v1",
+            # Record who actually created the tables, not who used to.
+            source_module=str(
+                strategy_outcome.get("source_module") or "unregistered"
+            ),
+        )
+        await record_schema_namespace_checkpoint(
+            conn,
+            namespace="vector_runtime",
+            migration_key="sqlite_bootstrap_v1",
+            source_module="aiask_quant_core.storage.sqlite.schema_vector",
+        )
 
         logger.info(
             "SQLite tables initialized successfully (strategy schema from %s)",
@@ -790,15 +809,10 @@ class SchemaBase:
         return "sqlite_python"
 
     def status(self) -> dict[str, Any]:
-        writable = False
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            probe = self.path.parent / ".sqlite_write_probe"
-            probe.write_text("ok", encoding="utf-8")
-            probe.unlink(missing_ok=True)
-            writable = True
-        except Exception:
-            writable = False
+        # Diagnostic and status calls must not create directories or clobber
+        # a pre-existing probe file. This is a permission hint only.
+        target = self.path if self.path.exists() else self.path.parent
+        writable = not self.read_only and os.access(target, os.W_OK)
         return {
             "backend": "sqlite",
             "path": str(self.path),
