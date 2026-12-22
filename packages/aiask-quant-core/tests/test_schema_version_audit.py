@@ -171,3 +171,23 @@ async def test_non_text_migration_keys_are_reported_as_invalid(tmp_path):
     assert "invalid_migration_key" in audit_database(adapter.path)["blocking_reasons"]
     with pytest.raises(migrations.SchemaMigrationDrift):
         await adapter.initialize()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("table", ["MCP_SCHEMA_MIGRATIONS", "APP_USERS"])
+async def test_noncanonical_sqlite_name_never_tricks_new_database_check(tmp_path, table):
+    adapter = SQLiteAdapter(path=tmp_path / "case.sqlite")
+    with closing(sqlite3.connect(adapter.path)) as raw, raw:
+        if table == "MCP_SCHEMA_MIGRATIONS":
+            raw.execute("""CREATE TABLE MCP_SCHEMA_MIGRATIONS(
+                namespace TEXT, migration_key TEXT, checksum TEXT, source_module TEXT,
+                applied_at TEXT, UNIQUE(namespace, migration_key))""")
+            raw.execute("INSERT INTO MCP_SCHEMA_MIGRATIONS VALUES('app_core','005_frontend_behavior_events','stale','old','2020')")
+        else:
+            raw.execute("CREATE TABLE APP_USERS(id TEXT PRIMARY KEY)")
+    with pytest.raises(migrations.SchemaMigrationDrift):
+        await adapter.initialize()
+    with closing(sqlite3.connect(adapter.path)) as raw:
+        assert raw.execute("SELECT name FROM sqlite_schema WHERE type='table'").fetchall() == [(table,)]
+        if table == "MCP_SCHEMA_MIGRATIONS":
+            assert raw.execute("SELECT checksum FROM MCP_SCHEMA_MIGRATIONS").fetchall() == [("stale",)]

@@ -123,8 +123,11 @@ async def run_app_core_migrations(conn) -> None:
     if errors or not manifest:
         raise SchemaMigrationDrift(errors[0] if errors else "empty_manifest", "source", "reviewed_manifest")
     objects = await conn.fetch(OBJECTS_SQL)
-    present = {f"{row['type']}:{row['name']}" for row in objects}
-    if f"table:{_SCHEMA_MIGRATION_TABLE}" in present:
+    # SQLite identifiers ignore ASCII case and views share table names.
+    # Use the permissive comparison only for presence; identity is exact.
+    lower = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+    present = {row["name"].translate(lower) for row in objects}
+    if _SCHEMA_MIGRATION_TABLE in present:
         # Even CREATE INDEX IF NOT EXISTS could mutate a damaged ledger.
         # Verify before *any* DDL or attempted upgrade.
         await _verify_objects(conn, load_manifest("ledger"))
@@ -133,7 +136,7 @@ async def run_app_core_migrations(conn) -> None:
         rows = []
     if not rows:
         owned = {name for version in manifest.values() for name in version["objects"]}
-        orphaned = sorted(present & owned)
+        orphaned = sorted(key for key in owned if key.partition(":")[2].translate(lower) in present)
         if orphaned:
             raise SchemaMigrationDrift(orphaned[0], "no_ledger", "versioned_object")
         await ensure_schema_migration_table(conn)
