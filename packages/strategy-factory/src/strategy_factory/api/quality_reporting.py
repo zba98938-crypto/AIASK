@@ -36,6 +36,22 @@ _QUALITY_GATE_EXPORTS = {
 }
 
 
+def preview_run_correction(
+    strategy: dict[str, Any],
+    profile: dict[str, Any],
+    gate: dict[str, Any],
+    *,
+    validation_report: dict[str, Any] | None = None,
+    backtest_metrics: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compute the submission correction fields without submitting a candidate."""
+    from ..application.submission_gate.correction import _inject_run_correction_metrics
+
+    return _inject_run_correction_metrics(
+        strategy, profile, gate, validation_report=validation_report, backtest_metrics=backtest_metrics,
+    )
+
+
 def preview_candidate_admission(gate: dict[str, Any], *, candidate: dict[str, Any]) -> dict[str, Any]:
     """Evaluate the standard draft candidate decision without submitting it."""
     from ..application.submission.plan import AdmissionPlan
@@ -120,6 +136,7 @@ async def run_risk_report(*args, **kwargs):
 
 __all__ = [
     "preview_candidate_admission",
+    "preview_run_correction",
     "GateResult",
     "PROVISIONAL_MIN_STATISTICAL_CHECKS_PASSED",
     "_build_strategy_panels",

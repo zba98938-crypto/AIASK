@@ -228,7 +228,7 @@
 | `scripts/testing/verify_installed_delivery.py` | 副本 | 写 | 无 | 单次 | 在项目临时目录检查安装产物、七个 stdio 服务和独立运行体，使用临时库并向标准输出写 JSON |
 | `scripts/testing/analyze_strategy_quality.py` | 初始化 | 无 | 无 | 单次 | 使用适配器分析策略质量和生命周期 |
 | `scripts/testing/check_incubation_factory_50_rounds.py` | 初始化 | 写 | 可能联网 | 循环 | 连续 50 轮孵化 dry-run，准备运行环境并写报告 |
-| `scripts/testing/run_factory_verification.py` | 写入 | 可写 | 可能联网 | 归档 | 旧孵化验证，依赖已移除的连接入口，意图执行工厂并输出结果 |
+| `scripts/testing/run_factory_verification.py` | 写入 | 写 | 可能联网 | 单次 | 默认 dry-run，--execute 才执行可写孵化。完整报告写入项目运行目录 |
 
 ## 旧版灰度与验证
 
@@ -241,6 +241,6 @@
 | `scripts/dev_v1_ops/query/_check_v5_pr1_in_db.py` | 查询 | 无 | 无 | 归档 | 查近期报告中的指标 |
 | `scripts/dev_v1_ops/query/_query_incubation_status.py` | 查询 | 无 | 无 | 归档 | 查孵化状态 |
 | `scripts/dev_v1_ops/query/_query_p0_baseline.py` | 查询 | 无 | 无 | 归档 | 查历史报告基线 |
-| `scripts/dev_v1_ops/verify/_e2e_p0_p1_force.py` | 无 | 无 | 无 | 归档 | 用模拟数据库验证旧控制逻辑 |
-| `scripts/dev_v1_ops/verify/_e2e_v5_pr1.py` | 无 | 无 | 无 | 归档 | 用示例输入调用旧质量门禁 |
-| `scripts/dev_v1_ops/verify/_verify_v5_pr1_isolated.py` | 无 | 无 | 无 | 归档 | 调用旧指标辅助函数 |
+| `scripts/dev_v1_ops/verify/_e2e_p0_p1_force.py` | 无 | 无 | 无 | 归档 | 复用 run_dev_v1_ops.py verify，以模拟查询验证观察和入池开关 |
+| `scripts/dev_v1_ops/verify/_e2e_v5_pr1.py` | 无 | 无 | 无 | 归档 | 用示例输入验证完整质量门禁的多重检验字段 |
+| `scripts/dev_v1_ops/verify/_verify_v5_pr1_isolated.py` | 无 | 无 | 无 | 归档 | 用固定样例检查多重检验指标计算和合并 |

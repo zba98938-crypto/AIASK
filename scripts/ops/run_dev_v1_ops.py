@@ -360,7 +360,17 @@ async def _verify_async() -> int:
     res_on_with_method = await intake._list_paper_observation_strategies(_MockDB())
     print(f"  ON + 无方法:  返回 {len(res_on_no_method)} 条 (期望 0,降级)")
     print(f"  ON + 有方法:  返回 {len(res_on_with_method)} 条 (期望 1)")
-    step4 = (len(res_on_no_method) == 0 and len(res_on_with_method) == 1)
+    old_p1 = os.environ.get("INCUBATION_FACTORY_PAPER_INTAKE_ENABLED")
+    os.environ["INCUBATION_FACTORY_PAPER_INTAKE_ENABLED"] = "0"
+    try:
+        res_off = await intake._list_paper_observation_strategies(_MockDB())
+    finally:
+        if old_p1 is None:
+            os.environ.pop("INCUBATION_FACTORY_PAPER_INTAKE_ENABLED", None)
+        else:
+            os.environ["INCUBATION_FACTORY_PAPER_INTAKE_ENABLED"] = old_p1
+    print(f"  OFF + 有方法: 返回 {len(res_off)} 条 (期望 0)")
+    step4 = not res_on_no_method and len(res_on_with_method) == 1 and not res_off
 
     # 5. P1 runner 路径
     print("\n[5] P1 路径(IncubationCohortService.paper)")
@@ -382,7 +392,7 @@ async def _verify_async() -> int:
     all_pass = all([step1, step2, step3, step4, step5])
     if all_pass:
         print("\n  🎉 端到端 5 步验证全部 PASS")
-        print("     P0/P1 toggle 链路完整,只待生产 cycle 自然触发")
+        print("     本次只验证开关与模拟查询，不代表真实工厂的运行结果。")
         return 0
     else:
         print("\n  ❌ 部分步骤失败,需排查")
@@ -686,7 +696,7 @@ def cmd_check_toggles(args: argparse.Namespace) -> int:
         return 0
     else:
         print("\n  ⚠️ 部分 toggle 配置不符合 DEV-V1 推荐值")
-        print("     参考: docs/ops/DEV-V1-运维手册.md 第 §3 节")
+        print("     参考 docs/ops/scripts.md 和 env.example")
         return 1
 
 

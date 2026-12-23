@@ -1,76 +1,51 @@
-"""Run incubation factory with fix verification."""
-import asyncio
-import sys
+#!/usr/bin/env python3
+"""核对一次孵化结果，默认使用只读模式，完整结果写入项目运行目录。"""
+from __future__ import annotations
+
+import argparse
 import json
-from datetime import datetime
+from pathlib import Path
+import sys
+from tempfile import NamedTemporaryFile
 
-# Add paths
-sys.path.insert(0, 'packages/akshare-mcp/src')
-sys.path.insert(0, 'packages/strategy-factory/src')
 
-async def run_factory():
-    from akshare_mcp.services.incubation_factory.runner import IncubationFactoryRunner
-    from strategy_factory.db.connection import get_connection
+async def run_factory(*, dry_run: bool = True) -> dict:
+    from strategy_factory.api.incubation import build_incubation_runtime
+    from strategy_factory.runtime.default_bootstrap import ensure_default_runtime_services
 
-    print(f"=== STARTING INCUBATION FACTORY RUN ===")
-    print(f"Time: {datetime.now().isoformat()}")
-    print(f"Dry run: False (REAL RUN)\n")
+    ensure_default_runtime_services()
+    runtime = build_incubation_runtime(dry_run=dry_run)
+    return await runtime.run_once(trigger="manual", dry_run=dry_run)
 
-    db = await get_connection()
 
-    # Run factory
-    runner = IncubationFactoryRunner(dry_run=False)
-    result = await runner.run(db)
+def write_report(path: Path, result: dict) -> None:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete_on_close=False) as output:
+        json.dump(result, output, indent=2, default=str, ensure_ascii=False)
+        output.close()
+        Path(output.name).replace(path)
 
-    # Extract key metrics
-    print("\n=== PHASE 2: STRATEGY LOADING ===")
-    incubating_count = result.get('strategy_counts', {}).get('incubating', 0)
-    paper_count = result.get('strategy_counts', {}).get('paper_observation', 0)
-    diagnostic_count = result.get('strategy_counts', {}).get('diagnostic_observation', 0)
-    print(f"  Incubating: {incubating_count}")
-    print(f"  Paper observation: {paper_count}")
-    print(f"  Diagnostic observation: {diagnostic_count}")
-    print(f"  Total (all_strategies): {incubating_count + paper_count + diagnostic_count}")
 
-    print("\n=== PHASE 3: SIGNAL GENERATION ===")
-    print(f"  Signals generated: {result.get('signals_generated', 0)}")
-    print(f"  Orders filled: {result.get('orders_filled', 0)}")
-    print(f"  Orders rejected: {result.get('orders_rejected', 0)}")
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--dry-run", dest="execute", action="store_false", help="只读核对当前孵化状态")
+    modes.add_argument("--execute", action="store_true", help="运行一次可写的孵化流程，可能更新模拟账户")
+    parser.set_defaults(execute=False)
+    args = parser.parse_args(argv)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from _integration_paths import inject_source_paths, runtime_path
 
-    print("\n=== PHASE 3c2: EXIT SIGNAL PAPER EXECUTION ===")
-    exit_result = result.get('exit_signal_paper_execution', {})
-    print(f"  Status: {exit_result.get('status')}")
-    print(f"  Selected count: {exit_result.get('selected_count', 0)}")
-    print(f"  Exit backlog: {exit_result.get('exit_signal_backlog_count', 0)}")
-    print(f"  Exit orders created: {exit_result.get('exit_orders_created', 0)}")
-    print(f"  Exit orders filled: {exit_result.get('exit_orders_filled', 0)}")
-    print(f"  Positions closed: {exit_result.get('positions_closed', 0)}")
-    if exit_result.get('items'):
-        print(f"  Strategies processed: {len(exit_result['items'])}")
+    inject_source_paths(Path(__file__).resolve().parents[2])
+    from aiask_quant_core.storage import run_with_db_cleanup
 
-    print("\n=== PHASE 3d: STALE POSITION CLOSURE ===")
-    stale_result = result.get('stale_paper_position_closure', {})
-    print(f"  Status: {stale_result.get('status')}")
-    print(f"  Evaluated: {stale_result.get('evaluated', 0)}")
-    print(f"  Closed: {stale_result.get('closed', 0)}")
-    print(f"  Orders created: {stale_result.get('orders_created', 0)}")
+    path = runtime_path("reports", "testing", "factory_run_result.json")
+    result = run_with_db_cleanup(run_factory(dry_run=not args.execute))
+    write_report(path, result)
+    print(f"孵化核对结果 {result.get('status', 'unknown')}")
+    print(f"完整报告 {path}")
+    return 0 if result.get("status") == "completed" and not result.get("phase_failures") else 1
 
-    # Save full result to file for analysis
-    with open('factory_run_result.json', 'w', encoding='utf-8') as f:
-        json.dump(result, f, indent=2, default=str, ensure_ascii=False)
-    print("\n=== Full result saved to factory_run_result.json ===")
 
-    await db.close()
-    print("\n=== RUN COMPLETE ===")
-
-if __name__ == '__main__':
-    try:
-        asyncio.run(run_factory())
-    except KeyboardInterrupt:
-        print("\n\nRun interrupted by user")
-        sys.exit(1)
-    except Exception as e:
-        print(f"\n\nERROR: {type(e).__name__}: {e}")
-        import traceback
-        traceback.print_exc()
-        sys.exit(1)
+if __name__ == "__main__":
+    raise SystemExit(main())

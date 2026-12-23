@@ -8,25 +8,14 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import sys
-import os
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from _integration_paths import aiask_root
+from _integration_paths import inject_source_paths
 
-ROOT = aiask_root()
-sys.path.insert(0, os.path.join(ROOT, "packages", "strategy-factory", "src"))
-sys.path.insert(0, os.path.join(ROOT, "packages", "akshare-mcp", "src"))
-sys.path.insert(0, os.path.join(ROOT, "packages", "aiask-quant-core", "src"))
-
-print("[e2e] 加载 submission_gate.runner ...", flush=True)
-from strategy_factory.application.submission_gate import runner as sg_runner
-
-# 检查 helper 是否在 globals
-print(f"[e2e] _inject_run_correction_metrics 在 globals: {hasattr(sg_runner, '_inject_run_correction_metrics')}")
-print(f"[e2e] run_submission_quality_gate 在 globals: {hasattr(sg_runner, 'run_submission_quality_gate')}")
+inject_source_paths(Path(__file__).resolve().parents[3])
+from strategy_factory.api import run_submission_quality_gate  # noqa: E402
 
 
 class FakeDB:
@@ -78,7 +67,7 @@ async def run():
     }
 
     print("\n[e2e] 调用 run_submission_quality_gate ...", flush=True)
-    result = await sg_runner.run_submission_quality_gate(
+    result = await run_submission_quality_gate(
         FakeDB(),
         strategy,
         validation_report=validation_report,
@@ -106,7 +95,7 @@ async def run():
         "passed",
         "reason",
     ]
-    print(f"\n[e2e] === V5-PR-1 关键字段 ===")
+    print("\n[e2e] === V5-PR-1 关键字段 ===")
     for k in keys_to_probe:
         if k in result:
             v = result[k]
@@ -124,7 +113,7 @@ async def run():
     mt_mode = result.get("multiple_testing_mode")
     dsr = result.get("deflated_sharpe_ratio")
 
-    print(f"\n[e2e] === VERDICT ===")
+    print("\n[e2e] === VERDICT ===")
     print(f"[e2e] multiple_testing_inject_status: {inject_status!r}")
     print(f"[e2e] multiple_testing_mode: {mt_mode!r}")
     print(f"[e2e] deflated_sharpe_ratio: {dsr!r}")
@@ -141,7 +130,7 @@ async def run():
             print("[e2e] EARLY_REJECT: strategy_type 不在 registry,helper 没被调用")
             return 2
         else:
-            print(f"[e2e] FAIL: inject_status 为 None,但 strategy 进入了流程,需排查")
+            print("[e2e] FAIL: inject_status 为 None,但 strategy 进入了流程,需排查")
             print(f"[e2e] result.reason: {result.get('reason')!r}")
             print(f"[e2e] result.passed: {result.get('passed')!r}")
             return 3

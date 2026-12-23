@@ -7,7 +7,7 @@
 | [verify_installed_delivery.py](verify_installed_delivery.py) | 指定独立安装解释器和项目的 `.aiask-local/tmp`，在隔离进程中检查安装产物、七个 stdio 服务与独立运行体。临时数据库与离线调用不代表真实行情和券商可用。 |
 | [analyze_strategy_quality.py](analyze_strategy_quality.py) | 访问配置的数据库适配器，查询策略、生命周期与质量指标。适配器可能初始化结构。 |
 | [check_incubation_factory_50_rounds.py](check_incubation_factory_50_rounds.py) | 请求孵化运行体进行 50 轮 dry-run，写 JSON 报告。准备运行环境可能访问数据库和提供方。 |
-| [run_factory_verification.py](run_factory_verification.py) | 旧版实跑脚本，引用已移除的连接入口。请按[当前工厂 CLI](../../docs/architecture/runtime.md)选择安装版本对应的入口。 |
+| [run_factory_verification.py](run_factory_verification.py) | 默认单轮只读核对，完整 JSON 存在运行目录的 reports/testing/factory_run_result.json。显式 --execute 会执行可写孵化流程，可能影响模拟账户。 |
 
 ## 独立安装复核
 

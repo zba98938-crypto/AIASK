@@ -100,7 +100,7 @@ def test_default_universe_opens_only_the_selected_sqlite_file(tmp_path, monkeypa
     import sqlite3
     from strategy_factory.cli import run_strategy_factory as runner
 
-    selected = tmp_path / "行情#实际?%20.sqlite3"
+    selected = tmp_path / ("行情#实际?%20.sqlite3" if os.name != "nt" else "行情#实际%20.sqlite3")
     with closing(sqlite3.connect(selected)) as db, db:
         db.execute("CREATE TABLE stocks(stock_code TEXT)")
         db.execute("INSERT INTO stocks VALUES ('600009')")

@@ -98,11 +98,18 @@ def test_reports_cannot_initialize_a_missing_market_database(command, script):
     ("factories/check_p1_integration.py", ()),
     ("factories/check_p2_contract_unification.py", ()),
     ("ops/run_dev_v1_ops.py", ("verify",)),
+    ("dev_v1_ops/verify/_e2e_p0_p1_force.py", ()),
+    ("dev_v1_ops/verify/_e2e_v5_pr1.py", ()),
+    ("dev_v1_ops/verify/_verify_v5_pr1_isolated.py", ()),
 ])
 def test_offline_integration_checks_use_live_contracts_without_writing_a_db(command, script, args):
     db, board, invoke = command
     output = invoke(script, *args)
     assert "PASS" in output and "FAIL" not in output
+    if "p0_p1" in script or "run_dev_v1_ops" in script:
+        assert "OFF + 有方法" in output
+    if "v5_pr1" in script:
+        assert "multiple_testing_mode" in output and "multiple_testing_inject_status" in output
     assert not db.exists() and not board.exists()
 
 
@@ -203,7 +210,7 @@ def test_calendar_empty_weekend_does_not_claim_agreement(command):
 
 def test_paper_reports_use_the_actual_schema_and_literal_filename(command):
     db, _, invoke = command
-    selected = db.with_name("验证#?%20.db")
+    selected = db.with_name("验证#?%20.db" if os.name != "nt" else "验证#%20.db")
     invoke("db_init.py", AIASK_SQLITE_PATH=str(selected), AKSHARE_MCP_SQLITE_PATH=str(selected))
     # Keep the WAL writer open. A read-only query must see committed frames,
     # including the new position which is not yet in the main database.
@@ -233,7 +240,7 @@ def test_financial_comparison_samples_the_requested_year(tmp_path, monkeypatch, 
     import runpy
 
     script = ROOT / "scripts" / "check_financials_agreement.py"
-    db = tmp_path / "财务#?%20.db"
+    db = tmp_path / ("财务#?%20.db" if os.name != "nt" else "财务#%20.db")
     monkeypatch.setenv("AIASK_SQLITE_PATH", str(db))
     monkeypatch.setattr(sys, "path", list(sys.path))
     main = runpy.run_path(str(script))["main"]
@@ -253,4 +260,47 @@ def test_financial_comparison_samples_the_requested_year(tmp_path, monkeypatch, 
     assert main(["--sample", "10", "--year", "2024", "--json"]) == 0
     assert calls == [("600009", 2024)]
     assert json.loads(capsys.readouterr().out)["stats"]["eps"]["rate"] == 1
+    assert db.read_bytes() == before and list(tmp_path.iterdir()) == [db]
+
+
+def test_incubation_verification_is_a_single_dry_run_with_project_report(command, tmp_path):
+    db, board, invoke = command
+    standalone = "strategy_factory.runtime.standalone_providers:configure_standalone_runtime_services"
+    out = invoke("testing/run_factory_verification.py",
+                 AIASK_STRATEGY_FACTORY_RUNTIME_CONFIGURATOR=standalone)
+    path = tmp_path / "runtime/reports/testing/factory_run_result.json"
+    assert path.is_file() and str(path) in out
+    result = json.loads(path.read_text())
+    assert result["status"] == "completed" and result["dry_run"] is True
+    assert result["strategies_verified"] == 0 and not result.get("phase_failures")
+    assert not (tmp_path / "factory_run_result.json").exists()
+    assert not board.exists()
+    assert not db.exists()
+
+
+def test_market_bar_comparison_uses_the_configured_literal_db_and_closes_on_error(tmp_path, monkeypatch):
+    import runpy
+
+    db = tmp_path / "行情 #100%20.db"
+    monkeypatch.setenv("AIASK_SQLITE_PATH", str(db))
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    run = runpy.run_path(str(ROOT / "scripts/check_kline_history_agreement.py"))["run"]
+    with closing(sqlite3.connect(db)) as con, con:
+        con.execute("CREATE TABLE kline_1d(code TEXT, time TEXT, close REAL, volume REAL)")
+        con.execute("INSERT INTO kline_1d VALUES ('600009','2024-01-03',1.0,100)")
+    before = db.read_bytes()
+    monkeypatch.setitem(run.__globals__, "_bars", lambda *_: [("2024-01-03", 1, 100)])
+    monkeypatch.setitem(run.__globals__, "PAUSE_SECONDS", 0)
+    assert run(5, 3)["totals"]["compared"] == 1
+    opened = []
+
+    def fail(db, *_):
+        opened.append(db)
+        raise RuntimeError("invalid sample")
+
+    monkeypatch.setitem(run.__globals__, "_sample_codes", fail)
+    with pytest.raises(RuntimeError, match="invalid sample"):
+        run(5, 3)
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        opened[0].execute("SELECT 1")
     assert db.read_bytes() == before and list(tmp_path.iterdir()) == [db]

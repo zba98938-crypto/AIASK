@@ -25,7 +25,7 @@ def _load_module(path):
 
 def test_read_only_connection_refuses_writes_and_closes_on_error(tmp_path, monkeypatch):
     readonly = _load_module(DIAGNOSTICS / "_readonly.py")
-    path = tmp_path / "空 白?#.sqlite"
+    path = tmp_path / ("空 白?#.sqlite" if os.name != "nt" else "空 白#.sqlite")
     monkeypatch.setenv("AIASK_SQLITE_PATH", str(path))
     with pytest.raises(sqlite3.OperationalError, match="unable to open"):
         with readonly.open_readonly():
@@ -47,7 +47,7 @@ def test_read_only_connection_refuses_writes_and_closes_on_error(tmp_path, monke
 @pytest.mark.parametrize("directory", ["scripts/diagnostics", "tools"])
 @pytest.mark.parametrize("command", ["monitor_position_aging", "monitor_signal_alignment"])
 def test_diagnostic_commands_run_from_another_directory(tmp_path, directory, command):
-    path = tmp_path / "行情 #?.sqlite3"
+    path = tmp_path / ("行情 #?.sqlite3" if os.name != "nt" else "行情 #.sqlite3")
     env = {**os.environ, "AIASK_SQLITE_PATH": str(path)}
     env.pop("PYTHONPATH", None)
     script = ROOT / directory / f"{command}.py"
@@ -125,7 +125,7 @@ def test_readers_do_not_open_a_shortened_filename(tmp_path, monkeypatch, reader)
     scripts = ROOT / "scripts"
     monkeypatch.syspath_prepend(str(scripts))
     monkeypatch.syspath_prepend(str(scripts / "ops"))
-    db = tmp_path / "市场#100%20?.sqlite3"
+    db = tmp_path / ("市场#100%20?.sqlite3" if os.name != "nt" else "市场#100%20.sqlite3")
     with closing(sqlite3.connect(db)) as con:
         con.executescript("""
             CREATE TABLE kline_1d(code TEXT);
