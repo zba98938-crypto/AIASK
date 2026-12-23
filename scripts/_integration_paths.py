@@ -71,7 +71,7 @@ project_directory = _paths.project_directory
 def default_venv_dir() -> Path:
     """Return the single canonical isolated-venv location."""
 
-    return runtime_home() / "venv"
+    return runtime_path("venv")
 
 
 def default_venv_python() -> Path:
@@ -193,6 +193,33 @@ def resolve_python_interpreter() -> tuple[Path, str]:
         return conda_python, f"conda:{conda_env_name()}"
 
     return isolated, "AIASK_RUNTIME_HOME venv"
+
+
+def managed_runtime_environment() -> dict[str, str]:
+    """Check all launcher-controlled paths before passing them to a child."""
+    database = str(default_sqlite_path())
+    temp = str(runtime_path("tmp"))
+    env = {
+        "AIASK_RUNTIME_HOME": str(runtime_home()),
+        "AIASK_SQLITE_PATH": database,
+        "AKSHARE_MCP_SQLITE_PATH": database,
+        "TMPDIR": temp, "TEMP": temp, "TMP": temp,
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "XDG_CACHE_HOME": str(runtime_path("cache")),
+        "PIP_CACHE_DIR": str(runtime_path("cache", "pip")),
+        "UV_CACHE_DIR": str(runtime_path("cache", "uv")),
+        "MPLCONFIGDIR": str(runtime_path("cache", "matplotlib")),
+        "NUMBA_CACHE_DIR": str(runtime_path("cache", "numba")),
+    }
+    if any("\n" in value or "\r" in value for value in env.values()):
+        raise ValueError("AIASK project paths must not contain line breaks")
+    return env
+
+
+def managed_child_environment() -> dict[str, str]:
+    env = managed_runtime_environment()
+    ensure_runtime_dirs()
+    return {**os.environ, **env}
 
 
 def ensure_runtime_dirs() -> None:

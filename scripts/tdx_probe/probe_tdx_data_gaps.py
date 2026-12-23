@@ -34,6 +34,10 @@ if sys.platform == "win32":
 # 把 akshare-mcp 的 src 加到 path
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(_REPO, "packages", "akshare-mcp", "src"))
+sys.path.insert(0, os.path.join(_REPO, "scripts"))
+from _integration_paths import aiask_root, project_path
+
+out_path = project_path(aiask_root() / "scripts/tdx_probe/tdx_data_gaps_result.json")
 
 from akshare_mcp.data_source import tdx_tqcenter as tdx  # noqa: E402
 
@@ -78,8 +82,7 @@ try:
     if tq is None:
         _log("tqcenter.connect", "❌ FAIL", {"error": "get_tq() 返回 None,后续测试无法进行"})
         print("\n[FATAL] tqcenter 不可用,中止后续测试")
-        with open(os.path.join(os.path.dirname(__file__), "tdx_data_gaps_result.json"),
-                  "w", encoding="utf-8") as f:
+        with open(out_path, "w", encoding="utf-8") as f:
             json.dump(results, f, ensure_ascii=False, indent=2, default=str)
         sys.exit(1)
     else:
@@ -479,7 +482,6 @@ print(f"⚠️ Partial: {partial_count}/{total}")
 print(f"❌ Fail:    {fail_count}/{total}")
 
 # 写文件
-out_path = os.path.join(os.path.dirname(__file__), "tdx_data_gaps_result.json")
 summary = {
     "generated_at": datetime.now().isoformat(),
     "total_probes": total,

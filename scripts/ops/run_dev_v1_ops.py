@@ -48,7 +48,7 @@ SCRIPTS_DIR = ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _integration_paths import default_sqlite_path, ensure_runtime_dirs, runtime_home
+from _integration_paths import default_sqlite_path, ensure_runtime_dirs, project_path, runtime_path
 import logging
 
 logger = logging.getLogger(__name__)
@@ -255,7 +255,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         else:
             print(f"  ⚠️ {bak}  (不存在)")
 
-    db_bak = runtime_home() / "data" / "db" / "akshare_mcp.pre_dev_v1.bak"
+    db_bak = runtime_path("data", "db", "akshare_mcp.pre_dev_v1.bak")
     if db_bak.exists():
         size_gb = db_bak.stat().st_size / 1024 / 1024 / 1024
         print(f"  ✅ {db_bak}  ({size_gb:.2f} GB)")
@@ -384,11 +384,11 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 def cmd_cycle(args: argparse.Namespace) -> int:
     _box(f"运行 strategy_factory cycle (timeout {args.timeout}s)")
-    log_dir = runtime_home() / "logs" / "dev_v1_ops"
+    log_dir = runtime_path("logs", "dev_v1_ops")
     log_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    log_file = log_dir / f"cycle_{ts}.log"
-    err_file = log_dir / f"cycle_{ts}.err.log"
+    log_file = project_path(log_dir / f"cycle_{ts}.log")
+    err_file = project_path(log_dir / f"cycle_{ts}.err.log")
 
     print(f"\n  log:  {log_file}")
     print(f"  err:  {err_file}")
@@ -601,16 +601,16 @@ def cmd_rollback(args: argparse.Namespace) -> int:
         if not env_bak.exists():
             print(f"  ❌ {env_bak} 不存在,无法回滚 .env")
             return 1
-        env_path = ROOT / ".env"
+        env_path = project_path(ROOT / ".env")
         # 二次备份当前 .env 以防误操作
-        emergency = ROOT / f".env.before_rollback_{datetime.now():%Y%m%d_%H%M%S}.bak"
+        emergency = project_path(ROOT / f".env.before_rollback_{datetime.now():%Y%m%d_%H%M%S}.bak")
         env_path.replace(emergency)
         env_bak_content = env_bak.read_bytes()
         env_path.write_bytes(env_bak_content)
         print(f"  ✅ .env 已恢复(原 .env 备份到 {emergency.name})")
 
     if target in ("db", "all"):
-        db_bak = runtime_home() / "data" / "db" / "akshare_mcp.pre_dev_v1.bak"
+        db_bak = runtime_path("data", "db", "akshare_mcp.pre_dev_v1.bak")
         if not db_bak.exists():
             print(f"  ❌ {db_bak} 不存在,无法回滚 DB")
             return 1
@@ -619,7 +619,7 @@ def cmd_rollback(args: argparse.Namespace) -> int:
             print(f"  ⚠️ DB 回滚是不可逆操作!当前 DB 大小 = {db_path.stat().st_size / 1024 / 1024 / 1024:.2f} GB")
             print(f"     请使用 --force 确认: python run_dev_v1_ops.py rollback --target db --force")
             return 2
-        emergency_db = runtime_home() / "data" / "db" / f"akshare_mcp.before_rollback_{datetime.now():%Y%m%d_%H%M%S}.bak"
+        emergency_db = runtime_path("data", "db", f"akshare_mcp.before_rollback_{datetime.now():%Y%m%d_%H%M%S}.bak")
         db_path.replace(emergency_db)
         # copy
         emergency_db_size = emergency_db.stat().st_size / 1024 / 1024 / 1024

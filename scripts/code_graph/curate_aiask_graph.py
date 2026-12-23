@@ -1,9 +1,13 @@
 import argparse
 import json
 import re
+import sys
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _integration_paths import project_path
 
 
 NOISE_LABELS = {
@@ -72,6 +76,7 @@ def _load_graph(path: Path) -> dict[str, Any]:
 
 
 def _write_graph(path: Path, nodes: list[dict[str, Any]], links: list[dict[str, Any]], *, meta: dict[str, Any]) -> None:
+    path = project_path(path, name="curated graph")
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "directed": True,
@@ -481,7 +486,7 @@ def main() -> None:
     args = parser.parse_args()
 
     graph_path = Path(args.graph).resolve()
-    out_dir = Path(args.out).resolve()
+    out_dir = project_path(args.out, name="--out")
     workspace = Path(args.workspace).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -537,10 +542,10 @@ def main() -> None:
     _write_graph(out_dir / "docs.graph.json", docs_nodes, docs_links, meta=docs_meta)
 
     cross_edges = _cross_package_edges(core_nodes, core_links)
-    (out_dir / "cross-package-edges.json").write_text(
+    project_path(out_dir / "cross-package-edges.json").write_text(
         json.dumps(cross_edges, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    (out_dir / "endpoint-map.json").write_text(
+    project_path(out_dir / "endpoint-map.json").write_text(
         json.dumps(endpoint_report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
@@ -569,10 +574,10 @@ def main() -> None:
             "endpoint_map": str(out_dir / "endpoint-map.json"),
         },
     }
-    (out_dir / "CURATED_SUMMARY.json").write_text(
+    project_path(out_dir / "CURATED_SUMMARY.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    _write_markdown_report(out_dir / "CURATED_REPORT.md", report)
+    _write_markdown_report(project_path(out_dir / "CURATED_REPORT.md"), report)
     if args.quiet:
         print(
             json.dumps(

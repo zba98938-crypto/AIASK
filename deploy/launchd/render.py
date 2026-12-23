@@ -4,20 +4,24 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import plistlib
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from _integration_paths import project_path
 
 
 def render(project: Path, python: Path, runtime: Path, output: Path) -> list[Path]:
     """Write fresh files. Never overwrite a prior render or create runtime dirs."""
-    project = project.expanduser().resolve()
+    project = project_path(project.expanduser().resolve(), name="--project")
     base = project.parent.parent if project.parent.name == ".worktrees" and (project.parent.parent / ".git").is_dir() else project
+    runtime, output = ((base / folder.expanduser()).resolve() for folder in (runtime, output))
     for name, folder in (("runtime", runtime), ("output", output)):
-        if not folder.expanduser().resolve().is_relative_to(base):
+        if not folder.is_relative_to(base):
             raise ValueError(f"{name} must be inside the AIASK project")
-    output = output.expanduser().resolve()
     replacements = {
-        "REPLACE_WITH_AIASK_ROOT": str(project.expanduser().resolve()),
+        "REPLACE_WITH_AIASK_ROOT": str(project),
         "REPLACE_WITH_AIASK_PYTHON": str(python.expanduser().absolute()),
-        "REPLACE_WITH_RUNTIME_HOME": str(runtime.expanduser().resolve()),
+        "REPLACE_WITH_RUNTIME_HOME": str(runtime),
     }
 
     def substitute(value):
@@ -34,12 +38,15 @@ def render(project: Path, python: Path, runtime: Path, output: Path) -> list[Pat
     rendered = {}
     for source in sorted(Path(__file__).parent.glob("*.plist.template")):
         config = substitute(plistlib.loads(source.read_bytes()))
+        for key in ("StandardOutPath", "StandardErrorPath"):
+            if not Path(config[key]).resolve().is_relative_to(base):
+                raise ValueError(f"{key} must be inside the AIASK project")
         command = config["ProgramArguments"]
         for path in (command[0], command[2]):
             if not Path(path).is_file():
                 raise FileNotFoundError(path)
         destination = output / source.name.removesuffix(".template")
-        if destination.exists():
+        if destination.exists() or destination.is_symlink():
             raise FileExistsError(destination)
         rendered[destination] = plistlib.dumps(config, sort_keys=False)
     if not rendered:

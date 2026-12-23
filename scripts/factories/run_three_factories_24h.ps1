@@ -70,21 +70,6 @@ if ($Hours -le 0) {
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Root = [System.IO.Path]::GetFullPath((Join-Path $ScriptDir "..\.."))
-$RuntimeHome = $env:AIASK_RUNTIME_HOME
-if ([string]::IsNullOrWhiteSpace($RuntimeHome)) {
-    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
-        $RuntimeHome = Join-Path $env:LOCALAPPDATA "hermes-aiask"
-    } else {
-        $RuntimeHome = Join-Path $HOME ".aiask"
-    }
-}
-$RuntimeHome = [System.IO.Path]::GetFullPath($RuntimeHome)
-Set-DefaultEnv -Name "AIASK_RUNTIME_HOME" -Value $RuntimeHome
-New-Item -ItemType Directory -Force -Path (Join-Path $RuntimeHome "data\db") | Out-Null
-New-Item -ItemType Directory -Force -Path (Join-Path $RuntimeHome "logs") | Out-Null
-New-Item -ItemType Directory -Force -Path (Join-Path $RuntimeHome "tmp") | Out-Null
-New-Item -ItemType Directory -Force -Path (Join-Path $RuntimeHome "cache") | Out-Null
-
 if ([string]::IsNullOrWhiteSpace($Python)) {
     $Python = $env:AIASK_FACTORY_PYTHON
 }
@@ -95,12 +80,33 @@ if ([string]::IsNullOrWhiteSpace($Python)) {
     throw "Set -Python, AIASK_FACTORY_PYTHON, or AIASK_VENV_PYTHON to a Python >=3.12,<3.14 AIASK venv. This runner does not fall back to PATH python."
 }
 
-if ([string]::IsNullOrWhiteSpace($LogRoot)) {
-    $LogRoot = Join-Path $RuntimeHome "logs\three_factories_24h"
-}
-
+# Query the same stdlib-only project boundary as the Python and shell launchers.
+Set-DefaultEnv -Name "AIASK_PROJECT_ROOT" -Value $Root
 $RunId = "three_factories_24h_{0}_{1}" -f (Get-Date -Format "yyyyMMdd_HHmmss_fff"), $PID
-$RunDir = Join-Path $LogRoot $RunId
+if ([string]::IsNullOrWhiteSpace($LogRoot)) {
+    $LogRoot = "-"
+}
+$PathProbe = @'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from _integration_paths import managed_runtime_environment, project_path, runtime_path
+env = managed_runtime_environment()
+root = runtime_path('logs', 'three_factories_24h') if sys.argv[2] == '-' else project_path(sys.argv[2], name='LogRoot')
+run_dir = project_path(root / sys.argv[3], name='run directory')
+if run_dir.exists():
+    raise FileExistsError(run_dir)
+print(json.dumps(dict(run_dir=str(run_dir), env=env)))
+'@
+$ProbeResult = & $Python -B -I -S -c $PathProbe (Join-Path $Root "scripts") $LogRoot $RunId
+if ($LASTEXITCODE -ne 0) {
+    throw "Failed to validate project-local runtime paths"
+}
+$Paths = $ProbeResult | ConvertFrom-Json
+foreach ($Item in $Paths.env.PSObject.Properties) {
+    Set-Env -Name $Item.Name -Value $Item.Value
+}
+$RunDir = $Paths.run_dir
+[System.IO.Directory]::CreateDirectory($env:TMPDIR) | Out-Null
 $ChildLogDir = Join-Path $RunDir "children"
 $RunLog = Join-Path $RunDir "watchdog.log"
 $StatusPath = Join-Path $RunDir "status.json"
@@ -112,18 +118,8 @@ New-Item -ItemType Directory -Force -Path $ChildLogDir | Out-Null
 New-Item -ItemType File -Force -Path $RunLog | Out-Null
 New-Item -ItemType File -Force -Path $ExecutionRecordsPath | Out-Null
 
-$SqlitePath = $env:AIASK_SQLITE_PATH
-if ([string]::IsNullOrWhiteSpace($SqlitePath)) {
-    $SqlitePath = $env:AKSHARE_MCP_SQLITE_PATH
-}
-if ([string]::IsNullOrWhiteSpace($SqlitePath)) {
-    $SqlitePath = Join-Path $RuntimeHome "data\db\akshare_mcp.sqlite3"
-}
-
 Set-DefaultEnv -Name "PYTHONIOENCODING" -Value "utf-8"
 Set-DefaultEnv -Name "PYTHONUNBUFFERED" -Value "1"
-Set-DefaultEnv -Name "AKSHARE_MCP_SQLITE_PATH" -Value $SqlitePath
-Set-DefaultEnv -Name "AIASK_SQLITE_PATH" -Value $SqlitePath
 
 Set-DefaultEnv -Name "FACTOR_MINING_FACTORY_ENABLED" -Value "1"
 Set-DefaultEnv -Name "STRATEGY_FACTORY_FACTOR_CATALOG_ENABLED" -Value "1"

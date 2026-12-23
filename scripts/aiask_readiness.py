@@ -24,6 +24,7 @@ from _integration_paths import (
     default_sqlite_path,
     default_venv_python,
     project_directory,
+    project_path,
     resolve_python_interpreter,
     runtime_home,
 )
@@ -627,7 +628,7 @@ def print_human(payload: dict[str, Any]) -> None:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Check AIASK integration readiness without importing heavy packages.")
     parser.add_argument("--root", default="", help="AIASK integration root; defaults to AIASK_PROJECT_ROOT or integrations/aiask")
-    parser.add_argument("--runtime-home", default="", help="External AIASK runtime home override")
+    parser.add_argument("--runtime-home", default="", help="Project-relative AIASK runtime home override")
     parser.add_argument("--venv-python", default="", help="AIASK isolated venv Python override")
     parser.add_argument("--json", action="store_true", help="Emit JSON")
     parser.add_argument("--strict", action="store_true", help="Exit non-zero when readiness has critical failures")
@@ -639,7 +640,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.root:
         os.environ["AIASK_PROJECT_ROOT"] = str(Path(args.root).expanduser().resolve())
     if args.runtime_home:
-        os.environ["AIASK_RUNTIME_HOME"] = str(Path(args.runtime_home).expanduser().resolve())
+        os.environ["AIASK_RUNTIME_HOME"] = str(project_path(args.runtime_home, name="--runtime-home"))
     if args.venv_python:
         # Do not Path.resolve(): that follows the venv python symlink into the
         # base interpreter and breaks isolated package import probes.

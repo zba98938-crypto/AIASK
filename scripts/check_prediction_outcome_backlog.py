@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _integration_paths import default_sqlite_path
+from _integration_paths import default_sqlite_path, project_database_path
 
 DEFAULT_DB = default_sqlite_path()
 DAILY_SCORE_VERSION = "trade_prediction_score_daily_v1"
@@ -40,6 +40,8 @@ MAX_ATTEMPTS = 5
 
 
 def _connect(path: Path, *, readonly: bool) -> sqlite3.Connection:
+    if not readonly:
+        path = project_database_path(path, name="--db")
     if not path.exists():
         raise SystemExit(f"database not found: {path}")
     mode = "mode=ro" if readonly else "mode=rw"

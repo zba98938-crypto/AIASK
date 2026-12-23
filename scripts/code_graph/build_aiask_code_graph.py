@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -20,7 +21,14 @@ def _timestamp() -> str:
 
 def _run(command: list[str], *, cwd: Path) -> None:
     print("+ " + " ".join(f'"{part}"' if " " in part else part for part in command), flush=True)
-    subprocess.run(command, cwd=str(cwd), check=True)
+    # Graph tools have their own build workspace and never open the trading DB.
+    temp = project_path(cwd / ".aiask-local/tmp", name="graph build temp")
+    cache = project_path(cwd / ".aiask-local/cache", name="graph build cache")
+    uv_cache = project_path(cache / "uv", name="uv cache")
+    temp.mkdir(mode=0o700, parents=True, exist_ok=True)
+    env = {**os.environ, "TMP": str(temp), "TEMP": str(temp), "TMPDIR": str(temp),
+           "XDG_CACHE_HOME": str(cache), "UV_CACHE_DIR": str(uv_cache), "PYTHONDONTWRITEBYTECODE": "1"}
+    subprocess.run(command, cwd=str(cwd), env=env, check=True)
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -46,8 +54,8 @@ def main() -> None:
     args = parser.parse_args()
 
     workspace = project_path(Path(args.workspace).resolve(), name="--workspace")
-    run_dir = (Path(args.out) if args.out else workspace / "reports/code-graph" / _timestamp()).resolve()
-    corpus = Path(args.corpus).resolve() if args.corpus else run_dir / "corpus"
+    run_dir = project_path(args.out or workspace / "reports/code-graph" / _timestamp(), name="--out")
+    corpus = project_path(args.corpus or run_dir / "corpus", name="--corpus")
     graph_json = Path(args.graph).resolve() if args.graph else run_dir / "graphify-out/graph.json"
     for name, directory in (("--out", run_dir), ("--corpus", corpus)):
         if workspace not in directory.resolve().parents:
@@ -61,8 +69,8 @@ def main() -> None:
         shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
 
-    graphify_out = run_dir / "graphify-out"
-    curated_out = run_dir / "curated"
+    graphify_out = project_path(run_dir / "graphify-out")
+    curated_out = project_path(run_dir / "curated")
     corpus_builder = SCRIPT_DIR / "build_aiask_graphify_corpus.py"
     graphify_runner = SCRIPT_DIR / "run_graphify_ast.py"
     curator = SCRIPT_DIR / "curate_aiask_graph.py"
@@ -133,7 +141,7 @@ def main() -> None:
         shutil.rmtree(corpus)
         summary["corpus_removed"] = True
 
-    (run_dir / "RUN_SUMMARY.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    project_path(run_dir / "RUN_SUMMARY.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 

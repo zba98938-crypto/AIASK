@@ -26,6 +26,12 @@ source "$AIASK_PROJECT_ROOT/scripts/project_runtime.sh"
 
 安装模式使用[项目内独立 Conda prefix](dependencies.md) 的 Python。验证安装产物时清除源码 `PYTHONPATH`，同时取消指向源码检出的 `AIASK_PROJECT_ROOT`，以免子进程重新选择源码。见[运行边界](../architecture/runtime.md)。如需覆盖，`AIASK_RUNTIME_HOME`、`AIASK_AGENT_HOME`、`AIASK_SQLITE_PATH`、`AKSHARE_MCP_SQLITE_PATH` 和 `STRATEGY_FACTORY_TASK_BOARD_PATH` 使用项目内绝对路径或相对项目的路径。路径解析会拒绝指向项目外的软链接或父目录。不要将旧部署中的机器路径复制到新配置。
 
+## 运维脚本与外部安装器
+
+命令行指定的可写数据库、备份和报告应使用项目内绝对路径，或相对项目根的路径。切换工作目录不会把这些输出转移到当前目录。数据库还会检查同名的 `-journal`、`-wal` 和 `-shm` 链接。只读输入依据各脚本的参数说明解析，例如历史回放的 `--source-db` 可读取操作者指定的外部文件，`--shadow-db` 只能写入项目内。
+
+仅允许项目内写入的环境中，**不要运行** `scripts/encoding/install.ps1` 和 `scripts/install_hermes_plugin.py`。前者修改 Windows 用户的 PowerShell 配置与持久环境变量，后者写入外部 Hermes 配置目录。两者均不属于项目本地部署流程。
+
 ## 迁移与检查
 
 1. 先确认相关进程、数据库连接和写入任务都已退出。完整保留数据库以及同名 WAL、SHM、附件和配置，逐文件核对内容与目录清单。

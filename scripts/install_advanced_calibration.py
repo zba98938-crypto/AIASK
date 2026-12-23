@@ -38,7 +38,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
-from _integration_paths import project_path
+from _integration_paths import managed_child_environment, project_path
 
 
 
@@ -94,7 +94,7 @@ def install_extras() -> dict[str, Any]:
     ]
     print(f"[install] cmd: {' '.join(cmd)}")
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+        result = subprocess.run(cmd, env=managed_child_environment(), capture_output=True, text=True, timeout=180)
         return {
             "exit_code": result.returncode,
             "stdout": result.stdout[-1000:] if result.stdout else "",

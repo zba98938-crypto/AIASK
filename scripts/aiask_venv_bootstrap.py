@@ -50,10 +50,10 @@ import logging
 logger = logging.getLogger(__name__)
 
 try:
-    from _integration_paths import default_venv_dir
+    from _integration_paths import default_venv_dir, managed_child_environment, project_path
 except ModuleNotFoundError:  # direct file loading in installers/tests
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from _integration_paths import default_venv_dir
+    from _integration_paths import default_venv_dir, managed_child_environment, project_path
 
 
 MIN_PYTHON = (3, 12)
@@ -261,6 +261,7 @@ def _run_step(cmd: list[str], *, timeout: int = 1800) -> dict[str, Any]:
     try:
         proc = subprocess.run(
             cmd,
+            env=managed_child_environment(),
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -453,7 +454,9 @@ def bootstrap(
             "aiask_root": str(aiask_root),
         }
 
-    target_venv = (venv_dir or _default_venv_dir()).resolve()
+    target_venv = project_path(venv_dir or _default_venv_dir(), name="--venv")
+    for child in ("bin", "lib", "Lib", "Scripts", "include", "pyvenv.cfg"):
+        project_path(target_venv / child, name="venv child")
     venv_python = _venv_python(target_venv)
     packages = _read_package_order(aiask_root)
 
@@ -598,7 +601,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     aiask_root = _aiask_root(args.root or None)
-    venv_dir = Path(args.venv).expanduser().resolve() if args.venv else None
+    venv_dir = Path(args.venv) if args.venv else None
     payload = bootstrap(
         aiask_root=aiask_root,
         venv_dir=venv_dir,

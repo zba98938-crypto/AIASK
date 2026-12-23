@@ -36,7 +36,7 @@
 | `scripts/ops/run_soak.sh` | 写入 | 写 | 可能联网 | 常驻 | 依赖旧宿主插件和解释器，包含后台启动、定时停机、查询和停止 |
 | `scripts/factories/run_all_factories.py` | 写入 | 写 | 可能联网 | 常驻 | 转发至 strategy_factory.cli.supervisor，--dry-run 只打印计划 |
 | `scripts/factories/run_three_factories.py` | 写入 | 写 | 可能联网 | 常驻 | 与 run_all_factories 相同的 supervisor 兼容入口 |
-| `scripts/factories/run_three_factories_24h.ps1` | 写入 | 写 | 可能联网 | 常驻 | PowerShell 限时 supervisor，DryRun 仍写计划与状态文件 |
+| `scripts/factories/run_three_factories_24h.ps1` | 写入 | 写 | 可能联网 | 常驻 | PowerShell 限时 supervisor，先校验项目内路径，DryRun 仍写计划与状态文件 |
 | `scripts/factories/run_strategy_factory.py` | 写入 | 可写 | 可能联网 | 可常驻 | 转发至 strategy_factory.cli.run_strategy_factory，--once 执行一轮 |
 | `scripts/factories/run_factor_mining_factory.py` | 写入 | 可写 | 可能联网 | 可常驻 | 转发至 strategy_factory.cli.run_factor_mining_factory，--once 执行一轮 |
 | `scripts/factories/run_incubation_factory.py` | 写入 | 可写 | 可能联网 | 可常驻 | 转发至 strategy_factory.cli.run_incubation_factory，--daemon 常驻 |
@@ -67,8 +67,8 @@
 | `packages/akshare-mcp/setup.py` | 无 | 可写 | 可能联网 | 构建 | 兼容 setuptools 构建入口，安装模式可解析外部依赖 |
 | `packages/aiask-skills/hatch_build.py` | 无 | 写 | 无 | 构建 | Hatch 构建时生成技能资源与摘要 |
 | `scripts/install_advanced_calibration.py` | 无 | 写 | 可能联网 | 单次 | 安装可选校准与实验依赖，可输出报告 |
-| `scripts/install_hermes_plugin.py` | 无 | 写 | 无 | 单次 | 旧外部 Hermes 插件桥，需额外插件源码，可替换指定 profile |
-| `scripts/encoding/install.ps1` | 无 | 写 | 无 | 单次 | Windows 安装或备份编码配置，检查用户级目标路径 |
+| `scripts/install_hermes_plugin.py` | 无 | 写 | 无 | 单次 | 写入外部 Hermes 配置，可能替换指定 profile，仅限项目内写入时禁用 |
+| `scripts/encoding/install.ps1` | 无 | 写 | 无 | 单次 | 修改 Windows 用户 PowerShell 配置及环境变量，仅限项目内写入时禁用 |
 | `scripts/encoding/profile.ps1` | 无 | 无 | 无 | 辅助 | PowerShell 会话编码和命令配置 |
 | `scripts/ci_local.sh` | 副本 | 写 | 无 | 单次 | compileall 写字节码，再按包运行测试，依赖各包的测试隔离 |
 | `scripts/check_skill_artifacts.py` | 无 | 写 | 无 | 单次 | 在临时目录构建技能包、核对字节和摘要 |
@@ -84,7 +84,7 @@
 | `scripts/code_graph/export_live_routes.py` | 初始化 | 写 | 无 | 单次 | 在进程内装配 Agent 路由并写清单，不向在线 Agent 发请求 |
 | `scripts/code_graph/run_graphify_ast.py` | 无 | 写 | 无 | 单次 | 运行 Graphify AST 分析，将结果和缓存写入输出目录 |
 | `packages/akshare-mcp/scripts/generate_tool_description_audit.py` | 无 | 写 | 无 | 单次 | 提取工具说明并写 Markdown 审计 |
-| `scripts/organize_tdx_quant_docs.mjs` | 无 | 写 | 无 | 单次 | 重整 TDX 文档，写分类文件和目录，先核对目的路径 |
+| `scripts/organize_tdx_quant_docs.mjs` | 无 | 写 | 外部 | 单次 | 联网读取官方页面，归档源文件并重建项目下的 TDX 分类目录 |
 
 ## 数据初始化、同步与维护
 
@@ -142,7 +142,7 @@
 | `scripts/diagnostics/monitor_signal_alignment.py` | 只读 | 无 | 无 | 单次 | 核对持仓策略的历史退出信号覆盖 |
 | `tools/monitor_position_aging.py` | 只读 | 无 | 无 | 单次 | 转发至 scripts/diagnostics/monitor_position_aging.py |
 | `tools/monitor_signal_alignment.py` | 只读 | 无 | 无 | 单次 | 转发至 scripts/diagnostics/monitor_signal_alignment.py |
-| `scripts/audit_gate3_statistical_metrics.py` | 查询 | 可写 | 无 | 单次 | 汇总 Gate 3 统计指标，可选输出审计文件 |
+| `scripts/audit_gate3_statistical_metrics.py` | 只读 | 可写 | 无 | 单次 | 汇总 Gate 3 统计指标，可选输出审计文件 |
 | `scripts/check_contract_fields.py` | 查询 | 无 | 无 | 单次 | 查询策略参数与契约字段 |
 | `scripts/check_evidence.py` | 查询 | 无 | 无 | 单次 | 抽查策略信号证据 |
 | `scripts/quick_check.py` | 查询 | 无 | 无 | 单次 | 查询正式孵化策略数量 |
@@ -215,7 +215,7 @@
 | `scripts/factories/repair_incubation_warmup_pool.py` | 写入 | 可写 | 无 | 单次 | 默认预览，--execute 修改预热池，可选写报告 |
 | `scripts/factories/seal_strategy_holdout.py` | 写入 | 无 | 无 | 单次 | status 只读，freeze 写不可变封存记录 |
 | `scripts/factories/verify_migration.py` | 查询 | 可写 | 无 | 单次 | 查询迁移后的结构与状态 |
-| `scripts/monitoring/monitor_strategy_factory_rounds.py` | 查询 | 写 | 无 | 常驻 | 轮询 SQLite 并写轮次报告 |
+| `scripts/monitoring/monitor_strategy_factory_rounds.py` | 只读 | 写 | 无 | 常驻 | 轮询 SQLite 并写轮次报告 |
 | `scripts/ops/db_soak.py` | 只读 | 可写 | 无 | 循环 | 在指定时间内轮询库增长，可选写 JSON |
 | `scripts/ops/live_readiness_smoke.py` | 副本 | 写 | 可能联网 | 单次 | 本地临时 Agent 状态或访问指定 Agent 地址，检查健康与控制路径 |
 | `scripts/ops/_shadow_common.py` | 副本 | 写 | 无 | 辅助 | 以只读方式打开源库，写影子副本与运行文件 |

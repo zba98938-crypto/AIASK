@@ -16,7 +16,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from _integration_paths import aiask_root
+from _integration_paths import aiask_root, project_path
+
+out = project_path(aiask_root() / "scripts/tdx_probe/datasource_probe.json")
 
 if sys.platform == "win32":
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
@@ -182,7 +184,6 @@ fail = sum(1 for v in results.values() if not v.get("ok"))
 print(f"OK: {ok}  FAIL: {fail}  TOTAL: {len(results)}")
 
 # 写到文件
-out = "scripts/tdx_probe/datasource_probe.json"
-with open(str(aiask_root() / out), "w", encoding="utf-8") as f:
+with open(out, "w", encoding="utf-8") as f:
     json.dump(results, f, ensure_ascii=False, indent=2, default=str)
 print(f"\n详细结果: {out}")

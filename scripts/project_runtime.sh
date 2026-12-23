@@ -1,27 +1,27 @@
 # Source before writing logs, run state, cache files or databases.
-# Resolve each path with the same stdlib-only code as the Python launchers.
+# Use the source checkout for imports even when state lives under a subproject.
+_aiask_scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 _aiask_paths_python="${AIASK_FACTORY_PYTHON:-${AIASK_VENV_PYTHON:-python3}}"
-_aiask_path() {
+aiask_runtime_path() {
     "$_aiask_paths_python" -B -I -S -c '
 import sys
 sys.path.insert(0, sys.argv[1])
-import _integration_paths as paths
-print(getattr(paths, sys.argv[2])())
-' "$AIASK_PROJECT_ROOT/scripts" "$1"
+from _integration_paths import runtime_path
+print(runtime_path(*sys.argv[2:]))
+' "$_aiask_scripts" "$@"
 }
-AIASK_RUNTIME_HOME="$(_aiask_path runtime_home)" || exit 1
-export AIASK_RUNTIME_HOME
-AIASK_SQLITE_PATH="$(_aiask_path default_sqlite_path)" || exit 1
-export AIASK_SQLITE_PATH
-export AKSHARE_MCP_SQLITE_PATH="$AIASK_SQLITE_PATH"
-TMPDIR="$(_aiask_path runtime_temp_dir)" || exit 1
-export TMPDIR TMP="$TMPDIR" TEMP="$TMPDIR"
-export PYTHONDONTWRITEBYTECODE=1
-export XDG_CACHE_HOME="$AIASK_RUNTIME_HOME/cache"
-export PIP_CACHE_DIR="$XDG_CACHE_HOME/pip"
-export MPLCONFIGDIR="$XDG_CACHE_HOME/matplotlib"
-export NUMBA_CACHE_DIR="$XDG_CACHE_HOME/numba"
+_aiask_exports="$("$_aiask_paths_python" -B -I -S -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from _integration_paths import managed_runtime_environment, runtime_temp_dir
+env = managed_runtime_environment()
+runtime_temp_dir()
+for key, value in env.items():
+    print(f"{key}={value}")
+' "$_aiask_scripts")" || exit 1
+while IFS= read -r _aiask_entry; do
+    export "$_aiask_entry"
+done <<< "$_aiask_exports"
 export PYTHONPATH="$(printf '%s:' "$AIASK_PROJECT_ROOT"/packages/*/src)"
 export PYTHONPATH="${PYTHONPATH%:}"
-unset -f _aiask_path
-unset _aiask_paths_python
+unset _aiask_exports _aiask_entry

@@ -116,10 +116,18 @@ def profiles(root: Path) -> dict[Path, str]:
     return exports
 
 
+def _output(root: Path, relative: Path) -> Path:
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root.resolve()):
+        raise ValueError(f"dependency output outside the project: {relative}")
+    return path
+
+
 def export(root: Path) -> None:
-    for path, content in profiles(root).items():
-        (root / path).parent.mkdir(parents=True, exist_ok=True)
-        (root / path).write_text(content, encoding="utf-8")
+    outputs = [(_output(root, path), content) for path, content in profiles(root).items()]
+    for path, content in outputs:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
 
 
 def _lines(text: str) -> list[str]:
@@ -196,10 +204,11 @@ def resolve(root: Path, *, upgrade: bool) -> None:
         if (root / path).read_text(encoding="utf-8") != inputs[path]:
             raise ValueError(f"run profiles.py export before resolving {path}")
     results = {}
+    destinations = {target: _output(root, LOCKS / f"{target}.txt") for target in TARGETS}
     env = _resolver_environment(root)
     for target in TARGETS:
         triple, python = target.rsplit("-", 1)
-        destination = root / LOCKS / f"{target}.txt"
+        destination = destinations[target]
         command = [
             "uv", "--no-config", "--no-python-downloads", "pip", "compile", *map(str, INPUTS),
             "--python", sys.executable, "--python-platform", triple, "--python-version", python,

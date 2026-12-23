@@ -1,10 +1,13 @@
 import argparse
 import json
 import shutil
-import tempfile
+import sys
 from pathlib import Path
 from typing import Any
 import logging
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _integration_paths import project_path
 
 logger = logging.getLogger(__name__)
 
@@ -114,7 +117,6 @@ def _is_inside(path: Path, parent: Path) -> bool:
 def _assert_safe_clean_target(target: Path, workspace: Path) -> None:
     resolved = target.resolve()
     workspace = workspace.resolve()
-    temp_root = Path(tempfile.gettempdir()).resolve()
     if resolved == workspace or resolved == workspace.parent or resolved == Path.home():
         raise ValueError(f"Refusing to clean unsafe output directory: {resolved}")
     if _is_inside(resolved, workspace):
@@ -122,9 +124,7 @@ def _assert_safe_clean_target(target: Path, workspace: Path) -> None:
         if len(rel.parts) < 2 or rel.parts[0] != "reports":
             raise ValueError(f"Refusing to clean workspace directory outside reports/*: {resolved}")
         return
-    if _is_inside(resolved, temp_root) and resolved.name == "corpus":
-        return
-    raise ValueError(f"Refusing to clean output outside workspace reports or temp corpus: {resolved}")
+    raise ValueError(f"Refusing to clean output outside workspace reports: {resolved}")
 
 
 def _is_allowed_file(path: Path, workspace: Path) -> bool:
@@ -159,7 +159,7 @@ def _iter_files(root: Path, workspace: Path):
 
 def build_corpus(workspace: Path, out_dir: Path, *, clean: bool = False) -> dict[str, Any]:
     workspace = workspace.resolve()
-    out_dir = out_dir.resolve()
+    out_dir = project_path(out_dir, name="--out")
     if clean and out_dir.exists():
         _assert_safe_clean_target(out_dir, workspace)
         shutil.rmtree(out_dir)
@@ -182,7 +182,7 @@ def build_corpus(workspace: Path, out_dir: Path, *, clean: bool = False) -> dict
             if rel in seen:
                 continue
             seen.add(rel)
-            dest = out_dir / rel
+            dest = project_path(out_dir / rel, name="corpus file")
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(file_path, dest)
             size = file_path.stat().st_size
@@ -198,7 +198,7 @@ def build_corpus(workspace: Path, out_dir: Path, *, clean: bool = False) -> dict
         "skipped_missing": skipped_missing,
         "copied": copied,
     }
-    (out_dir / "CORPUS_MANIFEST.json").write_text(
+    project_path(out_dir / "CORPUS_MANIFEST.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
