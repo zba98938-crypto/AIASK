@@ -6,8 +6,12 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+import sys
 from collections import Counter
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _integration_paths import default_sqlite_path
 
 
 def cluster_summary(rows: list[dict], *, key_fields: tuple[str, ...]) -> dict:
@@ -30,7 +34,7 @@ def cluster_summary(rows: list[dict], *, key_fields: tuple[str, ...]) -> dict:
 
 
 def diagnose(db_path: Path) -> dict:
-    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    con = sqlite3.connect(Path(db_path).expanduser().resolve().as_uri() + "?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     try:
         trades = [dict(row) for row in con.execute(
@@ -62,12 +66,6 @@ def diagnose(db_path: Path) -> dict:
         }
     finally:
         con.close()
-
-
-import sys
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from _integration_paths import default_sqlite_path
 
 
 def main() -> int:

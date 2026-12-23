@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
-from pathlib import Path
 
 from _integration_paths import default_sqlite_path
 
@@ -40,7 +39,7 @@ def main() -> int:
     print(f"db: {DB_PATH}")
     print(f"size_bytes: {DB_PATH.stat().st_size}")
 
-    conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+    conn = sqlite3.connect(DB_PATH.resolve().as_uri() + "?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
         report = {}

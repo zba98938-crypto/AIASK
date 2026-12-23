@@ -25,7 +25,7 @@ def _db_path() -> Path:
 
 
 def audit(db_path: Path, since: str | None = None) -> dict:
-    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    con = sqlite3.connect(Path(db_path).expanduser().resolve().as_uri() + "?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     try:
         query = """

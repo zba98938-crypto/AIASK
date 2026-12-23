@@ -36,7 +36,9 @@ from typing import Any, Optional
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from _db_sync_common import DB_PATH  # noqa: E402
+from diagnostics._readonly import open_readonly  # noqa: E402
+from _integration_paths import default_sqlite_path  # noqa: E402
+
 
 TIMEOUT = 20.0
 LOTS_TO_SHARES = 100.0
@@ -46,6 +48,8 @@ CLOSE_TOLERANCE = 5e-4
 # Volume is aggregated per vendor, so intraday bars differ by ~0.5%. Daily bars are
 # expected to be identical; this bound is what makes "identical" falsifiable.
 VOLUME_TOLERANCE = 0.01
+DB_PATH = default_sqlite_path()
+
 TODAY = time.strftime("%Y-%m-%d")
 # Shared across symbols; see the note in `_eastmoney_bars`.
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -178,66 +182,64 @@ def _sample_codes(conn: sqlite3.Connection, size: int, seed: int) -> list[str]:
 
 
 def run(sample: int, seed: int, channel: str = "auto", day: str = "") -> dict[str, Any]:
-    conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
-    codes = _sample_codes(conn, sample, seed)
-    report: dict[str, Any] = {
-        "as_of": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "sampled": len(codes),
-        "channel": channel,
-        "day": day or "all settled dates",
-        "per_symbol": [],
-        "failures": [],
-    }
-    totals = {"compared": 0, "close_ok": 0, "volume_ok": 0}
-    ratios: list[float] = []
+    with open_readonly(DB_PATH) as conn:
+        codes = _sample_codes(conn, sample, seed)
+        report: dict[str, Any] = {
+            "as_of": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "sampled": len(codes),
+            "channel": channel,
+            "day": day or "all settled dates",
+            "per_symbol": [],
+            "failures": [],
+        }
+        totals = {"compared": 0, "close_ok": 0, "volume_ok": 0}
+        ratios: list[float] = []
 
-    for index, code in enumerate(codes, 1):
-        stored = _stored_bars(conn, code)
-        try:
-            remote = {d: (c, v) for d, c, v in _bars(code, channel)}
-        except Exception as exc:
-            report["failures"].append({"code": code, "error": f"{type(exc).__name__}: {str(exc)[:70]}"})
-            continue
-        # Only settled bars: today's is still moving, and comparing it would report a
-        # disagreement for every symbol that trades.
-        shared = sorted(
-            d for d in set(stored) & set(remote) if d < TODAY and (not day or d == day)
-        )
-        if not shared:
-            report["per_symbol"].append({"code": code, "shared": 0})
-            continue
+        for index, code in enumerate(codes, 1):
+            stored = _stored_bars(conn, code)
+            try:
+                remote = {d: (c, v) for d, c, v in _bars(code, channel)}
+            except Exception as exc:
+                report["failures"].append({"code": code, "error": f"{type(exc).__name__}: {str(exc)[:70]}"})
+                continue
+            # Only settled bars: today's is still moving, and comparing it would report a
+            # disagreement for every symbol that trades.
+            shared = sorted(
+                d for d in set(stored) & set(remote) if d < TODAY and (not day or d == day)
+            )
+            if not shared:
+                report["per_symbol"].append({"code": code, "shared": 0})
+                continue
 
-        close_bad, volume_bad = [], []
-        for day in shared:
-            stored_close, stored_volume = stored[day]
-            remote_close, remote_volume = remote[day]
-            totals["compared"] += 1
-            if stored_close and abs(stored_close - remote_close) <= CLOSE_TOLERANCE * abs(stored_close):
-                totals["close_ok"] += 1
-            else:
-                close_bad.append({"date": day, "stored": stored_close, "remote": remote_close})
-            if stored_volume and remote_volume:
-                ratio = stored_volume / remote_volume
-                ratios.append(ratio)
-                if abs(ratio - 1.0) <= VOLUME_TOLERANCE:
-                    totals["volume_ok"] += 1
+            close_bad, volume_bad = [], []
+            for day in shared:
+                stored_close, stored_volume = stored[day]
+                remote_close, remote_volume = remote[day]
+                totals["compared"] += 1
+                if stored_close and abs(stored_close - remote_close) <= CLOSE_TOLERANCE * abs(stored_close):
+                    totals["close_ok"] += 1
                 else:
-                    volume_bad.append({"date": day, "stored": stored_volume, "remote": remote_volume})
-        report["per_symbol"].append(
-            {
-                "code": code,
-                "shared": len(shared),
-                "close_mismatches": len(close_bad),
-                "volume_mismatches": len(volume_bad),
-                "worst_close": close_bad[:2],
-                "worst_volume": volume_bad[:2],
-            }
-        )
-        if index % 50 == 0:
-            print(f"    ... {index}/{len(codes)} symbols compared", flush=True)
-        time.sleep(PAUSE_SECONDS)
-
-    conn.close()
+                    close_bad.append({"date": day, "stored": stored_close, "remote": remote_close})
+                if stored_volume and remote_volume:
+                    ratio = stored_volume / remote_volume
+                    ratios.append(ratio)
+                    if abs(ratio - 1.0) <= VOLUME_TOLERANCE:
+                        totals["volume_ok"] += 1
+                    else:
+                        volume_bad.append({"date": day, "stored": stored_volume, "remote": remote_volume})
+            report["per_symbol"].append(
+                {
+                    "code": code,
+                    "shared": len(shared),
+                    "close_mismatches": len(close_bad),
+                    "volume_mismatches": len(volume_bad),
+                    "worst_close": close_bad[:2],
+                    "worst_volume": volume_bad[:2],
+                }
+            )
+            if index % 50 == 0:
+                print(f"    ... {index}/{len(codes)} symbols compared", flush=True)
+            time.sleep(PAUSE_SECONDS)
     compared = totals["compared"] or 1
     ratio_sorted = sorted(ratios) or [0.0]
     report["totals"] = totals

@@ -256,7 +256,7 @@ def _sqlite_business_probe(sqlite_path: Path) -> dict[str, Any]:
     import sqlite3
 
     try:
-        uri = f"file:{sqlite_path}?mode=ro"
+        uri = sqlite_path.resolve().as_uri() + "?mode=ro"
         conn = sqlite3.connect(uri, uri=True, timeout=5)
     except sqlite3.Error as exc:
         probe["status"] = "open_failed"

@@ -35,11 +35,15 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 sys.path.insert(0, str(REPO_ROOT / "packages" / "akshare-mcp" / "src"))
 
-from _db_sync_common import DB_PATH  # noqa: E402
+from diagnostics._readonly import open_readonly  # noqa: E402
+from _integration_paths import default_sqlite_path  # noqa: E402
+
 from akshare_mcp.data_source.sina_financials import (  # noqa: E402
     INDICATOR_MAP,
     fetch_financial_indicators,
 )
+
+DB_PATH = default_sqlite_path()
 
 # A published ratio and its restatement differ in the third decimal at most; a
 # difference beyond this is a convention change, not rounding.
@@ -79,30 +83,29 @@ def _stored(conn: sqlite3.Connection, code: str, columns: list[str], year: int) 
 
 def run(codes: list[str], year: int) -> dict[str, Any]:
     columns = [column for column, _ in INDICATOR_MAP.values()]
-    conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
-    stats = {column: {"match": 0, "compared": 0, "examples": []} for column in columns}
-    unreadable: list[dict[str, str]] = []
+    with open_readonly(DB_PATH) as conn:
+        stats = {column: {"match": 0, "compared": 0, "examples": []} for column in columns}
+        unreadable: list[dict[str, str]] = []
 
-    for code in codes:
-        stored = _stored(conn, code, columns, year)
-        try:
-            remote = fetch_financial_indicators(code, year)
-        except Exception as exc:
-            unreadable.append({"code": code, "error": f"{type(exc).__name__}: {str(exc)[:70]}"})
-            continue
-        for report_date in sorted(set(stored) & set(remote)):
-            for index, column in enumerate(columns):
-                local_value, remote_value = stored[report_date][index], remote[report_date].get(column)
-                if local_value is None or remote_value is None:
-                    continue
-                stats[column]["compared"] += 1
-                if abs(float(local_value) - float(remote_value)) <= TOLERANCE * max(1.0, abs(float(local_value))):
-                    stats[column]["match"] += 1
-                elif len(stats[column]["examples"]) < 3:
-                    stats[column]["examples"].append(
-                        {"code": code, "date": report_date, "stored": local_value, "sina": remote_value}
-                    )
-    conn.close()
+        for code in codes:
+            stored = _stored(conn, code, columns, year)
+            try:
+                remote = fetch_financial_indicators(code, year)
+            except Exception as exc:
+                unreadable.append({"code": code, "error": f"{type(exc).__name__}: {str(exc)[:70]}"})
+                continue
+            for report_date in sorted(set(stored) & set(remote)):
+                for index, column in enumerate(columns):
+                    local_value, remote_value = stored[report_date][index], remote[report_date].get(column)
+                    if local_value is None or remote_value is None:
+                        continue
+                    stats[column]["compared"] += 1
+                    if abs(float(local_value) - float(remote_value)) <= TOLERANCE * max(1.0, abs(float(local_value))):
+                        stats[column]["match"] += 1
+                    elif len(stats[column]["examples"]) < 3:
+                        stats[column]["examples"].append(
+                            {"code": code, "date": report_date, "stored": local_value, "sina": remote_value}
+                        )
 
     for column, entry in stats.items():
         entry["rate"] = round(entry["match"] / entry["compared"], 4) if entry["compared"] else None
@@ -136,15 +139,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.codes:
         codes = [c.strip() for c in args.codes.split(",") if c.strip()]
     else:
-        conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
-        pool = [
-            str(row[0])
-            for row in conn.execute(
-                "SELECT DISTINCT stock_code FROM financials WHERE report_date >= '2025-01-01' "
-                "AND stock_code GLOB '[0-9]*'"
-            )
-        ]
-        conn.close()
+        with open_readonly(DB_PATH) as conn:
+            pool = [
+                str(row[0])
+                for row in conn.execute(
+                    "SELECT DISTINCT stock_code FROM financials WHERE report_date BETWEEN ? AND ? "
+                    "AND stock_code GLOB '[0-9]*' ORDER BY stock_code",
+                    (f"{args.year}-01-01", f"{args.year}-12-31"),
+                )
+            ]
         codes = random.Random(20261016).sample(pool, min(args.sample or 40, len(pool)))
 
     report = run(codes, args.year)

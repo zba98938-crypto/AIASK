@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import sqlite3
 import sys
 from contextlib import closing
@@ -19,13 +18,13 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _integration_paths import project_database_path, project_path, runtime_home
+from _integration_paths import project_database_path, project_path, runtime_home  # noqa: E402
 
 QUANT_CORE_SRC = REPO_ROOT / "packages" / "aiask-quant-core" / "src"
 if str(QUANT_CORE_SRC) not in sys.path:
     sys.path.insert(0, str(QUANT_CORE_SRC))
 
-from aiask_quant_core.runtime_paths import resolve_sqlite_path
+from aiask_quant_core.runtime_paths import resolve_sqlite_path  # noqa: E402
 
 DEFAULT_SHADOW_DB = runtime_home() / "data" / "validation" / "trade_prediction_shadow.sqlite3"
 DEFAULT_REPORT_ROOT = runtime_home() / "reports" / "ops" / "trade_prediction_shadow"
@@ -214,7 +213,7 @@ def check_shadow_schema(shadow_db: Path) -> dict[str, Any]:
             "missing_tables": list(REQUIRED_TABLES),
             "tables": [],
         }
-    with closing(sqlite3.connect(f"file:{shadow_db.as_posix()}?mode=ro", uri=True, timeout=30)) as conn:
+    with closing(sqlite3.connect(shadow_db.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)) as conn:
         rows = conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
         ).fetchall()

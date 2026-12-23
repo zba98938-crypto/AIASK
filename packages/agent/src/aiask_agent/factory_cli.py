@@ -299,7 +299,7 @@ def cmd_evidence(args: argparse.Namespace) -> RunEnvelope:
         "factory_run_ledger",
     )
     try:
-        connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        connection = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
     except sqlite3.Error as exc:
         envelope.fail(f"sqlite_open_failed:{exc}")
         return envelope.finish("failed")

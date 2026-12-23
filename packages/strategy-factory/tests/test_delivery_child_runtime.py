@@ -93,3 +93,19 @@ def test_compensation_probe_executes_the_packaged_gate(monkeypatch):
     monkeypatch.setenv("INCUBATION_FACTORY_PAPER_EXECUTION_BACKLOG_ENABLED", "prior")
     assert check_p0_fixes.test_p0_2_quality_session_compensation_disabled()
     assert os.environ["INCUBATION_FACTORY_PAPER_EXECUTION_BACKLOG_ENABLED"] == "prior"
+
+
+def test_default_universe_opens_only_the_selected_sqlite_file(tmp_path, monkeypatch):
+    from contextlib import closing
+    import sqlite3
+    from strategy_factory.cli import run_strategy_factory as runner
+
+    selected = tmp_path / "行情#实际?%20.sqlite3"
+    with closing(sqlite3.connect(selected)) as db, db:
+        db.execute("CREATE TABLE stocks(stock_code TEXT)")
+        db.execute("INSERT INTO stocks VALUES ('600009')")
+    before = selected.read_bytes()
+    monkeypatch.setattr(runner, "_resolve_db_path", lambda: selected)
+    assert runner._load_default_universe(1) == ["600009"]
+    assert list(tmp_path.iterdir()) == [selected]
+    assert selected.read_bytes() == before

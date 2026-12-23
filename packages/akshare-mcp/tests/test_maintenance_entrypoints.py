@@ -199,3 +199,58 @@ def test_calendar_empty_weekend_does_not_claim_agreement(command):
     result = json.loads(invoke("check_trading_calendar_agreement.py", "--from", "2026-10-10",
                                "--to", "2026-10-11", "--json"))
     assert result["agree"] is False and result["reason"] == "no_market_evidence"
+
+
+def test_paper_reports_use_the_actual_schema_and_literal_filename(command):
+    db, _, invoke = command
+    selected = db.with_name("验证#?%20.db")
+    invoke("db_init.py", AIASK_SQLITE_PATH=str(selected), AKSHARE_MCP_SQLITE_PATH=str(selected))
+    # Keep the WAL writer open. A read-only query must see committed frames,
+    # including the new position which is not yet in the main database.
+    with closing(sqlite3.connect(selected)) as conn:
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        conn.execute("PRAGMA wal_autocheckpoint = 0")
+        conn.execute("""INSERT INTO paper_accounts(id, name, initial_capital, current_capital, total_value)
+                        VALUES ('paper-001', 'demo', 10000, 10000, 10000)""")
+        conn.execute("""INSERT INTO paper_positions(account_id,stock_code,stock_name,quantity,cost_price)
+                        VALUES ('paper-001','600009','Demo',100,3.1)""")
+        conn.commit()
+        wal = selected.with_name(selected.name + "-wal")
+        assert wal.stat().st_size > 0
+        frames = wal.read_bytes()
+        files = set(selected.parent.iterdir())
+        before = selected.read_bytes()
+        report = json.loads(invoke("check_paper_fill_integrity.py", "--db", str(selected), "--json"))
+        assert report["positions"]["open_count"] == 1 and report["fill_count"] == 0
+        counts = json.loads(invoke("check_paper_evidence_independence.py", "--db", str(selected)))
+        assert counts["position_code_counts"] == {"600009": 1}
+        assert selected.read_bytes() == before
+        assert not db.exists() and set(selected.parent.iterdir()) == files
+        assert wal.read_bytes() == frames
+
+
+def test_financial_comparison_samples_the_requested_year(tmp_path, monkeypatch, capsys):
+    import runpy
+
+    script = ROOT / "scripts" / "check_financials_agreement.py"
+    db = tmp_path / "财务#?%20.db"
+    monkeypatch.setenv("AIASK_SQLITE_PATH", str(db))
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    main = runpy.run_path(str(script))["main"]
+    with closing(sqlite3.connect(db)) as con, con:
+        con.execute("CREATE TABLE financials(stock_code TEXT,report_date TEXT,eps REAL)")
+        con.execute("INSERT INTO financials VALUES ('600009','2024-12-31',1),('600001','2025-12-31',2)")
+    before = db.read_bytes()
+    calls = []
+
+    def fake_remote(code, year):
+        calls.append((code, year))
+        return {"2024-12-31": {"eps": 1}}
+
+    monkeypatch.setitem(main.__globals__, "fetch_financial_indicators", fake_remote)
+    monkeypatch.setitem(main.__globals__, "INDICATOR_MAP", {"eps": ("eps", "EPS")})
+    capsys.readouterr()
+    assert main(["--sample", "10", "--year", "2024", "--json"]) == 0
+    assert calls == [("600009", 2024)]
+    assert json.loads(capsys.readouterr().out)["stats"]["eps"]["rate"] == 1
+    assert db.read_bytes() == before and list(tmp_path.iterdir()) == [db]

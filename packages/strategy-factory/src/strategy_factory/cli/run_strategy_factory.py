@@ -122,7 +122,7 @@ def _load_default_universe(limit: int | None) -> list[str]:
     if not db_path.exists():
         return []
     max_rows = max(1, min(int(limit or 500), 5000))
-    conn = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True, timeout=15)
+    conn = sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=15)
     try:
         rows = conn.execute(
             """

@@ -116,3 +116,45 @@ def test_launchd_render_is_explicit_and_does_not_install(tmp_path):
         assert not config["RunAtLoad"]
     with pytest.raises(FileExistsError):
         module.render(ROOT, Path(sys.executable), runtime, output)
+
+
+@pytest.mark.parametrize("reader", ["aiask_readiness", "_shadow_common", "_shadow_snapshots",
+                                    "check_paper_evidence_independence", "check_paper_fill_integrity"])
+def test_readers_do_not_open_a_shortened_filename(tmp_path, monkeypatch, reader):
+    """A literal # in a filename cannot strip the suffix or the read-only flag."""
+    scripts = ROOT / "scripts"
+    monkeypatch.syspath_prepend(str(scripts))
+    monkeypatch.syspath_prepend(str(scripts / "ops"))
+    db = tmp_path / "市场#100%20?.sqlite3"
+    with closing(sqlite3.connect(db)) as con:
+        con.executescript("""
+            CREATE TABLE kline_1d(code TEXT);
+            CREATE TABLE stocks(stock_code TEXT);
+            INSERT INTO stocks VALUES ('600009');
+            CREATE TABLE factor_values(code TEXT);
+            CREATE TABLE paper_trades(stock_code TEXT, trade_time TEXT, trade_type TEXT, price REAL, account_id TEXT);
+            CREATE TABLE paper_positions(stock_code TEXT, updated_at TEXT, cost_price REAL, account_id TEXT, quantity INTEGER);
+            INSERT INTO paper_positions VALUES ('600009','2026-10-09',2.0,'demo',1);
+        """)
+    before = db.read_bytes()
+    if reader == "aiask_readiness":
+        module = _load_module(scripts / f"{reader}.py")
+        assert module._sqlite_business_probe(db)["table_rows"]["stocks"] == 1
+    elif reader == "_shadow_common":
+        from _shadow_common import check_shadow_schema
+
+        assert "stocks" in check_shadow_schema(db)["tables"]
+    elif reader == "_shadow_snapshots":
+        from _shadow_snapshots import collect_local_snapshot
+
+        assert collect_local_snapshot(db)["status"] == "degraded"
+    elif reader == "check_paper_evidence_independence":
+        module = _load_module(scripts / f"{reader}.py")
+        assert module.diagnose(db)["position_code_counts"] == {"600009": 1}
+    else:
+        module = _load_module(scripts / f"{reader}.py")
+        # This fixture deliberately lacks the complete paper order schema.
+        with pytest.raises(sqlite3.OperationalError, match="paper_orders"):
+            module.audit(db)
+    assert list(tmp_path.iterdir()) == [db]
+    assert db.read_bytes() == before
