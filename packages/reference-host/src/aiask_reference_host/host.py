@@ -105,6 +105,7 @@ class ReferenceHost:
         return payload if isinstance(payload, dict) else {}
 
     def _write_json(self, path: Path, payload: dict[str, Any]) -> None:
+        path = project_path(path, name="reference host state")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True),

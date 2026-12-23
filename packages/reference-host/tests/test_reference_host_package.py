@@ -71,3 +71,19 @@ def test_reference_host_declares_no_agent_or_provider_dependency() -> None:
     ).read_text(encoding="utf-8")
     declared = tomllib.loads(manifest)["project"]["dependencies"]
     assert declared == ["aiask-quant-core", "strategy-factory", "aiask-skills"]
+
+
+def test_reference_host_rechecks_registry_file(tmp_path, monkeypatch):
+    import pytest
+
+    project_root = tmp_path / "checkout"
+    project_root.mkdir()
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(project_root))
+
+    state = project_root / "host"
+    state.mkdir()
+    file = state / "mcp_registry.json"
+    file.symlink_to(project_root.parent / "external.json")
+    with pytest.raises(ValueError):
+        ReferenceHost(state_dir=state)._write_json(file, {"test": 1})
+    assert not (project_root.parent / "external.json").exists()

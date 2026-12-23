@@ -16,7 +16,6 @@ import json
 import math
 from copy import deepcopy
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -263,6 +262,7 @@ def _round_dict_values(payload: dict[str, Any], *, digits: int = 6) -> dict[str,
 
 
 def _ensure_output_dir(output_dir: Path) -> Path:
+    output_dir = project_path(output_dir, name="calendar research output")
     output_dir.mkdir(parents=True, exist_ok=True)
     return output_dir
 
@@ -778,7 +778,6 @@ class FuturesCalendarResearchAdapter:
             gross_pnl = position_contracts * execution_profile.contract_multiplier * (current_price - previous_price)
             gross_equity += gross_pnl
             net_equity += gross_pnl
-            gross_cost = 0.0
             net_cost = 0.0
             if position_contracts > 0 and int(row["roll_node"] or 0):
                 notional = abs(position_contracts) * current_price * execution_profile.contract_multiplier
@@ -2175,7 +2174,7 @@ class FuturesCalendarResearchAdapter:
                 "",
             ]
         )
-        full_report_path = output_dir / "sc_full_backtest_report.md"
+        full_report_path = project_path(output_dir / "sc_full_backtest_report.md")
         full_report_path.write_text(full_report_md, encoding="utf-8")
 
         stress_rows = []
@@ -2183,9 +2182,9 @@ class FuturesCalendarResearchAdapter:
             for item in result.capacity_panel:
                 stress_rows.append({"strategy": strategy_label, **item})
         stress_frame = pd.DataFrame(stress_rows)
-        stress_csv_path = output_dir / "sc_capacity_stress_matrix.csv"
+        stress_csv_path = project_path(output_dir / "sc_capacity_stress_matrix.csv")
         stress_frame.to_csv(stress_csv_path, index=False)
-        stress_md_path = output_dir / "sc_capacity_stress_matrix.md"
+        stress_md_path = project_path(output_dir / "sc_capacity_stress_matrix.md")
         stress_md_path.write_text(
             "# SC 五档资金压力测试\n\n"
             + _markdown_table(
@@ -2216,12 +2215,12 @@ class FuturesCalendarResearchAdapter:
             },
             "research_context": research_context,
         }
-        candidate_json_path = output_dir / "sc_ai_candidate_bundle.json"
+        candidate_json_path = project_path(output_dir / "sc_ai_candidate_bundle.json")
         candidate_json_path.write_text(
             json.dumps(candidate_bundle, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
-        candidate_md_path = output_dir / "sc_ai_candidate_bundle.md"
+        candidate_md_path = project_path(output_dir / "sc_ai_candidate_bundle.md")
         candidate_md_path.write_text(
             "\n".join(
                 [
@@ -2242,7 +2241,7 @@ class FuturesCalendarResearchAdapter:
             encoding="utf-8",
         )
 
-        generalization_md_path = output_dir / "cross_asset_candidate_validation.md"
+        generalization_md_path = project_path(output_dir / "cross_asset_candidate_validation.md")
         generalization_md_path.write_text(
             "# 跨品种候选验证报告\n\n"
             + _markdown_table(
@@ -2260,7 +2259,7 @@ class FuturesCalendarResearchAdapter:
             encoding="utf-8",
         )
 
-        research_payload_path = output_dir / "sc_research_context_payload.json"
+        research_payload_path = project_path(output_dir / "sc_research_context_payload.json")
         research_payload_path.write_text(
             json.dumps(research_context, ensure_ascii=False, indent=2),
             encoding="utf-8",
@@ -2324,5 +2323,4 @@ __all__ = [
     "DEFAULT_SC_PACK_DIR",
     "DEFAULT_SC_DATA_PATH",
     "FuturesCalendarResearchAdapter",
-    "run_sc_calendar_research",
 ]

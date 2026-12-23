@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from aiask_quant_core.runtime_paths import project_path
+
 logger = logging.getLogger(__name__)
 
 LOGGER = logging.getLogger("strategy_factory_quality_session")
@@ -67,6 +69,7 @@ def _json_dump(data: Any) -> str:
 
 
 def _write_json(path: Path, payload: Any) -> None:
+    path = project_path(path, name="quality session JSON")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(_json_dump(payload), encoding="utf-8")
 

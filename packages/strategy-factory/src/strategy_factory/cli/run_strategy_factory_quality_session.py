@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from aiask_quant_core.runtime_paths import resolve_sqlite_path as default_sqlite_path
-from aiask_quant_core.runtime_paths import runtime_home
+from aiask_quant_core.runtime_paths import project_path, runtime_path
 from aiask_quant_core.storage import close_db, run_with_db_cleanup
 
 from . import run_strategy_factory
@@ -56,7 +56,7 @@ from ._quality_session_report import _extract_issue_flags, _merge_strategy_sampl
 
 class SessionRunLock:
     def __init__(self, lock_path: Path):
-        self._lock_path = lock_path
+        self._lock_path = project_path(lock_path, name="session lock")
         self._held = False
 
     def acquire(self, *, session_id: str) -> None:
@@ -118,8 +118,8 @@ class SessionRunLock:
 
 def _resolve_report_path(raw: str | None) -> Path:
     if raw:
-        return Path(raw).expanduser().resolve()
-    return (runtime_home() / "reports" / f"strategy_factory_quality_{_now().strftime('%Y-%m-%d')}.md").resolve()
+        return project_path(raw, name="--report")
+    return runtime_path("reports", f"strategy_factory_quality_{_now().strftime('%Y-%m-%d')}.md")
 
 
 def _resolve_session_id(raw: str | None) -> str:
@@ -129,12 +129,14 @@ def _resolve_session_id(raw: str | None) -> str:
 
 
 def _resolve_logs_dir(session_id: str) -> Path:
-    return (runtime_home() / "logs" / "strategy_factory_quality_sessions" / session_id).resolve()
+    if not session_id.strip() or session_id in {".", ".."} or Path(session_id).name != session_id:
+        raise ValueError("--session-id must be a single directory name")
+    return runtime_path("logs", "strategy_factory_quality_sessions", session_id)
 
 
 def _configure_logging(logs_dir: Path, verbose: bool) -> None:
-    logs_dir.mkdir(parents=True, exist_ok=True)
-    log_path = logs_dir / "session.log"
+    log_path = project_path(logs_dir / "session.log", name="quality session log")
+    log_path.parent.mkdir(parents=True, exist_ok=True)
     level = logging.DEBUG if verbose else logging.INFO
     logging.basicConfig(
         level=level,
@@ -318,8 +320,10 @@ def _build_session_state(args: argparse.Namespace, paths: SessionPaths) -> dict[
 
 def _persist_state(state: dict[str, Any], paths: SessionPaths) -> None:
     state["updated_at"] = _iso_now()
+    report = project_path(paths.report_md, name="--report")
+    report.parent.mkdir(parents=True, exist_ok=True)
     _write_json(paths.state_json, state)
-    paths.report_md.write_text(_render_report(state), encoding="utf-8")
+    report.write_text(_render_report(state), encoding="utf-8")
 
 
 def _mark_session_active(state: dict[str, Any]) -> None:
@@ -380,7 +384,6 @@ def _normalize_loaded_state(state: dict[str, Any], paths: SessionPaths) -> dict[
 
 
 def _persist_round(entry: dict[str, Any], paths: SessionPaths) -> None:
-    paths.rounds_dir.mkdir(parents=True, exist_ok=True)
     round_no = _safe_int(entry.get("round"))
     mode_id = str(entry.get("quality_mode") or entry.get("mode") or "").strip()
     suffix = f"_{mode_id}" if mode_id else ""
@@ -853,7 +856,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         choices=["0", "1", "false", "true", "off", "on", "no", "yes"],
         help="enable/disable Incubation Factory intake for Gate-3 record-only rows",
     )
-    parser.add_argument("--report", default=None, help="root-level markdown report path")
+    parser.add_argument("--report", default=None, help="Markdown report path inside the project")
     parser.add_argument("--session-id", default=None, help="explicit session id")
     parser.add_argument("--strategy-sample-limit", type=int, default=3, help="number of submitted strategies to sample per round")
     parser.add_argument("--with-incubation", action="store_true", help="run one incubation-factory round after each strategy round")
@@ -875,12 +878,13 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 async def _async_main(args: argparse.Namespace) -> int:
     factory_mod = run_strategy_factory
+    logs = _resolve_logs_dir(args.session_id)
     paths = SessionPaths(
-        logs_dir=_resolve_logs_dir(args.session_id),
-        state_json=_resolve_logs_dir(args.session_id) / "state.json",
+        logs_dir=logs,
+        state_json=project_path(logs / "state.json"),
         report_md=_resolve_report_path(args.report),
-        rounds_dir=_resolve_logs_dir(args.session_id) / "rounds",
-        lock_json=_resolve_logs_dir(args.session_id) / "session.lock.json",
+        rounds_dir=project_path(logs / "rounds"),
+        lock_json=project_path(logs / "session.lock.json"),
     )
     run_lock = SessionRunLock(paths.lock_json)
     state = _load_existing_state(paths) if bool(args.resume) or bool(args.render_only) else None
@@ -1010,6 +1014,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ensure_runtime_dirs()
     args.session_id = _resolve_session_id(args.session_id)
+    _resolve_report_path(args.report)
     logs_dir = _resolve_logs_dir(args.session_id)
     _configure_logging(logs_dir, verbose=bool(args.verbose))
     sqlite_path = default_sqlite_path()

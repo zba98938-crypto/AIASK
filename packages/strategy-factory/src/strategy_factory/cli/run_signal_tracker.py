@@ -13,7 +13,7 @@ import os
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from aiask_quant_core.runtime_paths import runtime_home
+from aiask_quant_core.runtime_paths import project_path, runtime_path
 
 ERROR_BACKOFF_SEC = 300
 HEARTBEAT_SECONDS = 60
@@ -35,17 +35,15 @@ def _setup_logging(verbose: bool) -> None:
 def _status_path() -> Path:
     explicit = str(os.getenv("AIASK_SIGNAL_TRACKER_STATUS_PATH") or "").strip()
     if explicit:
-        from aiask_quant_core.runtime_paths import project_path
         return project_path(explicit, name="AIASK_SIGNAL_TRACKER_STATUS_PATH")
-    base = runtime_home()
-    return base / "run" / "signal_tracker.status.json"
+    return runtime_path("run", "signal_tracker.status.json")
 
 
 def _write_status(payload: dict) -> None:
     path = _status_path()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp = project_path(path.with_suffix(path.suffix + ".tmp"))
         tmp.write_text(
             json.dumps(payload, ensure_ascii=False, default=str, indent=2),
             encoding="utf-8",

@@ -4,14 +4,13 @@
 from __future__ import annotations
 
 import argparse
-import asyncio
 
 from aiask_quant_core.storage import run_with_db_cleanup
 import json
 import logging
 from datetime import time as dt_time
 
-from aiask_quant_core.runtime_paths import runtime_home
+from aiask_quant_core.runtime_paths import runtime_path
 
 from ._bootstrap import (
     bootstrap_runtime,
@@ -27,12 +26,12 @@ def _load_project_env() -> None:
 
 def _setup_logging(verbose: bool = False) -> None:
     ensure_runtime_dirs()
-    log_dir = runtime_home() / "logs" / "incubation_factory"
-    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = runtime_path("logs", "incubation_factory", "incubation_factory.log")
+    log_path.parent.mkdir(parents=True, exist_ok=True)
 
     level = logging.DEBUG if verbose else logging.INFO
     handlers = [
-        logging.FileHandler(log_dir / "incubation_factory.log", encoding="utf-8"),
+        logging.FileHandler(log_path, encoding="utf-8"),
         logging.StreamHandler(),
     ]
 

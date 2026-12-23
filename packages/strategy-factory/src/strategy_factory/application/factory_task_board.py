@@ -20,6 +20,7 @@ from uuid import uuid4
 
 from aiask_quant_core.runtime_paths import (
     legacy_task_board_path,
+    project_database_path,
     resolve_task_board_path,
     resolve_task_board_path_with_source,
 )
@@ -93,7 +94,7 @@ def default_task_board_path() -> Path:
 class FactoryTaskBoard:
     def __init__(self, path: str | Path | None = None) -> None:
         if path:
-            self.path = Path(path).expanduser()
+            self.path = project_database_path(path, name="task board")
             self._legacy_path: Path | None = None
         else:
             self.path, source = resolve_task_board_path_with_source()
@@ -108,8 +109,9 @@ class FactoryTaskBoard:
         return cls()
 
     def _connect(self) -> sqlite3.Connection:
+        self.path = project_database_path(self.path, name="task board")
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.path), timeout=30)
+        conn = sqlite3.connect(str(self.path), timeout=30, uri=True)
         try:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA journal_mode=WAL")
@@ -193,7 +195,10 @@ class FactoryTaskBoard:
         if source.resolve() == self.path.resolve() or self._migration_recorded(conn):
             return
 
-        conn.execute("ATTACH DATABASE ? AS legacy_task_board", (str(source),))
+        # Only inspect a relocated board. Opening an old WAL database at its
+        # former location may create additional files alongside it.
+        source = project_database_path(source, name="legacy task board")
+        conn.execute("ATTACH DATABASE ? AS legacy_task_board", (source.as_uri() + "?mode=ro",))
         try:
             conn.execute("BEGIN IMMEDIATE")
             conn.execute(

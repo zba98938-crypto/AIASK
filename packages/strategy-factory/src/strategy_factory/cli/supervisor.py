@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TextIO
 
-from aiask_quant_core.runtime_paths import runtime_home
+from aiask_quant_core.runtime_paths import project_path, runtime_home
 
 from ..api.runner_commands import FACTORY_RUNNERS, runner_environment, runner_path, runner_python
 from ._bootstrap import (
@@ -46,7 +46,7 @@ def _supervisor_instance_lock():
     """Own one runtime, including children left alive after a parent crash."""
     import fcntl
 
-    path = runtime_home() / "run" / "four_runtime_supervisor.lock"
+    path = project_path(runtime_home() / "run" / "four_runtime_supervisor.lock")
     path.parent.mkdir(parents=True, exist_ok=True)
     # Never unlink the file: replacing its inode would let another process
     # acquire a different lock while an earlier owner is still running.
@@ -77,7 +77,7 @@ def _supervisor_child_lock_options() -> dict:
 def _default_log_dir() -> Path:
     logs = runtime_home() / "logs"
     legacy = logs / "three_factories"
-    return legacy if legacy.is_dir() else logs / "four_runtime_supervisor"
+    return project_path(legacy if legacy.is_dir() else logs / "four_runtime_supervisor", name="--log-dir")
 
 
 LLM_ENV_KEYS = {
@@ -372,6 +372,7 @@ def _write_startup_manifest(
 ) -> None:
     """Leave an on-disk record of every child the supervisor intends to own."""
     started_at = _timestamp()
+    log_dir = project_path(log_dir, name="--log-dir")
     log_dir.mkdir(parents=True, exist_ok=True)
     planned = [
         {
@@ -395,11 +396,11 @@ def _write_startup_manifest(
         else None,
         "factories": planned,
     }
-    (log_dir / "supervisor_startup.json").write_text(
+    project_path(log_dir / "supervisor_startup.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
-    with (log_dir / "supervisor_startup.log").open("a", encoding="utf-8", buffering=1) as log_file:
+    with project_path(log_dir / "supervisor_startup.log").open("a", encoding="utf-8", buffering=1) as log_file:
         log_file.write("\n" + "=" * 100 + "\n")
         log_file.write(f"{started_at} planned supervisor startup\n")
         for spec in specs:
@@ -410,7 +411,7 @@ def _write_startup_manifest(
         if payload["incubation_catchup"]:
             log_file.write(f"{started_at} plan incubation_catchup command={payload['incubation_catchup']}\n")
     for spec in specs:
-        with (log_dir / spec.log_name).open("a", encoding="utf-8", buffering=1) as log_file:
+        with project_path(log_dir / spec.log_name).open("a", encoding="utf-8", buffering=1) as log_file:
             log_file.write("\n" + "=" * 100 + "\n")
             log_file.write(f"{started_at} supervisor planned {spec.name}\n")
             log_file.write("command: " + _command_text(spec.command) + "\n")
@@ -419,13 +420,14 @@ def _write_startup_manifest(
 
 def _write_execution_record(log_dir: Path, event_type: str, **fields: object) -> None:
     """Append a machine-readable supervisor event for 24h acceptance audits."""
+    log_dir = project_path(log_dir, name="--log-dir")
     log_dir.mkdir(parents=True, exist_ok=True)
     payload = {
         "ts": _timestamp(),
         "event_type": event_type,
         **fields,
     }
-    with (log_dir / "execution_records.jsonl").open("a", encoding="utf-8", buffering=1) as record_file:
+    with project_path(log_dir / "execution_records.jsonl").open("a", encoding="utf-8", buffering=1) as record_file:
         record_file.write(json.dumps(payload, ensure_ascii=False, default=str) + "\n")
 
 
@@ -517,8 +519,8 @@ async def _run_incubation_catchup(
     quiet: bool,
 ) -> None:
     command = _build_incubation_catchup_command(args)
-    log_dir.mkdir(parents=True, exist_ok=True)
-    log_path = log_dir / "incubation_factory_catchup.log"
+    log_path = project_path(log_dir / "incubation_factory_catchup.log")
+    log_path.parent.mkdir(parents=True, exist_ok=True)
     _write_execution_record(
         log_dir,
         "incubation_catchup_start",
@@ -626,9 +628,9 @@ async def _run_factory(
     stop_event: asyncio.Event,
     state: FactoryState,
 ) -> None:
-    log_path = log_dir / spec.log_name
     while not stop_event.is_set():
-        log_dir.mkdir(parents=True, exist_ok=True)
+        log_path = project_path(log_dir / spec.log_name)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
         with log_path.open("a", encoding="utf-8", buffering=1) as log_file:
             _write_header(log_file, spec)
             state.status = "starting"
@@ -763,7 +765,7 @@ async def _run(args: argparse.Namespace) -> int:
         print("No factory selected.", file=sys.stderr)
         return 2
 
-    log_dir = Path(args.log_dir).resolve()
+    log_dir = project_path(args.log_dir, name="--log-dir")
 
     print("=" * 100)
     print(f"{_timestamp()} AIASK factory supervisor")
@@ -949,7 +951,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Python >=3.12,<3.14 AIASK venv for child runners; falls back only to AIASK_FACTORY_PYTHON or AIASK_VENV_PYTHON.",
     )
-    parser.add_argument("--log-dir", default=str(_default_log_dir()), help="Child log directory.")
+    parser.add_argument("--log-dir", default=str(_default_log_dir()), help="Child log directory inside the project.")
     parser.add_argument("--dry-run", action="store_true", help="Print commands without starting children.")
     parser.add_argument("--quiet", action="store_true", help="Do not mirror child logs to console.")
     parser.add_argument("--no-restart", action="store_true", help="Do not restart a child after exit.")
