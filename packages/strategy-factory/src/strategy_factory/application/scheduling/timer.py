@@ -13,7 +13,7 @@ from ...contracts.stage import normalize_run_status
 from ..run_models import is_product_success_status
 from ..scheduler_metrics import SchedulerMetrics
 from .policy import SchedulingPolicy
-from .state import SchedulerState
+from .state import CheckpointUnavailable, SchedulerState
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +103,13 @@ class ScheduleTimer:
                     metrics.ema_feedback_persisted = await state.persist(db)
             except asyncio.CancelledError:
                 raise
+            except CheckpointUnavailable as exc:
+                # No cycle was attempted. Retry without touching the daily
+                # count, circuit breaker or the checkpoint we could not read.
+                logger.warning("%s", exc)
+                metrics.ema_feedback_persisted = False
+                if running():
+                    await self.sleep(policy.retry_wait(1, jitter=self.jitter(-0.2, 0.2)))
             except Exception as exc:
                 failed_at = policy.local(self.now())
                 metrics.record_cycle_failure(exc, failed_at)

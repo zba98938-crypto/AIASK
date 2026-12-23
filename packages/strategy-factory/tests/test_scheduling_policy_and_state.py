@@ -221,3 +221,125 @@ async def test_failed_or_malformed_cycle_does_not_destroy_previous_resume_point(
         }
     )
     assert (await state.resolve_cursor(None))["next_task_offset"] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sync", [True, False])
+@pytest.mark.parametrize(
+    ("receipt", "expected"),
+    [
+        (False, False),
+        ({"ok": False}, False),
+        ({"status": "refused"}, False),
+        ({"error": "disk full"}, False),
+        ({}, False),
+        ({"payload_json": {"storage_mode": "dropped_large_payload"}}, False),
+        ({"persisted": True}, True),
+        (True, True),
+    ],
+)
+async def test_checkpoint_persistence_honors_sync_and_async_receipts(receipt, expected, sync):
+    from strategy_factory.application.scheduling.state import SchedulerState
+
+    save = (lambda snapshot: receipt) if sync else AsyncMock(return_value=receipt)
+    state = SchedulerState()
+    assert await state.persist(SimpleNamespace(save_scheduler_state=save)) is expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("missing", [None, {}])
+async def test_optional_and_empty_state_providers_are_supported(missing):
+    from strategy_factory.application.scheduling.state import SchedulerState
+
+    from strategy_factory.infrastructure.mcp_adapters import StrategyFactoryRepositoryAdapter
+
+    for db in (object(), StrategyFactoryRepositoryAdapter(object()), SimpleNamespace(load_scheduler_state=lambda: missing)):
+        state = SchedulerState()
+        await state.restore(db, now=local(10))
+        assert state.daily_run_count == 0 and state.daily_run_date == "2026-12-21"
+        assert await state.persist(db) is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "bad",
+    [
+        OSError("busy"),
+        False,
+        {"truncated": True},
+        {"storage_mode": "dropped_large_payload"},
+    ],
+)
+async def test_failed_restore_blocks_overwrite_and_allows_retry(bad):
+    from strategy_factory.application.scheduling.state import SchedulerState
+
+    db = SimpleNamespace(
+        load_scheduler_state=AsyncMock(
+            side_effect=[
+                bad,
+                {
+                    "cycle_count": 3,
+                    "daily_run_date": "2026-12-21",
+                    "daily_run_count": 5,
+                },
+            ]
+        ),
+        save_scheduler_state=AsyncMock(return_value=True),
+    )
+    state = SchedulerState()
+    with pytest.raises(RuntimeError, match="checkpoint"):
+        await state.restore(db, now=local(10))
+    assert await state.persist(db) is False
+    db.save_scheduler_state.assert_not_called()
+    await state.restore(db, now=local(10, 1))
+    assert state.cycle_count == 3 and state.daily_run_count == 5
+    assert await state.persist(db)
+
+
+@pytest.mark.asyncio
+async def test_sqlite_checkpoint_exceeding_audit_limit_is_lossless_and_legacy_truncation_is_detected(
+    tmp_path, monkeypatch
+):
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+    from strategy_factory.api.runtime import register_factory_schema
+    from strategy_factory.application.scheduling.state import SchedulerState
+
+    monkeypatch.setenv("STRATEGY_FACTORY_JSON_FIELD_MAX_BYTES", "4096")
+    register_factory_schema()
+    db = SQLiteAdapter(tmp_path / "oversize.sqlite3")
+    await db.initialize()
+    try:
+        state = SchedulerState()
+        await state.restore(db, now=local(10))
+        state.record_cycle(
+            {
+                "status": "success",
+                "run_id": "run-4",
+                "summary": {
+                    "bulk_stock_matrix_enabled": True,
+                    "bulk_stock_matrix_next_task_offset": 37,
+                    "bulk_stock_matrix_next_universe_offset": 0,
+                    "incubation_budget_family_counts": {"trend": 0},
+                },
+            }
+        )
+        state.family_gate_feedback = {str(i): {"reason": "假" * 400} for i in range(10)}
+        state.circuit_state = "open"
+        state.circuit_open_until = local(11)
+        state.daily_run_count = 4
+        assert await state.persist(db)
+        fresh = SchedulerState()
+        await fresh.restore(db, now=local(10, 1))
+        assert fresh.snapshot() == state.snapshot()
+        assert fresh.cursor["next_task_offset"] == 37 and fresh.recent_submissions == 0
+        async with db.acquire() as conn:
+            await conn.execute(
+                "UPDATE strategy_factory_scheduler_state SET payload_json = $1",
+                '{"storage_mode":"dropped_large_payload","truncated":true}',
+            )
+        with pytest.raises(ValueError, match="checkpoint"):
+            await db.load_scheduler_state()
+        with pytest.raises(RuntimeError, match="checkpoint"):
+            await SchedulerState().restore(db, now=local(10))
+    finally:
+        await db.close()

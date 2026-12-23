@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -13,6 +14,7 @@ from typing import Any
 from .._bulk_cursor import extract_bulk_stock_cursor, resolve_bulk_stock_matrix_cursor
 from .feedback import update_scheduler_family_gate_feedback
 from .policy import seconds
+from .receipts import require_write
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +29,10 @@ _BUDGET_FIELDS = (
     "bulk_stock_matrix_effective_task_budget",
     "incubation_budget_family_counts",
 )
+
+
+class CheckpointUnavailable(RuntimeError):
+    """The scheduler cannot start a cycle until its checkpoint can be read."""
 
 
 def _count(value: Any, fallback: int = 0) -> int:
@@ -132,14 +138,30 @@ class SchedulerState:
                         snapshot = loader()
                         if inspect.isawaitable(snapshot):
                             snapshot = await snapshot
-                        if isinstance(snapshot, dict):
-                            self._load(snapshot, now)
+                        if snapshot is not None:
+                            if (
+                                not isinstance(snapshot, Mapping)
+                                or snapshot.get("truncated")
+                                or snapshot.get("storage_mode") in {"compact_json", "dropped_large_payload"}
+                                or snapshot.get("error")
+                                or snapshot.get("success") is False
+                                or snapshot.get("ok") is False
+                                or snapshot.get("status") in {"failed", "error", "refused", "rejected"}
+                            ):
+                                raise ValueError("invalid or incomplete scheduler checkpoint")
+                            if snapshot:
+                                self._load(snapshot, now)
+                    except NotImplementedError:
+                        pass  # This optional provider has no checkpoint support.
                     except Exception as exc:
-                        logger.warning("Scheduler state unavailable, starting with local counters: %s", exc)
+                        # The typed adapter can expose a method that its
+                        # underlying optional provider does not implement.
+                        if not isinstance(exc, AttributeError) or exc.name != "load_scheduler_state":
+                            raise CheckpointUnavailable(f"Scheduler checkpoint unavailable: {exc}") from exc
                 self._restored = True
             self.rollover(now)
 
-    def _load(self, data: dict[str, Any], now: datetime) -> None:
+    def _load(self, data: Mapping[str, Any], now: datetime) -> None:
         self.cycle_count = _count(data.get("cycle_count"))
         self.daily_run_date = data.get("daily_run_date")
         self.daily_run_count = _count(data.get("daily_run_count"))
@@ -245,11 +267,20 @@ class SchedulerState:
         save = getattr(db, "save_scheduler_state", None)
         if not callable(save):
             return False
+        if not self._restored and callable(getattr(db, "load_scheduler_state", None)):
+            return False  # Never replace an unread checkpoint with startup defaults.
         async with self._write_lock:
             try:
-                outcome = save(self.snapshot())
+                snapshot = self.snapshot()
+                outcome = save(snapshot)
                 if inspect.isawaitable(outcome):
-                    await outcome
+                    outcome = await outcome
+                identity = (
+                    {"payload_json": snapshot}
+                    if isinstance(outcome, Mapping) and "payload_json" in outcome
+                    else snapshot
+                )
+                require_write("save_scheduler_state", outcome, identity=identity)
                 return True
             except Exception as exc:
                 logger.warning("Scheduler checkpoint not acknowledged: %s", exc)

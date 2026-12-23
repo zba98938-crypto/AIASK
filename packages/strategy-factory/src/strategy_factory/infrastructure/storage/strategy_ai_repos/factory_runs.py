@@ -6,10 +6,6 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from aiask_quant_core.storage.sqlite.repository import storage_keywords
-from aiask_quant_core.storage.sqlite.strategy_factory_json_budget import (
-    bounded_json_text,
-    strategy_json_field_max_bytes,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -146,11 +142,9 @@ class _FactoryRunsMixin:
         state_key = str(data.pop("state_key", "") or "strategy_factory_scheduler").strip()
         if not state_key:
             state_key = "strategy_factory_scheduler"
-        encoded_payload = bounded_json_text(
-            "strategy_factory_scheduler_state.payload_json",
-            data,
-            max_bytes=strategy_json_field_max_bytes(),
-        )
+        # A checkpoint is live state. A compact audit summary cannot restore
+        # the daily budget, circuit breaker or bulk offsets after a restart.
+        encoded_payload = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
         async with self.acquire() as conn:
             await conn.execute(
                 """
@@ -206,9 +200,13 @@ class _FactoryRunsMixin:
         if not row:
             return {}
         result = dict(row)
-        payload = self._decode_json_field(result.get("payload_json"), {})
-        if not isinstance(payload, dict):
-            return {}
+        payload = self._decode_json_field(result.get("payload_json"), None)
+        if (
+            not isinstance(payload, dict)
+            or payload.get("truncated")
+            or payload.get("storage_mode") in {"compact_json", "dropped_large_payload"}
+        ):
+            raise ValueError(f"Invalid or truncated scheduler checkpoint: {resolved_key}")
         payload.setdefault("state_key", result.get("state_key"))
         payload.setdefault("updated_at", result.get("updated_at"))
         return payload

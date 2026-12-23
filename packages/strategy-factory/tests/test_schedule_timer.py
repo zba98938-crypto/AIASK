@@ -168,3 +168,39 @@ async def test_half_open_probes_obey_the_daily_budget_even_when_previous_probe_f
     assert dates == ["2026-12-21", "2026-12-22", "2026-12-23"]
     assert [call.args[0]["daily_run_count"] for call in db.save_scheduler_state.await_args_list] == [1, 1, 1]
     assert timer.metrics.circuit_breaker_half_open_probes == 2
+
+
+@pytest.mark.asyncio
+async def test_restore_outage_retries_without_consuming_or_overwriting_the_daily_budget():
+    clock = Clock()
+    timer = make_timer(clock, daily_limit=1, max_failures=1, failure_backoff=30)
+    db = SimpleNamespace(
+        load_scheduler_state=AsyncMock(
+            side_effect=[
+                OSError("checkpoint temporarily unreadable"),
+                {
+                    "daily_run_date": "2026-12-21",
+                    "daily_run_count": 1,
+                    "cycle_count": 7,
+                    "circuit_state": "open",
+                    "circuit_open_until": "2026-12-22T00:05:00+08:00",
+                },
+            ]
+        ),
+        save_scheduler_state=AsyncMock(return_value=True),
+    )
+    cycle = AsyncMock(return_value={"status": "success"})
+    maintenance = AsyncMock()
+    await timer.run(
+        db_provider=lambda: db,
+        cycle=cycle,
+        maintenance=maintenance,
+        running=lambda: cycle.await_count == 0,
+    )
+    assert db.load_scheduler_state.await_count == 2
+    assert clock.now() == datetime(2026, 12, 22, 0, 5, 1, tzinfo=TZ)
+    assert timer.metrics.circuit_breaker_trips == timer.metrics.failed_cycles == 0
+    assert timer.metrics.circuit_breaker_half_open_probes == 1
+    assert timer.state.cycle_count == 7
+    maintenance.assert_not_called()
+    db.save_scheduler_state.assert_awaited_once()

@@ -327,7 +327,7 @@ def strategy_factory_sql_json_field_limits() -> dict[tuple[str, str], int]:
         ("strategy_closure_snapshots", "snapshot"): snapshot_limit,
         ("strategy_closure_snapshots", "metadata"): snapshot_limit,
         ("strategy_factory_run_artifacts", "payload_json"): strategy_json_field_max_bytes(),
-        ("strategy_factory_scheduler_state", "payload_json"): strategy_json_field_max_bytes(),
+        # Scheduler checkpoints must round-trip intact, including at SQL bind time.
         ("strategy_factory_runs", "summary"): strategy_json_field_max_bytes(),
         ("strategy_factory_runs", "stages"): strategy_json_field_max_bytes() * 2,
         ("strategy_factory_runs", "snapshot_summary"): strategy_json_field_max_bytes(),
