@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Mapping
 from copy import deepcopy
 from datetime import datetime
 from typing import Any, Awaitable, Callable
@@ -14,6 +15,7 @@ from ..factory_execution import FactoryExecutionMode
 from ..runtime import _call_optional_async
 from .lifecycle import PrimaryRun
 from .policy import DispatchLimits
+from .receipts import require_write
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +29,7 @@ class DispatchQueue:
         self.latest_id: str | None = None
         self.closed = False
         self._shadows: dict[str, dict[str, Any]] = {}
+        self._recoveries: dict[str, dict[str, Any]] = {}
         self._primaries: dict[str, PrimaryRun] = {}
         self._admission = asyncio.Lock()
         self._workers = asyncio.Semaphore(limits.capacity)
@@ -57,16 +60,75 @@ class DispatchQueue:
         token = str(dispatch_id or "").strip()
         if not token:
             return None
-        if token.startswith("factory_dispatch_shadow_"):
+        if token in self._recoveries:
+            row = deepcopy(self._recoveries[token])
+        elif token.startswith("factory_dispatch_shadow_"):
             row = deepcopy(self._shadows.get(token))
         else:
             row = await _call_optional_async(db, "get_strategy_factory_dispatch", token, default=None)
-        if row is None:
+        if not isinstance(row, Mapping):
             return None
         result = dict(row)
         if token in self.active_ids():
             result["background_task_active"] = True
         return result
+
+    @staticmethod
+    async def _write_update(db: Any, key: str, changes: dict[str, Any]) -> None:
+        operation = "update_strategy_factory_dispatch"
+        receipt = await _call_optional_async(db, operation, key, **changes)
+        require_write(
+            operation, receipt, identity={"dispatch_id": key}, status=changes["status"], error=changes.get("error")
+        )
+        if isinstance(receipt, Mapping) and "run_id" in receipt and receipt["run_id"] != changes.get("run_id"):
+            raise RuntimeError(f"{operation} returned a different run_id")
+
+    async def _recover_terminal(
+        self, db: Any, payload: dict[str, Any], changes: dict[str, Any], exc: Exception
+    ) -> None:
+        # A primary's durable run and the dispatch are separate writes. Never
+        # infer a committed dispatch from the outcome of the primary.
+        key = payload["dispatch_id"]
+        logger.warning("Dispatch %s terminal write not acknowledged: %s", key, exc)
+        try:
+            stored = await _call_optional_async(db, "get_strategy_factory_dispatch", key)
+        except Exception as read_error:
+            logger.warning("Could not verify dispatch %s: %s", key, read_error)
+            stored = None
+        verified = (
+            isinstance(stored, Mapping)
+            and stored.get("dispatch_id") == key
+            and stored.get("status") == changes["status"]
+            and stored.get("run_id") == changes.get("run_id")
+        )
+        metadata = {
+            **changes["metadata"],
+            "dispatch_write_acknowledged": False,
+            "dispatch_write_error": str(exc),
+            "durable_dispatch_status": changes["status"] if verified else None,
+        }
+        if verified:
+            record = {**stored, "metadata": metadata}
+        else:
+            failure = {
+                **changes,
+                "status": "failed",
+                "error": changes.get("error") or str(exc),
+                "message": "Strategy Factory dispatch terminal write unconfirmed.",
+                "metadata": metadata,
+            }
+            if changes["status"] != "failed":
+                try:
+                    await self._write_update(db, key, failure)
+                    return
+                except Exception as terminal_error:
+                    logger.warning("Dispatch %s failure write not acknowledged: %s", key, terminal_error)
+                    metadata["terminal_marker_error"] = str(terminal_error)
+            record = {**payload, **failure}
+        # Keep readback diagnostics even when the repository cannot save them.
+        self._recoveries[key] = deepcopy(record)
+        if len(self._recoveries) > 256:
+            self._recoveries.pop(next(iter(self._recoveries)))
 
     async def enqueue(
         self,
@@ -107,7 +169,14 @@ class DispatchQueue:
             if shadow:
                 self._shadows[key].update(deepcopy(changes))
                 return
-            await _call_optional_async(db, "update_strategy_factory_dispatch", key, **changes)
+            if not callable(getattr(db, "update_strategy_factory_dispatch", None)):
+                return
+            try:
+                await self._write_update(db, key, changes)
+            except Exception as exc:
+                if status == "running":
+                    raise
+                await self._recover_terminal(db, payload, changes, exc)
 
         async def fail(exc: BaseException) -> None:
             cancelled = isinstance(exc, asyncio.CancelledError)
@@ -186,10 +255,13 @@ class DispatchQueue:
                 if shadow:
                     self._shadows[key] = deepcopy(payload)
                     persisted = deepcopy(payload)
+                elif callable(getattr(db, "create_strategy_factory_dispatch", None)):
+                    operation = "create_strategy_factory_dispatch"
+                    receipt = await _call_optional_async(db, operation, payload)
+                    row = require_write(operation, receipt, identity={"dispatch_id": key}, status="queued")
+                    persisted = {**payload, **row}
                 else:
-                    persisted = await _call_optional_async(
-                        db, "create_strategy_factory_dispatch", payload, default=payload
-                    )
+                    persisted = payload
                 if self.closed:
                     raise asyncio.CancelledError()
             except asyncio.CancelledError as exc:
@@ -198,7 +270,7 @@ class DispatchQueue:
             self.latest_id = key
             self.tasks[key] = asyncio.create_task(worker(), name=f"strategy-factory-dispatch:{key}")
         return {
-            **dict(persisted or payload),
+            **persisted,
             "accepted": True,
             "queued": True,
             "already_running": False,
