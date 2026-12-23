@@ -62,6 +62,18 @@ def project_path(value: str | Path, *, name: str = "project path") -> Path:
     return resolved
 
 
+def project_database_path(value: str | Path, *, name: str = "SQLite database") -> Path:
+    """Check a database and the sibling paths SQLite may create on its behalf."""
+    if str(value) == ":memory:":
+        return Path(":memory:")
+    database = project_path(value, name=name)
+    for suffix in ("-journal", "-wal", "-shm"):
+        sidecar = Path(f"{database}{suffix}")
+        if sidecar.is_symlink():
+            project_path(sidecar, name=f"{name} {suffix}")
+    return database
+
+
 def configured_path(name: str, default: str | Path) -> Path:
     value = os.getenv(name, "").strip()
     # A test may temporarily clear the entire environment. Keep writes in its
@@ -94,7 +106,7 @@ def runtime_temp_dir() -> Path:
 
 
 def runtime_db_path(filename: str) -> Path:
-    return runtime_path("data", "db", filename)
+    return project_database_path(runtime_path("data", "db", filename))
 
 
 def resolve_sqlite_path_with_source(
@@ -103,12 +115,12 @@ def resolve_sqlite_path_with_source(
     primary = os.getenv("AIASK_SQLITE_PATH", "").strip()
     alternate = os.getenv("AKSHARE_MCP_SQLITE_PATH", "").strip()
     if primary:
-        path = project_path(primary, name="AIASK_SQLITE_PATH")
+        path = project_database_path(primary, name="AIASK_SQLITE_PATH")
         if alternate and path != project_path(alternate, name="AKSHARE_MCP_SQLITE_PATH"):
             logger.warning("AIASK_SQLITE_PATH and AKSHARE_MCP_SQLITE_PATH differ; using AIASK_SQLITE_PATH")
         return path, "AIASK_SQLITE_PATH"
     if alternate:
-        return project_path(alternate, name="AKSHARE_MCP_SQLITE_PATH"), "AKSHARE_MCP_SQLITE_PATH"
+        return project_database_path(alternate, name="AKSHARE_MCP_SQLITE_PATH"), "AKSHARE_MCP_SQLITE_PATH"
     return runtime_db_path(filename), "AIASK_RUNTIME_HOME"
 
 
@@ -119,7 +131,7 @@ def resolve_sqlite_path(filename: str = "akshare_mcp.sqlite3") -> Path:
 def resolve_task_board_path_with_source() -> tuple[Path, str]:
     key = "STRATEGY_FACTORY_TASK_BOARD_PATH"
     if os.getenv(key, "").strip():
-        return configured_path(key, ""), key
+        return project_database_path(configured_path(key, ""), name=key), key
     return runtime_db_path("strategy_factory_task_board.sqlite3"), "AIASK_RUNTIME_HOME"
 
 
@@ -133,7 +145,7 @@ def legacy_task_board_path() -> Path:
 
 
 __all__ = [
-    "configured_path", "project_directory", "project_path",
+    "configured_path", "project_database_path", "project_directory", "project_path",
     "resolve_sqlite_path", "resolve_sqlite_path_with_source",
     "resolve_task_board_path", "resolve_task_board_path_with_source",
     "legacy_task_board_path", "runtime_db_path", "runtime_home",

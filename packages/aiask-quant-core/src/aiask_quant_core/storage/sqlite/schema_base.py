@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any, Optional
 
-from ...runtime_paths import resolve_sqlite_path
+from ...runtime_paths import project_database_path, resolve_sqlite_path
 
 logger = logging.getLogger(__name__)
 
@@ -717,7 +717,13 @@ class SchemaBase:
     """SQLite connection management and schema bootstrap."""
 
     def __init__(self, path: str | Path | None = None, *, read_only: bool = False):
-        self.path = Path(path).expanduser() if path is not None else default_sqlite_path()
+        if path is None:
+            self.path = default_sqlite_path()
+        elif read_only:
+            # An explicit diagnostic input need not be a managed output.
+            self.path = Path(path).expanduser()
+        else:
+            self.path = project_database_path(path)
         self.read_only = read_only
         self.connection: Optional[sqlite3.Connection] = None
         self._connection_wrapper: Optional[SQLiteConnection] = None
@@ -767,6 +773,8 @@ class SchemaBase:
                 self._connection_wrapper = SQLiteConnection(conn, self._lock)
                 self._initialized = True
                 return
+            # A parent or journal link can change between construction and first use.
+            self.path = project_database_path(self.path)
             self.path.parent.mkdir(parents=True, exist_ok=True)
             conn = sqlite3.connect(str(self.path), timeout=_busy_timeout_ms() / 1000, check_same_thread=False)
             conn.row_factory = sqlite3.Row

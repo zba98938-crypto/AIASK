@@ -119,3 +119,50 @@ def test_shell_and_python_launchers_select_the_same_paths(project):
     refused = subprocess.run(["/bin/bash", "-c", probe, "probe", str(script)], env=env,
                              capture_output=True, text=True, timeout=15)
     assert refused.returncode != 0 and "AIASK_RUNTIME_HOME" in refused.stderr
+
+
+@pytest.mark.asyncio
+async def test_explicit_database_path_uses_project_and_preserves_memory(project):
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+
+    adapter = SQLiteAdapter("db/resolved.sqlite")
+    try:
+        await adapter.initialize()
+        assert adapter.path == project / "db/resolved.sqlite"
+        assert adapter.path.is_file()
+        assert not (project.parent / "db/resolved.sqlite").exists()
+    finally:
+        await adapter.close()
+    memory = SQLiteAdapter(":memory:")
+    try:
+        await memory.initialize()
+        assert memory.connection.execute("PRAGMA database_list").fetchone()[2] == ""
+        assert not (project / ":memory:").exists()
+    finally:
+        await memory.close()
+
+
+@pytest.mark.parametrize("suffix", ["", "-journal", "-shm", "-wal"])
+def test_adapter_rejects_links_to_external_database_files_before_opening(project, suffix):
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+
+    database = project / "store.sqlite"
+    destination = project.parent / "outside"
+    Path(str(database) + suffix).symlink_to(destination)
+    with pytest.raises(ValueError, match="project"):
+        SQLiteAdapter(database)
+    assert not destination.exists()
+
+
+@pytest.mark.asyncio
+async def test_database_link_created_after_construction_is_rechecked(project):
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+
+    adapter = SQLiteAdapter(project / "folder" / "file.db")
+    (project / "folder").symlink_to(project.parent, target_is_directory=True)
+    try:
+        with pytest.raises(ValueError, match="project"):
+            await adapter.initialize()
+    finally:
+        await adapter.close()
+    assert not (project.parent / "file.db").exists()
