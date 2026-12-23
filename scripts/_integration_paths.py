@@ -227,3 +227,100 @@ def ensure_runtime_dirs() -> None:
 
     for rel in ("data/db", "logs", "tmp", "cache"):
         _paths.runtime_path(rel).mkdir(parents=True, exist_ok=True, mode=0o700)
+
+
+def shell_runtime_path(*parts: str) -> Path:
+    """Check the exact paths the shell will open or unlink, including leaf links."""
+    home = runtime_home()
+    target = home.joinpath(*parts)
+    resolved = runtime_path(*parts)
+    if resolved != target or not resolved.is_relative_to(home):
+        raise ValueError(f"Linked or escaped project runtime path: {target}")
+    if target.is_file() and target.stat().st_nlink != 1:
+        raise ValueError(f"Shared project runtime file: {target}")
+    if target.exists() and not target.is_file() and not target.is_dir():
+        raise ValueError(f"Invalid project runtime path: {target}")
+    return resolved
+
+
+_FACTORY_SCRIPTS = {
+    "scripts/factories/run_all_factories.py": "supervisor",
+    "scripts/factories/run_three_factories.py": "supervisor",
+    "scripts/factories/run_strategy_factory_quality_session.py": "session",
+    "scripts/monitoring/monitor_strategy_factory_rounds.py": "monitor",
+    "scripts/factories/run_strategy_factory.py": "worker",
+    "scripts/factories/run_factor_mining_factory.py": "worker",
+    "scripts/factories/run_incubation_factory.py": "worker",
+    "scripts/factories/run_signal_tracker.py": "worker",
+    "scripts/factories/run_market_event_ingest.py": "worker",
+}
+_FACTORY_MODULES = {
+    "strategy_factory.cli." + Path(script).stem: role
+    for script, role in _FACTORY_SCRIPTS.items()
+    if role in {"worker", "session"}
+}
+_FACTORY_MODULES["strategy_factory.cli.supervisor"] = "supervisor"
+
+
+def _process_cwd(pid: str) -> Path | None:
+    """Use macOS lsof or Linux procfs. Unknown ownership never authorizes a signal."""
+    import subprocess
+
+    try:
+        listing = subprocess.run(
+            ["lsof", "-a", "-p", pid, "-d", "cwd", "-Fn"],
+            capture_output=True, text=True, timeout=5, errors="replace",
+        )
+        if listing.returncode == 0:
+            return next((Path(line[1:]) for line in listing.stdout.splitlines() if line.startswith("n/")), None)
+    except FileNotFoundError:
+        try:
+            return Path(os.readlink(f"/proc/{pid}/cwd"))
+        except OSError:
+            return None
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return None
+
+
+def _factory_role(pid: str, command: str, root: Path) -> str | None:
+    import re
+
+    # Inspect the Python entry point, never arbitrary arguments or grep substrings.
+    match = re.fullmatch(r"(?:\S*/)?[Pp]ython(?:\d+(?:\.\d+)?)?(?: +-[BIOSsEu]+)* +(.+)", command)
+    if not match:
+        return None
+    entry = match.group(1)
+    if entry.startswith("-m "):
+        args = entry.split()
+        role = _FACTORY_MODULES.get(args[1]) if len(args) > 1 else None
+    else:
+        for script, candidate in _FACTORY_SCRIPTS.items():
+            absolute = str(root / script)
+            if entry == absolute or entry.startswith(absolute + " "):
+                return candidate
+        role = _FACTORY_SCRIPTS.get(entry.partition(" ")[0].removeprefix("./"))
+    return role if role and _process_cwd(pid) == root else None
+
+
+def factory_processes(only_pid: str | None = None) -> list[tuple[str, str, str]]:
+    """Return owned processes in shutdown order, including their start time for PID reuse checks."""
+    import subprocess
+
+    root = aiask_root()
+    table = subprocess.run(
+        ["ps", "-ww", "-axo", "pid=,lstart=,command="],
+        capture_output=True, text=True, timeout=10, check=True, errors="replace",
+    )
+    rows = []
+    for line in table.stdout.splitlines():
+        parts = line.split(None, 6)
+        if len(parts) != 7:
+            continue
+        pid, *started, command = parts
+        if not pid.isdecimal() or int(pid) <= 1 or (only_pid and pid != only_pid):
+            continue
+        role = _factory_role(pid, command, root)
+        if role:
+            rows.append((role, pid, "_".join(started)))
+    return sorted(rows, key=lambda row: row[0] != "supervisor")
