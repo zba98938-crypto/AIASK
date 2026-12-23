@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from importlib import import_module
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..application.quality_reporting import (
     PROVISIONAL_MIN_STATISTICAL_CHECKS_PASSED,
@@ -17,6 +17,10 @@ from ..application.quality_reporting import (
 )
 
 from ..application.report_runners import _run_risk_report, _run_validation_report
+
+
+if TYPE_CHECKING:
+    from ..application.quality_gates import GateResult
 
 
 _QUALITY_GATE_EXPORTS = {

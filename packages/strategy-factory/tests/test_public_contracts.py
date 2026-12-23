@@ -219,3 +219,22 @@ def test_factory_status_dto_preserves_strict_incubation_blocker_summary() -> Non
     assert payload["strict_incubation_blocker_summary"]["top_blockers"][0]["reason_code"] == (
         "diagnostic_only_not_allowed_for_incubation"
     )
+
+
+def test_public_facade_and_lazy_report_exports_resolve_to_their_owners() -> None:
+    import strategy_factory
+    from strategy_factory.api import facade, quality_reporting
+    from strategy_factory.application import panels, quality_gates, utils
+
+    assert set(strategy_factory.__all__) <= set(facade.__all__)
+    for module in (strategy_factory, facade, quality_reporting, utils):
+        assert len(module.__all__) == len(set(module.__all__))
+        for name in module.__all__:
+            assert name in dir(module)
+            assert getattr(module, name) is not None, (module.__name__, name)
+    for name in strategy_factory.__all__:
+        assert getattr(strategy_factory, name) is getattr(facade, name), name
+    assert quality_reporting.GateResult is quality_gates.GateResult
+    assert utils._build_strategy_panels is panels._build_strategy_panels
+    assert utils._run_validation_report is panels._run_validation_report
+    assert utils._run_risk_report is panels._run_risk_report
