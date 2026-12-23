@@ -102,3 +102,26 @@ def test_clean_rejects_deleting_the_graph_input(workspace):
     process = build(workspace, "--out", run, "--clean", "--graph", source)
     assert process.returncode != 0
     assert source.is_file()
+
+
+def test_graph_build_ignores_runtime_and_database_of_another_project(workspace, monkeypatch):
+    foreign_runtime = workspace.parent / "other-project" / "runtime"
+    monkeypatch.setenv("AIASK_RUNTIME_HOME", str(foreign_runtime))
+    monkeypatch.setenv("AIASK_SQLITE_PATH", str(foreign_runtime / "state.sqlite3"))
+    process = build(workspace)
+    assert process.returncode == 0, process.stderr
+    assert (workspace / ".aiask-local/tmp").is_dir()
+    assert not foreign_runtime.parent.exists()
+
+
+@pytest.mark.parametrize("directory", ["tmp", "cache", "cache/uv"])
+def test_graph_child_rejects_project_escaping_temp_or_cache(workspace, directory):
+    foreign = workspace.parent / "foreign"
+    foreign.mkdir()
+    link = workspace / ".aiask-local" / directory
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(foreign, target_is_directory=True)
+    process = build(workspace)
+    assert process.returncode != 0
+    assert "AIASK project" in process.stderr
+    assert not list(foreign.iterdir())
