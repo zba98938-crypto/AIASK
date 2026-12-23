@@ -268,6 +268,16 @@ async def test_optional_and_empty_state_providers_are_supported(missing):
         False,
         {"truncated": True},
         {"storage_mode": "dropped_large_payload"},
+        {"status": "FAILED"},
+        {"status": "failure", "cycle_count": 2},
+        {"status": "denied"},
+        {"acknowledged": False},
+        {"cycle_count": 3, "accepted": False},
+        {"status": "ok"},
+        {"state_key": "strategy_factory_scheduler", "updated_at": "2026-12-21"},
+        {"cycle_count": "not available"},
+        {"daily_run_count": -1, "daily_run_date": "2026-12-21"},
+        {"circuit_state": "invalid"},
     ],
 )
 async def test_failed_restore_blocks_overwrite_and_allows_retry(bad):

@@ -15,7 +15,7 @@ from ..factory_execution import FactoryExecutionMode
 from ..runtime import _call_optional_async
 from .lifecycle import PrimaryRun
 from .policy import DispatchLimits
-from .receipts import require_write
+from .receipts import has_negative_flag, require_write
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +62,18 @@ class DispatchQueue:
             return None
         if token in self._recoveries:
             row = deepcopy(self._recoveries[token])
+            metadata = row["metadata"]
+            if metadata.get("dispatch_readback_error") and not metadata.get("durable_dispatch_status"):
+                # A subsequent status poll can resolve an outage. It must
+                # never re-run the primary or issue a speculative write.
+                stored, _ = await self._readback(db, token, row.get("run_id"))
+                if (
+                    stored and stored.get("status") == metadata.get("attempted_dispatch_status")
+                    and stored.get("run_id") == row.get("run_id")
+                ):
+                    metadata["durable_dispatch_status"] = stored["status"]
+                    row = {**stored, "metadata": metadata}
+                    self._recoveries[token] = deepcopy(row)
         elif token.startswith("factory_dispatch_shadow_"):
             row = deepcopy(self._shadows.get(token))
         else:
@@ -83,28 +95,40 @@ class DispatchQueue:
         if isinstance(receipt, Mapping) and "run_id" in receipt and receipt["run_id"] != changes.get("run_id"):
             raise RuntimeError(f"{operation} returned a different run_id")
 
+    @staticmethod
+    async def _readback(db: Any, key: str, run_id: str | None) -> tuple[Mapping[str, Any] | None, str | None]:
+        try:
+            row = await _call_optional_async(db, "get_strategy_factory_dispatch", key)
+        except Exception as exc:
+            logger.warning("Could not verify dispatch %s: %s", key, exc)
+            return None, str(exc) or type(exc).__name__
+        if (
+            not isinstance(row, Mapping)
+            or row.get("dispatch_id") != key
+            or has_negative_flag(row)
+            or (row.get("run_id") is not None and row["run_id"] != run_id)
+            or (row.get("status") != "failed" and row.get("error"))
+        ):
+            return None, "dispatch readback missing, rejected or mismatched"
+        return row, None
+
     async def _recover_terminal(
-        self, db: Any, payload: dict[str, Any], changes: dict[str, Any], exc: Exception
+        self, db: Any, payload: dict[str, Any], changes: dict[str, Any], exc: BaseException
     ) -> None:
         # A primary's durable run and the dispatch are separate writes. Never
         # infer a committed dispatch from the outcome of the primary.
         key = payload["dispatch_id"]
         logger.warning("Dispatch %s terminal write not acknowledged: %s", key, exc)
-        try:
-            stored = await _call_optional_async(db, "get_strategy_factory_dispatch", key)
-        except Exception as read_error:
-            logger.warning("Could not verify dispatch %s: %s", key, read_error)
-            stored = None
+        stored, read_error = await self._readback(db, key, changes.get("run_id"))
         verified = (
-            isinstance(stored, Mapping)
-            and stored.get("dispatch_id") == key
+            stored is not None
             and stored.get("status") == changes["status"]
             and stored.get("run_id") == changes.get("run_id")
         )
         metadata = {
             **changes["metadata"],
             "dispatch_write_acknowledged": False,
-            "dispatch_write_error": str(exc),
+            "dispatch_write_error": str(exc) or type(exc).__name__,
             "durable_dispatch_status": changes["status"] if verified else None,
         }
         if verified:
@@ -117,13 +141,20 @@ class DispatchQueue:
                 "message": "Strategy Factory dispatch terminal write unconfirmed.",
                 "metadata": metadata,
             }
-            if changes["status"] != "failed":
+            # Only a matching non-terminal row justifies a failure marker.
+            # Missing readback is not proof that the first write failed.
+            if stored is None or stored.get("status") not in ("queued", "running"):
+                metadata["dispatch_readback_error"] = read_error or "conflicting dispatch outcome"
+                metadata["attempted_dispatch_status"] = changes["status"]
+            elif changes["status"] != "failed":
                 try:
                     await self._write_update(db, key, failure)
                     return
                 except Exception as terminal_error:
                     logger.warning("Dispatch %s failure write not acknowledged: %s", key, terminal_error)
                     metadata["terminal_marker_error"] = str(terminal_error)
+                    metadata["dispatch_readback_error"] = "failure marker unconfirmed"
+                    metadata["attempted_dispatch_status"] = changes["status"]
             record = {**payload, **failure}
         # Keep readback diagnostics even when the repository cannot save them.
         self._recoveries[key] = deepcopy(record)
@@ -157,7 +188,10 @@ class DispatchQueue:
             "metadata": metadata,
         }
 
+        terminal_started = False
+
         async def update(status: str, message: str, *, fields: dict[str, Any] | None = None, **kwargs) -> None:
+            nonlocal terminal_started
             stamp = "started_at" if status == "running" else "completed_at"
             changes = {
                 "status": status,
@@ -171,12 +205,15 @@ class DispatchQueue:
                 return
             if not callable(getattr(db, "update_strategy_factory_dispatch", None)):
                 return
+            terminal_started = status != "running"
             try:
                 await self._write_update(db, key, changes)
-            except Exception as exc:
+            except (Exception, asyncio.CancelledError) as exc:
                 if status == "running":
                     raise
                 await self._recover_terminal(db, payload, changes, exc)
+                if isinstance(exc, asyncio.CancelledError):
+                    raise
 
         async def fail(exc: BaseException) -> None:
             cancelled = isinstance(exc, asyncio.CancelledError)
@@ -234,11 +271,13 @@ class DispatchQueue:
                         },
                     )
             except asyncio.CancelledError as exc:
-                await fail(exc)
+                if not terminal_started:
+                    await fail(exc)
                 raise
             except Exception as exc:
                 logger.exception("Factory dispatch %s failed", key)
-                await fail(exc)
+                if not terminal_started:
+                    await fail(exc)
             finally:
                 self._primaries.pop(key, None)
                 self.running.pop(key, None)

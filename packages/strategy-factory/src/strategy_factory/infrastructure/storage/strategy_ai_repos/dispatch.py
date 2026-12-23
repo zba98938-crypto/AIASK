@@ -22,6 +22,10 @@ class _DispatchMixin:
         dispatch_id = str(data.get("dispatch_id") or "").strip()
         if not dispatch_id:
             raise ValueError("dispatch_id is required")
+        # Lost acknowledgements can race a terminal commit after the
+        # scheduler's readback. Check the current row inside the upsert.
+        metadata = data.get("metadata") or {}
+        recovery = isinstance(metadata, dict) and metadata.get("dispatch_write_acknowledged") is False
         async with self.acquire() as conn:
             row = await conn.fetchrow(
                 """
@@ -39,6 +43,10 @@ class _DispatchMixin:
                     error = EXCLUDED.error,
                     metadata = EXCLUDED.metadata,
                     updated_at = CURRENT_TIMESTAMP
+                WHERE $11 = 0 OR (
+                    strategy_factory_dispatches.status IN ('queued', 'running')
+                    AND (strategy_factory_dispatches.run_id IS NULL OR strategy_factory_dispatches.run_id = EXCLUDED.run_id)
+                )
                 RETURNING *
                 """,
                 dispatch_id,
@@ -52,10 +60,17 @@ class _DispatchMixin:
                 data.get("error"),
                 bounded_json_text(
                     "strategy_factory_dispatches.metadata",
-                    data.get("metadata") or {},
+                    metadata,
                     max_bytes=strategy_json_field_max_bytes(),
                 ),
+                int(recovery),
             )
+            if row is None and recovery:
+                row = await conn.fetchrow(
+                    "SELECT * FROM strategy_factory_dispatches WHERE dispatch_id = $1", dispatch_id
+                )
+        if not row:
+            raise RuntimeError("No matching dispatch after write")
         return self._decode_factory_dispatch(dict(row))
 
     async def update_strategy_factory_dispatch(self, dispatch_id: str, **kwargs) -> Optional[dict]:

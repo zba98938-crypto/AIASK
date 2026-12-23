@@ -14,7 +14,7 @@ from typing import Any
 from .._bulk_cursor import extract_bulk_stock_cursor, resolve_bulk_stock_matrix_cursor
 from .feedback import update_scheduler_family_gate_feedback
 from .policy import seconds
-from .receipts import require_write
+from .receipts import has_negative_flag, require_write
 
 logger = logging.getLogger(__name__)
 
@@ -139,16 +139,7 @@ class SchedulerState:
                         if inspect.isawaitable(snapshot):
                             snapshot = await snapshot
                         if snapshot is not None:
-                            if (
-                                not isinstance(snapshot, Mapping)
-                                or snapshot.get("truncated")
-                                or snapshot.get("storage_mode") in {"compact_json", "dropped_large_payload"}
-                                or snapshot.get("error")
-                                or snapshot.get("success") is False
-                                or snapshot.get("ok") is False
-                                or snapshot.get("status") in {"failed", "error", "refused", "rejected"}
-                            ):
-                                raise ValueError("invalid or incomplete scheduler checkpoint")
+                            self._validate_snapshot(snapshot)
                             if snapshot:
                                 self._load(snapshot, now)
                     except NotImplementedError:
@@ -160,6 +151,30 @@ class SchedulerState:
                             raise CheckpointUnavailable(f"Scheduler checkpoint unavailable: {exc}") from exc
                 self._restored = True
             self.rollover(now)
+
+    def _validate_snapshot(self, data: Any) -> None:
+        # An absent checkpoint is normal on first use. An acknowledgement
+        # without any checkpoint fields must never reset a live budget.
+        if not isinstance(data, Mapping):
+            raise ValueError("invalid scheduler checkpoint")
+        if not data:
+            return
+        if (
+            not data.keys() & self.snapshot().keys()
+            or data.get("truncated")
+            or data.get("storage_mode") in {"compact_json", "dropped_large_payload"}
+            or data.get("error")
+            or has_negative_flag(data)
+            or str(data.get("status") or "").strip().lower() not in {"", "ok", "success"}
+        ):
+            raise ValueError("invalid or incomplete scheduler checkpoint")
+        for key in ("cycle_count", "daily_run_count", "consecutive_failures"):
+            if key in data:
+                value = str(data[key]).strip()
+                if not (value.isascii() and value.isdecimal()):
+                    raise ValueError(f"invalid checkpoint counter: {key}")
+        if "circuit_state" in data and str(data["circuit_state"]).lower() not in {"closed", "open", "half_open"}:
+            raise ValueError("invalid checkpoint circuit state")
 
     def _load(self, data: Mapping[str, Any], now: datetime) -> None:
         self.cycle_count = _count(data.get("cycle_count"))

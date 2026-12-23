@@ -128,3 +128,93 @@ async def test_unconfirmed_failure_remains_diagnosable_without_a_live_task():
     assert row["metadata"]["durable_dispatch_status"] is None
     assert row["metadata"]["dispatch_write_error"]
     assert not requests.tasks and not requests.running
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("unavailable", ["exception", "missing", "other", "refused", "other_run"])
+async def test_lost_terminal_ack_never_overwrites_an_unverified_dispatch(unavailable):
+    requests, db = queue(), Store()
+    db.receipts["success"] = OSError("lost terminal receipt")
+    db.commit_terminal = True
+    readback = db.get_strategy_factory_dispatch
+
+    def unavailable_read(key):
+        if unavailable == "exception":
+            raise OSError("storage offline")
+        return {
+            "missing": None,
+            "other": {"dispatch_id": "unrelated", "status": "running"},
+            "refused": {"dispatch_id": key, "status": "running", "ok": False},
+            "other_run": {"dispatch_id": key, "status": "success", "run_id": "another"},
+        }[unavailable]
+
+    db.get_strategy_factory_dispatch = unavailable_read
+    run = AsyncMock(return_value={"run_id": "r", "status": "success"})
+    key = (await enqueue(requests, db, run))["dispatch_id"]
+    await requests.tasks[key]
+    assert db.updates == ["running", "success"]
+    assert db.row["status"] == "success"
+    row = await requests.get(db, key)
+    assert row["run_id"] == "r"
+    assert row["metadata"]["dispatch_write_acknowledged"] is False
+    assert row["metadata"]["durable_dispatch_status"] is None
+    assert row["metadata"]["dispatch_readback_error"]
+    db.get_strategy_factory_dispatch = readback
+    confirmed = await requests.get(db, key)
+    assert confirmed["status"] == "success"
+    assert confirmed["metadata"]["durable_dispatch_status"] == "success"
+    assert confirmed["metadata"]["dispatch_write_acknowledged"] is False
+    run.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_cancel_while_waiting_for_terminal_ack_does_not_undo_success():
+    import asyncio
+
+    requests, db = queue(), Store()
+    committed = asyncio.Event()
+    write = db.update_strategy_factory_dispatch
+
+    async def slow_reply(key, **fields):
+        result = await write(key, **fields)
+        if fields["status"] == "success":
+            committed.set()
+            await asyncio.Event().wait()
+        return result
+
+    db.update_strategy_factory_dispatch = slow_reply
+    run = AsyncMock(return_value={"run_id": "r", "status": "success"})
+    key = (await enqueue(requests, db, run))["dispatch_id"]
+    worker = requests.tasks[key]
+    await asyncio.wait_for(committed.wait(), 2)
+    worker.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await worker
+    assert db.updates == ["running", "success"]
+    assert db.row["run_id"] == "r" and db.row["status"] == "success"
+    assert not requests.tasks and not requests.running
+
+
+@pytest.mark.asyncio
+async def test_sqlite_recovery_write_cannot_replace_a_concurrently_completed_dispatch(tmp_path):
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+    from strategy_factory.api.runtime import register_factory_schema
+
+    register_factory_schema()
+    db = SQLiteAdapter(path=tmp_path / "reconcile.sqlite3")
+    try:
+        await db.initialize()
+        await db.create_strategy_factory_dispatch({"dispatch_id": "d", "status": "running"})
+        await db.update_strategy_factory_dispatch("d", status="success", run_id="r", metadata={"committed": True})
+        await db.update_strategy_factory_dispatch(
+            "d", status="failed", run_id="r", metadata={"dispatch_write_acknowledged": False}
+        )
+        row = await db.get_strategy_factory_dispatch("d")
+        assert row["status"] == "success" and row["metadata"] == {"committed": True}
+        await db.create_strategy_factory_dispatch({"dispatch_id": "e", "status": "running"})
+        failure = await db.update_strategy_factory_dispatch(
+            "e", status="failed", run_id="r2", metadata={"dispatch_write_acknowledged": False}
+        )
+        assert failure["status"] == "failed" and failure["run_id"] == "r2"
+    finally:
+        await db.close()

@@ -9,6 +9,11 @@ _FLAGS = ("success", "ok", "accepted", "persisted", "acknowledged")
 _POSITIVE = {"ok", "success", "accepted", "saved", "persisted", "acknowledged"}
 
 
+def has_negative_flag(record: Mapping[str, Any]) -> bool:
+    """A non-affirmative provider flag invalidates a record even if its ID matches."""
+    return any(record[key] is not True for key in _FLAGS if key in record)
+
+
 def require_write(
     operation: str,
     receipt: Any,
@@ -26,11 +31,11 @@ def require_write(
         for key, expected in identity.items():
             if key in receipt and receipt[key] != expected:
                 raise RuntimeError(f"{operation} returned a different {key}")
-        flags = [receipt[key] for key in _FLAGS if key in receipt]
+        flags = any(key in receipt for key in _FLAGS)
         actual = str(receipt.get("status") or "").strip().lower()
         matches = bool(identity) and all(key in receipt for key in identity)
         outcome = actual == str(status or "").strip().lower()
-        if all(value is True for value in flags):
+        if not has_negative_flag(receipt):
             # A persisted failure may itself have an error. Only the original
             # record can acknowledge that write without a positive flag.
             if matches and outcome and (not receipt.get("error") or receipt["error"] == error):

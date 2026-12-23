@@ -9,6 +9,7 @@ import logging
 from typing import Any
 
 from .persistence import persist_run_status_marker
+from .receipts import has_negative_flag
 
 logger = logging.getLogger(__name__)
 
@@ -83,18 +84,20 @@ class PrimaryRun:
             # A cancelled save can have committed already. Do not replace that
             # terminal summary (including evidence and audit) with a marker.
             get_run = getattr(self.db, "get_strategy_factory_run", None)
-            if callable(get_run):
-                try:
-                    row = await get_run(marker["run_id"])
-                    if (
-                        isinstance(row, Mapping)
-                        and row.get("run_id") == marker["run_id"]
-                        and row.get("status") not in {None, "running", "error"}
-                    ):
-                        self.durable_status = row["status"]
-                        return
-                except Exception as read_error:
-                    logger.warning("Could not verify primary run %s: %s", marker["run_id"], read_error)
+            if not callable(get_run):
+                raise RuntimeError("primary run readback unavailable")
+            row = await get_run(marker["run_id"])
+            if (
+                not isinstance(row, Mapping)
+                or row.get("run_id") != marker["run_id"]
+                or has_negative_flag(row)
+                or not row.get("status")
+                or row.get("status") == "error"
+            ):
+                raise RuntimeError("primary run readback unavailable")
+            if row["status"] != "running":
+                self.durable_status = row["status"]
+                return
         cancelled = isinstance(exc, asyncio.CancelledError)
         timed_out = isinstance(exc, TimeoutError)
         completed = self.now()

@@ -514,3 +514,34 @@ async def test_sqlite_dispatch_and_run_reconcile_on_refusal_and_lost_ack(live_ru
     finally:
         await owner.shutdown()
         await db.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lookup", ["error", "absent", "mismatched"])
+async def test_missing_readback_after_committed_primary_preserves_the_actual_result(live_runner, lookup):
+    db = live_runner
+    save = db.save_strategy_factory_run
+
+    async def lose_ack(row):
+        await save(row)
+        if not row["summary"].get("run_status_marker"):
+            raise OSError("lost save receipt")
+
+    db.save_strategy_factory_run = lose_ack
+    db.get_strategy_factory_run = {
+        "error": AsyncMock(side_effect=OSError("storage offline")),
+        "absent": None,
+        "mismatched": AsyncMock(return_value={"status": "running", "run_id": "other"}),
+    }[lookup]
+    owner = scheduler(db, 3)
+    try:
+        result = await owner.run_once(execution_mode="legacy_primary")
+        assert len(db.saved) == 2
+        assert db.rows[result["run_id"]]["summary"]["submitted"] == 1
+        assert result["summary"]["run_write_acknowledged"] is False
+        assert result["summary"]["durable_run_status"] is None
+        expected = "storage offline" if lookup == "error" else "readback unavailable"
+        assert expected in result["summary"]["terminal_marker_error"]
+        assert owner.status()["cycle_count"] == 0
+    finally:
+        await owner.shutdown()
