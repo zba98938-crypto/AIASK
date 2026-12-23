@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import inspect
-import os
 import re
 import sys
 from datetime import datetime
@@ -17,8 +16,8 @@ SRC_ROOT = PACKAGE_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
-from akshare_mcp.server import mcp
-from akshare_mcp.tool_registry import build_tool_registry
+sys.path.insert(0, str(PACKAGE_ROOT.parent / "aiask-quant-core/src"))
+from aiask_quant_core.maintenance import atomic_text_output, report_path  # noqa: E402
 
 
 def norm(value) -> str:
@@ -109,6 +108,9 @@ def score(desc: str, doc: str, fn, name: str):
 
 
 def _collect_rows():
+    from akshare_mcp.server import mcp
+    from akshare_mcp.tool_registry import build_tool_registry
+
     tool_map = getattr(getattr(mcp, "_tool_manager", None), "_tools", {})
     registry_rows = build_tool_registry(mcp)
     rows = []
@@ -203,13 +205,13 @@ def main() -> int:
     parser.add_argument("--expected-tools", type=int, default=0, help="Optional runtime tool count guard.")
     args = parser.parse_args()
 
+    output_path = report_path(args.output)
     rows = _collect_rows()
     if args.expected_tools and len(rows) != int(args.expected_tools):
         raise RuntimeError(f"工具数异常：{len(rows)} (expected {args.expected_tools})")
 
-    output_path = Path(args.output).resolve()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(build_md(rows), encoding="utf-8")
+    with atomic_text_output(output_path) as handle:
+        handle.write(build_md(rows))
     print("written", output_path, "rows", len(rows))
     return 0
 

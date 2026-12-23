@@ -10,9 +10,7 @@ import json
 import os
 import sys
 import time
-import traceback
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FTimeout
-from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -82,8 +80,7 @@ try:
     token = os.environ.get("TUSHARE_TOKEN", "").strip()
     print(f"  TUSHARE_TOKEN 配置: {'有' if token else '无'}")
     if token:
-        ts.set_token(token)
-        pro = ts.pro_api()
+        pro = ts.pro_api(token)
         _trial("ts.pro.daily 600519",
                lambda: pro.daily(ts_code="600519.SH", start_date="20260101", end_date="20260518"))
         _trial("ts.pro.daily_basic 600519 PE/PB 历史",
@@ -143,7 +140,9 @@ except Exception as e:
 
 # ========== EM datacenter (push2 / dataapi) 直连 ==========
 print("\n=== 东财直连 (push2 / dataapi) ===")
-import requests
+import requests  # noqa: E402
+
+
 def _em_call(url, params, timeout=8):
     r = requests.get(url, params=params, timeout=timeout,
                      headers={"User-Agent": "Mozilla/5.0", "Referer": "http://data.eastmoney.com/"})

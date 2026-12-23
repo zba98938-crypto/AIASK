@@ -24,7 +24,6 @@ def get_latest_trading_date() -> str:
         import tushare as ts
         token = os.getenv("TUSHARE_TOKEN", "").strip()
         if token:
-            ts.set_token(token)
             pro = ts.pro_api(token)
             today_str = date.today().strftime("%Y%m%d")
             start_str = (date.today() - timedelta(days=30)).strftime("%Y%m%d")

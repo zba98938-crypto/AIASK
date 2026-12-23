@@ -16,9 +16,8 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
-import tushare as ts
 import logging
 
 logger = logging.getLogger(__name__)
@@ -76,7 +75,8 @@ def build_date_range(days: int) -> tuple[str, str]:
 
 
 def init_pro(token: str, http_url: str | None) -> Any:
-    ts.set_token(token)
+    import tushare as ts
+
     pro = ts.pro_api(token)
     if http_url:
         http_url = http_url.rstrip("/")
@@ -98,7 +98,12 @@ def main() -> int:
     args = parser.parse_args()
 
     project_root = Path(__file__).resolve().parents[3]
-    load_env_file(project_root / ".env")
+    sys.path.insert(0, str(project_root / "packages/aiask-quant-core/src"))
+    from aiask_quant_core.maintenance import atomic_text_output, report_path
+
+    json_path = report_path(args.json_path) if args.json_path else None
+    if os.getenv("AIASK_LOAD_PROJECT_ENV", "1").strip().lower() not in {"0", "false", "off", "no"}:
+        load_env_file(project_root / ".env")
 
     token = os.getenv("TUSHARE_TOKEN", "").strip()
     if not token:
@@ -308,15 +313,15 @@ def main() -> int:
     print("=" * 80)
     print(f"完成: {ok_count}/{len(results)} 可用")
 
-    if args.json_path:
+    if json_path is not None:
         output = {
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "start_date": start_date,
             "end_date": end_date,
             "results": [r.__dict__ for r in results],
         }
-        json_path = Path(args.json_path).expanduser().resolve()
-        json_path.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
+        with atomic_text_output(json_path) as handle:
+            json.dump(output, handle, ensure_ascii=False, indent=2)
         print(f"已输出 JSON: {json_path}")
 
     return 0

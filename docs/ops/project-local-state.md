@@ -30,6 +30,10 @@ source "$AIASK_PROJECT_ROOT/scripts/project_runtime.sh"
 
 命令行指定的可写数据库、备份和报告应使用项目内绝对路径，或相对项目根的路径。切换工作目录不会把这些输出转移到当前目录。数据库还会检查同名的 `-journal`、`-wal` 和 `-shm` 链接。只读输入依据各脚本的参数说明解析，例如历史回放的 `--source-db` 可读取操作者指定的外部文件，`--shadow-db` 只能写入项目内。
 
+质量审计和逐表备份默认分别输出到运行目录的 `reports/data_quality_report.json` 和 `backups/tables/`。表导出仅保留行数据。需要恢复数据库结构时请保留 SQLite 数据库及关联文件。
+
+Tushare 客户端在进程内接收配置。代理检查命令默认把结果写入 `config/tushare_proxy_whitelist.json`，路径相对运行目录。运行时优先使用指定的 `TUSHARE_WHITELIST_PATH`，其次读取项目内的结果，未生成时使用包内示例。
+
 仅允许项目内写入的环境中，**不要运行** `scripts/encoding/install.ps1` 和 `scripts/install_hermes_plugin.py`。前者修改 Windows 用户的 PowerShell 配置与持久环境变量，后者写入外部 Hermes 配置目录。两者均不属于项目本地部署流程。
 
 ## 迁移与检查

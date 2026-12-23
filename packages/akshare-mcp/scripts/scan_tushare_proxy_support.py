@@ -11,13 +11,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-import tushare as ts
 import logging
 
 logger = logging.getLogger(__name__)
@@ -86,7 +86,8 @@ def build_date_range(days: int) -> tuple[str, str]:
 
 
 def init_pro(token: str, http_url: str | None):
-    ts.set_token(token)
+    import tushare as ts
+
     pro = ts.pro_api(token)
     if http_url:
         http_url = http_url.rstrip("/")
@@ -109,7 +110,12 @@ def main() -> int:
     args = parser.parse_args()
 
     project_root = Path(__file__).resolve().parents[3]
-    load_env_file(project_root / ".env")
+    sys.path.insert(0, str(project_root / "packages/aiask-quant-core/src"))
+    from aiask_quant_core.maintenance import atomic_text_output, report_path
+
+    json_path = report_path(args.json_path) if args.json_path else None
+    if os.getenv("AIASK_LOAD_PROJECT_ENV", "1").strip().lower() not in {"0", "false", "off", "no"}:
+        load_env_file(project_root / ".env")
 
     token = os.getenv("TUSHARE_TOKEN", "").strip()
     if not token:
@@ -117,9 +123,12 @@ def main() -> int:
         return 1
 
     http_url = os.getenv("TUSHARE_HTTP_URL", "").strip() or None
-    whitelist_path = (args.whitelist_path or os.getenv("TUSHARE_WHITELIST_PATH", "")).strip()
-    if not whitelist_path:
-        whitelist_path = str((project_root / "src" / "akshare_mcp" / "config" / "tushare_proxy_whitelist.json").resolve())
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+    from akshare_mcp.tushare_whitelist import configured_whitelist_path
+
+    whitelist_file = report_path(configured_whitelist_path(args.whitelist_path))
+    if whitelist_file == json_path:
+        parser.error("the whitelist and report require separate paths")
     pro = init_pro(token, http_url)
 
     start_date, end_date = build_date_range(args.days)
@@ -275,7 +284,7 @@ def main() -> int:
     if summary["error"]:
         print("其他错误: " + ", ".join(summary["error"]))
 
-    if args.json_path:
+    if json_path is not None:
         output = {
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "start_date": start_date,
@@ -283,8 +292,8 @@ def main() -> int:
             "results": [r.__dict__ for r in results],
             "summary": summary,
         }
-        json_path = Path(args.json_path).expanduser().resolve()
-        json_path.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
+        with atomic_text_output(json_path) as handle:
+            json.dump(output, handle, ensure_ascii=False, indent=2)
         print(f"已输出 JSON: {json_path}")
 
     # 输出白名单配置（供运行时直接读取）
@@ -297,12 +306,12 @@ def main() -> int:
             "no_permission": summary["no_permission"],
             "not_supported": summary["not_supported"],
         }
-        whitelist_file = Path(whitelist_path).expanduser().resolve()
-        whitelist_file.parent.mkdir(parents=True, exist_ok=True)
-        whitelist_file.write_text(json.dumps(whitelist_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        with atomic_text_output(whitelist_file) as handle:
+            json.dump(whitelist_payload, handle, ensure_ascii=False, indent=2)
         print(f"已输出白名单: {whitelist_file}")
     except Exception as exc:
         print(f"白名单输出失败: {exc}")
+        return 1
 
     return 0
 

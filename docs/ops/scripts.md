@@ -90,7 +90,7 @@
 
 | 相对仓库路径 | 数据库 | 文件 | 网络 | 运行方式 | 操作说明 |
 |---|---|---|---|---|---|
-| `scripts/_db_sync_common.py` | 查询 | 可写 | 可能联网 | 辅助 | 选择市场标的，查询 SQLite 或请求行情源 |
+| `scripts/_db_sync_common.py` | 只读 | 可写 | 可能联网 | 辅助 | 选择市场标的，查询 SQLite 或请求行情源 |
 | `scripts/_db_sync_tasks.py` | 写入 | 可写 | 可能联网 | 辅助 | 由统一同步入口调用，获取数据并落库 |
 | `scripts/db_init.py` | 初始化 | 写 | 无 | 单次 | 初始化主库、工厂表和独立任务板，检查成功后输出位置 |
 | `packages/akshare-mcp/scripts/init_db.py` | 初始化 | 无 | 无 | 单次 | 初始化 AKShare 使用的 SQLite 结构 |
@@ -166,7 +166,7 @@
 | `scripts/run_theme_regression_backtest.py` | 初始化 | 无 | 无 | 单次 | 读取历史数据执行主题回归回测 |
 | `packages/strategy-factory/scripts/run_sc_calendar_research.py` | 无 | 写 | 可能联网 | 单次 | 读取本地期货数据并写结果，--online-generalization 可联网 |
 | `packages/akshare-mcp/scripts/scan_tushare_permissions.py` | 无 | 写 | 外部 | 单次 | 调用 Tushare 探测权限并保存报告 |
-| `packages/akshare-mcp/scripts/scan_tushare_proxy_support.py` | 无 | 写 | 外部 | 单次 | 探测 Tushare 代理，写报告和白名单 |
+| `packages/akshare-mcp/scripts/scan_tushare_proxy_support.py` | 无 | 写 | 外部 | 单次 | 探测 Tushare 代理，默认白名单位于运行目录 config/tushare_proxy_whitelist.json |
 | `scripts/tdx_probe/probe_datasources.py` | 无 | 写 | 外部 | 单次 | 探测多家外部数据源并写结果 |
 | `scripts/tdx_probe/probe_shapes.py` | 无 | 可写 | 可能联网 | 单次 | 调用本地 TDX 客户端检查返回结构，可能联网及写客户端缓存 |
 | `scripts/tdx_probe/probe_tdx_all.py` | 无 | 写 | 可能联网 | 单次 | 批量调用本地 TDX 接口并写日志与结果 |

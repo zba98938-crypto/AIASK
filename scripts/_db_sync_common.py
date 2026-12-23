@@ -1,22 +1,15 @@
 """Shared constants + helpers for db_sync script."""
 
 import os
-import sqlite3
-from datetime import date, datetime, timedelta
-from pathlib import Path
-from typing import Any
-
-PROJECT_ROOT = Path(__file__).parent.parent
-
 import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
 for _pkg in ('akshare-mcp', 'strategy-factory', 'aiask-quant-core'):
     _p = str(PROJECT_ROOT / 'packages' / _pkg / 'src')
     if _p not in sys.path:
         sys.path.insert(0, _p)
-
-PROJECT_ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(PROJECT_ROOT / "packages" / "akshare-mcp" / "src"))
-sys.path.insert(0, str(PROJECT_ROOT / "packages" / "strategy-factory" / "src"))
 
 if __package__:
     from ._integration_paths import default_sqlite_path, default_task_board_path, ensure_runtime_dirs
@@ -53,7 +46,7 @@ if env_file.exists() and not _env_discovery_off:
 # ─────────────────────────────────────────────────────────────────────
 
 # TDX 本地源（必备）
-from akshare_mcp.data_source.tdx_local import get_tdx_local_source
+from akshare_mcp.data_source.tdx_local import get_tdx_local_source  # noqa: E402
 
 tdx_local = get_tdx_local_source()
 
@@ -66,7 +59,6 @@ if TUSHARE_TOKEN and not TDX_LOCAL_ONLY:
     try:
         import tushare as ts
 
-        ts.set_token(TUSHARE_TOKEN)
         pro = ts.pro_api(TUSHARE_TOKEN)
     except Exception as exc:  # pragma: no cover - 离线环境兼容
         print(f"⚠️ Tushare 初始化失败，将仅使用 TDX 本地源: {exc}")
@@ -157,7 +149,9 @@ def resolve_stock_universe() -> tuple[list[str], str]:
 
     if DB_PATH.exists():
         try:
-            with sqlite3.connect(str(DB_PATH)) as conn:
+            from aiask_quant_core.maintenance import open_readonly
+
+            with open_readonly(DB_PATH) as conn:
                 rows = conn.execute(
                     "SELECT stock_code FROM stocks WHERE stock_code IS NOT NULL"
                 ).fetchall()
