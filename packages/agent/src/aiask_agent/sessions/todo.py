@@ -5,7 +5,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from ..paths import default_state_db_path
+from ..paths import connect_agent_db, default_state_db_path
 from .store import now_iso
 
 
@@ -17,8 +17,7 @@ class FinancialTodoStore:
         self.path = path or default_state_db_path()
 
     def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.path), timeout=30)
+        conn = connect_agent_db(self.path)
         conn.row_factory = sqlite3.Row
         conn.execute(
             """

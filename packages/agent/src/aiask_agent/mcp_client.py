@@ -8,7 +8,9 @@ from typing import Any
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from .paths import aiask_agent_home
+from aiask_quant_core.runtime_paths import project_path
+
+from .paths import aiask_agent_home, explicit_store_path
 from .tool_risk import extract_mcp_action, mcp_tool_is_live_broker_trade_risk, mcp_tool_metadata, normalize_side_effect
 from .tools.policy import FORBIDDEN_DIRECT_MANAGER_TOKENS
 import logging
@@ -163,7 +165,7 @@ class MCPTokenStore:
 
     def __init__(self, server_name: str, root: Path | None = None) -> None:
         self.server_name = str(server_name or "default")
-        self.root = root or default_mcp_token_dir()
+        self.root = explicit_store_path(root) if root else default_mcp_token_dir()
         self.path = self.root / f"{_safe_slug(self.server_name)}.json"
 
     def _load(self) -> dict[str, Any]:
@@ -172,10 +174,11 @@ class MCPTokenStore:
         return json.loads(self.path.read_text(encoding="utf-8"))
 
     def _save(self, payload: dict[str, Any]) -> None:
-        self.root.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2), encoding="utf-8")
+        path = project_path(self.path, name="MCP token store")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2), encoding="utf-8")
         try:
-            self.path.chmod(0o600)
+            path.chmod(0o600)
         except OSError as _swallowed:
             logger.warning("packages/agent/src/aiask_agent/mcp_client.py:182: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
@@ -236,7 +239,7 @@ class MCPTokenStore:
 
 class MCPAggregator:
     def __init__(self, config_path: Path | None = None) -> None:
-        self.config_path = config_path or default_mcp_config_path()
+        self.config_path = explicit_store_path(config_path) if config_path else default_mcp_config_path()
         self.config_error: str | None = None
         self.config = self._load_config()
 
@@ -816,10 +819,11 @@ class MCPAggregator:
         self.config["servers"] = servers
 
     def _save_config(self) -> None:
-        self.config_path.parent.mkdir(parents=True, exist_ok=True)
-        self.config_path.write_text(json.dumps(self.config, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
+        path = project_path(self.config_path, name="MCP configuration")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(self.config, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
         try:
-            self.config_path.chmod(0o600)
+            path.chmod(0o600)
         except OSError as _swallowed:
             logger.warning("packages/agent/src/aiask_agent/mcp_client.py:825: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass

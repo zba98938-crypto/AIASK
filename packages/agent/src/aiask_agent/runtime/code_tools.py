@@ -7,12 +7,13 @@ import os
 import socket
 import sys
 import tempfile
-
-from aiask_quant_core.runtime_paths import runtime_temp_dir
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
+
+from aiask_quant_core.runtime_paths import runtime_temp_dir
 
 from ..control_context import control_context_active
 from ..evidence import extract_tool_evidence
@@ -25,6 +26,39 @@ from ..tools.policy import GENERAL_FULL_TOOLSET
 from ..tools.schemas import TOOL_SCHEMAS
 
 logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def _tool_rpc_channel(handler, env: dict[str, str]):
+    """Connect the snippet without creating a socket file outside the project."""
+    for key in ("AIASK_RPC_FD", "AIASK_RPC_SOCKET", "AIASK_RPC_HOST", "AIASK_RPC_PORT"):
+        env.pop(key, None)
+    if os.name == "posix":
+        # Anonymous sockets avoid both Unix path length limits and a TCP listener.
+        parent, child = socket.socketpair()
+        with child:
+            try:
+                reader, writer = await asyncio.open_connection(sock=parent)
+            except BaseException:
+                parent.close()
+                raise
+            task = asyncio.create_task(handler(reader, writer))
+            env["AIASK_RPC_FD"] = str(child.fileno())
+            try:
+                yield {"pass_fds": (child.fileno(),)}
+            finally:
+                task.cancel()
+                writer.close()
+                await asyncio.gather(task, return_exceptions=True)
+        return
+
+    async with await asyncio.start_server(handler, host="127.0.0.1", port=0) as server:
+        sock = next((item for item in server.sockets or [] if item.family in {socket.AF_INET, socket.AF_INET6}), None)
+        if sock is None:
+            raise RuntimeError("AIASK tool RPC server did not bind a TCP socket")
+        host, port = sock.getsockname()[:2]
+        env.update(AIASK_RPC_HOST=str(host), AIASK_RPC_PORT=str(port))
+        yield {}
 
 
 class _RuntimeCodeToolsMixin:
@@ -188,9 +222,6 @@ class _RuntimeCodeToolsMixin:
             tmp_path = Path(tmp)
             module_path = tmp_path / "aiask_tools.py"
             script_path = tmp_path / "snippet.py"
-            socket_path: Path | None = None
-            rpc_host = ""
-            rpc_port = 0
 
             async def handle_rpc(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
                 nonlocal tool_call_count
@@ -351,25 +382,10 @@ class _RuntimeCodeToolsMixin:
                     writer.close()
                     await writer.wait_closed()
 
-            if hasattr(asyncio, "start_unix_server") and os.name != "nt":
-                socket_path = Path("/tmp") / f"aiask_rpc_{uuid4().hex}.sock"
-                server = await asyncio.start_unix_server(handle_rpc, path=str(socket_path))
-                rpc_socket = str(socket_path)
-            else:
-                server = await asyncio.start_server(handle_rpc, host="127.0.0.1", port=0)
-                sock = next((item for item in (server.sockets or []) if item.family in {socket.AF_INET, socket.AF_INET6}), None)
-                if sock is None:
-                    raise RuntimeError("AIASK tool RPC server did not bind a TCP socket")
-                rpc_host, rpc_port = sock.getsockname()[:2]
-                rpc_socket = ""
             module_path.write_text(self._build_aiask_tools_module(allowed_tools), encoding="utf-8")
             script_path.write_text(code, encoding="utf-8")
-            try:
-                env = _sanitized_env()
-                env["AIASK_RPC_SOCKET"] = rpc_socket
-                if rpc_host and rpc_port:
-                    env["AIASK_RPC_HOST"] = str(rpc_host)
-                    env["AIASK_RPC_PORT"] = str(rpc_port)
+            env = _sanitized_env()
+            async with _tool_rpc_channel(handle_rpc, env) as rpc_options:
                 env["PYTHONDONTWRITEBYTECODE"] = "1"
                 env["PYTHONPATH"] = os.pathsep.join([str(tmp_path), env.get("PYTHONPATH", "")]).strip(os.pathsep)
                 proc = await asyncio.create_subprocess_exec(
@@ -379,6 +395,7 @@ class _RuntimeCodeToolsMixin:
                     env=env,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
+                    **rpc_options,
                 )
                 try:
                     stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
@@ -389,15 +406,6 @@ class _RuntimeCodeToolsMixin:
                     timed_out = True
                 out_text, out_truncated = _limit_bytes(stdout or b"", max_output)
                 err_text, err_truncated = _limit_bytes(stderr or b"", max_output)
-            finally:
-                server.close()
-                await server.wait_closed()
-                if socket_path is not None:
-                    try:
-                        socket_path.unlink()
-                    except FileNotFoundError as _swallowed:
-                        logger.warning("packages/agent/src/aiask_agent/_runtime_code_tools.py:506: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-                        pass
         return aiask_envelope(
             proc.returncode == 0 and not timed_out,
             data={
@@ -448,9 +456,8 @@ _sock = None
 def _connect():
     global _sock
     if _sock is None:
-        if os.environ.get("AIASK_RPC_SOCKET"):
-            _sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            _sock.connect(os.environ["AIASK_RPC_SOCKET"])
+        if os.environ.get("AIASK_RPC_FD"):
+            _sock = socket.socket(fileno=int(os.environ["AIASK_RPC_FD"]))
         else:
             _sock = socket.create_connection((os.environ["AIASK_RPC_HOST"], int(os.environ["AIASK_RPC_PORT"])), timeout=300)
         _sock.settimeout(300)

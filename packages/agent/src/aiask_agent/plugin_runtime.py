@@ -13,8 +13,10 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+from aiask_quant_core.runtime_paths import project_path
+
 from .numeric import bounded_float, bounded_int
-from .paths import aiask_agent_home
+from .paths import aiask_agent_home, explicit_store_path
 import logging
 
 logger = logging.getLogger(__name__)
@@ -40,7 +42,7 @@ class PluginToolNameCollision(ValueError):
 
 class NativePluginManager:
     def __init__(self, root: Path | None = None) -> None:
-        self.root = root or aiask_agent_home() / "plugins"
+        self.root = explicit_store_path(root) if root else aiask_agent_home() / "plugins"
 
     def list(self) -> list[dict[str, Any]]:
         if not self.root.exists():
@@ -615,5 +617,6 @@ class NativePluginManager:
 
     @staticmethod
     def _write_manifest(path: Path, data: dict[str, Any]) -> None:
+        path = project_path(path, name="Plugin manifest")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")

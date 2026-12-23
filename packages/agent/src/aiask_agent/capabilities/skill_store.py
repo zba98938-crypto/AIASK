@@ -7,15 +7,17 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from aiask_quant_core.runtime_paths import project_path
+
 from ..financial_skill_templates import FINANCIAL_SKILL_TEMPLATES
 from .utils import _limit, _safe_slug
 from ..numeric import bounded_int
-from ..paths import aiask_agent_home
+from ..paths import aiask_agent_home, explicit_store_path
 
 
 class SkillStore:
     def __init__(self, root: Path | None = None) -> None:
-        self.root = root or aiask_agent_home() / "skills"
+        self.root = explicit_store_path(root) if root else aiask_agent_home() / "skills"
         self.archive_root = self.root / ".archive"
         self.backup_root = self.root / ".curator_backups"
         self.usage_path = self.root / ".usage.json"
@@ -30,8 +32,9 @@ class SkillStore:
         return dict(loaded) if isinstance(loaded, dict) else {}
 
     def _save_usage(self, usage: dict[str, Any]) -> None:
-        self.root.mkdir(parents=True, exist_ok=True)
-        self.usage_path.write_text(json.dumps(usage, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
+        path = project_path(self.usage_path, name="Skill usage")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(usage, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
 
     def _metadata_for(self, name: str) -> dict[str, Any]:
         usage = self._load_usage()
@@ -104,7 +107,8 @@ class SkillStore:
         skill_name = _safe_slug(name)
         if not str(content or "").strip():
             raise ValueError("skill content is required")
-        path = self._active_skill_path(skill_name)
+        path = project_path(self._active_skill_path(skill_name), name="Skill file")
+        project_path(self.usage_path, name="Skill usage")
         path.parent.mkdir(parents=True, exist_ok=True)
         text = str(content)
         if description and "description:" not in text[:500].lower():
@@ -152,8 +156,10 @@ class SkillStore:
         path = self.root / skill_name
         if not path.exists():
             raise FileNotFoundError(f"skill not found: {skill_name}")
-        self.archive_root.mkdir(parents=True, exist_ok=True)
-        dest = self.archive_root / f"{skill_name}-{int(time.time())}"
+        project_path(path, name="Skill to archive")
+        project_path(self.usage_path, name="Skill usage")
+        dest = project_path(self.archive_root / f"{skill_name}-{int(time.time())}", name="Skill archive")
+        dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(path), str(dest))
         metadata.update({"state": "archived", "archived_at": time.time(), "archive_reason": reason or "archived"})
         self._update_metadata(skill_name, **metadata)
@@ -167,7 +173,9 @@ class SkillStore:
         if not matches:
             raise FileNotFoundError(f"archived skill not found: {skill_name}")
         src_dir = matches[0].parent
-        dest_dir = self.root / skill_name
+        project_path(src_dir, name="Archived skill")
+        project_path(self.usage_path, name="Skill usage")
+        dest_dir = project_path(self.root / skill_name, name="Restored skill")
         shutil.move(str(src_dir), str(dest_dir))
         metadata = self._metadata_for(skill_name)
         metadata.update({"state": "active", "archived_at": None})
@@ -175,9 +183,8 @@ class SkillStore:
         return {"name": skill_name, "restored": True, "path": str(dest_dir / "SKILL.md")}
 
     def backup(self, *, reason: str | None = None) -> dict[str, Any]:
-        self.backup_root.mkdir(parents=True, exist_ok=True)
         backup_id = f"backup-{int(time.time())}-{uuid4().hex[:8]}"
-        dest = self.backup_root / backup_id
+        dest = project_path(self.backup_root / backup_id, name="Skill backup")
         dest.mkdir(parents=True, exist_ok=False)
         for item in self.root.iterdir() if self.root.exists() else []:
             if item.name == ".curator_backups":
@@ -199,7 +206,8 @@ class SkillStore:
             backups = [p for p in backups if p.name == backup_id]
         if not backups:
             raise FileNotFoundError(f"skill backup not found: {backup_id or 'latest'}")
-        selected = backups[0]
+        selected = project_path(backups[0], name="Skill backup")
+        project_path(self.root, name="Skill restore directory")
         self.backup(reason=f"pre-rollback:{selected.name}")
         self.root.mkdir(parents=True, exist_ok=True)
         for item in list(self.root.iterdir()):

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from .paths import aiask_agent_home, default_state_db_path
+from .paths import agent_path, aiask_agent_home, connect_agent_db, default_state_db_path
 from .sessions.store import now_iso
 import logging
 
@@ -152,8 +152,7 @@ class RLAtroposStore:
         self.path = path or default_state_db_path()
 
     def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.path), timeout=30)
+        conn = connect_agent_db(self.path)
         conn.row_factory = sqlite3.Row
         conn.executescript(
             """
@@ -327,11 +326,9 @@ class RLAtroposManager:
         readiness = self.readiness(env_name)
         if not readiness["configured"]:
             return {"configured": False, "started": False, "readiness": readiness, "required_env": ["TINKER_API_KEY", "WANDB_API_KEY"]}
-        log_dir = aiask_agent_home() / "logs" / "rl_training"
-        log_dir.mkdir(parents=True, exist_ok=True)
-        log_path = log_dir / f"{env_name}-{uuid4().hex[:8]}.log"
-        run_dir = log_dir / f"{env_name}-{uuid4().hex[:8]}"
-        run_dir.mkdir(parents=True, exist_ok=True)
+        log_path = agent_path("logs", "rl_training", f"{env_name}-{uuid4().hex[:8]}.log")
+        run_dir = agent_path("logs", "rl_training", f"{env_name}-{uuid4().hex[:8]}")
+        run_dir.mkdir(parents=True, exist_ok=False)
         env_info = readiness.get("environment") or {}
         locked_config = self._locked_config(env_name=env_name, env_info=env_info, config=config, run_dir=run_dir)
         config_path = run_dir / "config.json"

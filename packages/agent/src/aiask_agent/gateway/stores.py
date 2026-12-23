@@ -8,7 +8,9 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from ..paths import aiask_agent_home, default_state_db_path
+from aiask_quant_core.runtime_paths import project_path
+
+from ..paths import aiask_agent_home, connect_agent_db, default_state_db_path, explicit_store_path
 from ..sessions.store import now_iso
 from ..sessions.utils import sanitize_public_response
 from .models import (
@@ -28,7 +30,7 @@ def _safe_gateway_metadata(value: Any) -> Any:
 
 class GatewayConfigStore:
     def __init__(self, path: Path | None = None) -> None:
-        self.path = path or aiask_agent_home() / "gateway_config.json"
+        self.path = explicit_store_path(path) if path else aiask_agent_home() / "gateway_config.json"
 
     def load(self) -> dict[str, Any]:
         if not self.path.exists():
@@ -48,8 +50,9 @@ class GatewayConfigStore:
         current.update(allowed)
         platforms[name] = current
         data["platforms"] = platforms
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
+        path = project_path(self.path, name="Gateway configuration")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
         return self.platform_status(name).to_dict()
 
     def platform_status(self, platform: str) -> GatewayPlatformStatus:
@@ -89,8 +92,7 @@ class GatewayChannelDirectoryStore:
         self.path = path or default_state_db_path()
 
     def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.path), timeout=30)
+        conn = connect_agent_db(self.path)
         conn.row_factory = sqlite3.Row
         conn.execute(
             """
@@ -244,8 +246,7 @@ class GatewayMessageStore:
         self.path = path or default_state_db_path()
 
     def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.path), timeout=30)
+        conn = connect_agent_db(self.path)
         conn.row_factory = sqlite3.Row
         conn.execute(
             """

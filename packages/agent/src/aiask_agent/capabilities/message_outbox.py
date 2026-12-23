@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from ..numeric import bounded_int
-from ..paths import default_state_db_path
+from ..paths import connect_agent_db, default_state_db_path
 from ..sessions.store import now_iso
 
 
@@ -19,8 +19,7 @@ class MessageOutbox:
         self.path = path or default_state_db_path()
 
     def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.path), timeout=30)
+        conn = connect_agent_db(self.path)
         conn.row_factory = sqlite3.Row
         conn.execute(
             """

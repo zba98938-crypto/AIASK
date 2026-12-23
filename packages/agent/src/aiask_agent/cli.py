@@ -11,6 +11,8 @@ import urllib.request
 from typing import Any
 import logging
 
+from aiask_quant_core.runtime_paths import project_path
+
 logger = logging.getLogger(__name__)
 
 
@@ -90,6 +92,7 @@ def _cmd_run(args: argparse.Namespace) -> None:
 
 def _cmd_artifacts(args: argparse.Namespace) -> None:
     if getattr(args, "export_id", None):
+        destination = project_path(args.to, name="Artifact export")
         query = _query({"max_bytes": args.max_bytes})
         payload = _request("GET", f"/v1/artifacts/{urllib.parse.quote(args.export_id)}/content{query}")
         if not isinstance(payload, dict):
@@ -102,12 +105,12 @@ def _cmd_artifacts(args: argparse.Namespace) -> None:
             import base64
 
             data = base64.b64decode(str(content).encode("ascii"))
-            with open(args.to, "wb") as handle:
+            with destination.open("wb") as handle:
                 handle.write(data)
         else:
-            with open(args.to, "w", encoding="utf-8") as handle:
+            with destination.open("w", encoding="utf-8") as handle:
                 handle.write(str(content))
-        _print_json({"object": "artifact.export", "artifact_id": args.export_id, "path": args.to, "encoding": payload.get("encoding")})
+        _print_json({"object": "artifact.export", "artifact_id": args.export_id, "path": str(destination), "encoding": payload.get("encoding")})
         return
     if args.artifact_id:
         _print_json(_request("GET", f"/v1/artifacts/{urllib.parse.quote(args.artifact_id)}"))
@@ -162,6 +165,7 @@ def _cmd_data_sources(args: argparse.Namespace) -> None:
 
 
 def _cmd_export_run(args: argparse.Namespace) -> None:
+    destination = project_path(args.to, name="Run export")
     run_id = urllib.parse.quote(args.run_id)
     bundle = {
         "object": "aiask.run_export",
@@ -173,9 +177,9 @@ def _cmd_export_run(args: argparse.Namespace) -> None:
         "sources": _request("GET", f"/v1/runs/{run_id}/sources{_query({'limit': args.limit})}").get("data", []),
         "artifact_contents_included": False,
     }
-    with open(args.to, "w", encoding="utf-8") as handle:
+    with destination.open("w", encoding="utf-8") as handle:
         json.dump(bundle, handle, ensure_ascii=False, indent=2, sort_keys=True)
-    _print_json({"object": "aiask.run_export.written", "run_id": args.run_id, "path": args.to})
+    _print_json({"object": "aiask.run_export.written", "run_id": args.run_id, "path": str(destination)})
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -202,7 +206,7 @@ def build_parser() -> argparse.ArgumentParser:
     artifacts_show.set_defaults(func=_cmd_artifacts, run_id=None, session_id=None, kind=None, limit=100)
     artifacts_export = artifacts_sub.add_parser("export")
     artifacts_export.add_argument("export_id")
-    artifacts_export.add_argument("--to", required=True)
+    artifacts_export.add_argument("--to", required=True, help="Output file inside the project, relative to its root or absolute.")
     artifacts_export.add_argument("--max-bytes", type=int, default=1048576)
     artifacts_export.set_defaults(func=_cmd_artifacts, artifact_id=None, run_id=None, session_id=None, kind=None, limit=100)
 
@@ -238,7 +242,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     export_run = sub.add_parser("export-run", help="Export one run manifest with events, tool invocations, artifacts, and sources.")
     export_run.add_argument("run_id")
-    export_run.add_argument("--to", required=True)
+    export_run.add_argument("--to", required=True, help="Output file inside the project, relative to its root or absolute.")
     export_run.add_argument("--limit", type=int, default=500)
     export_run.set_defaults(func=_cmd_export_run)
 

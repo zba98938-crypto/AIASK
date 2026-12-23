@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from ..paths import default_state_db_path
+from ..paths import connect_agent_db, default_state_db_path
 from .broker import SessionStoreBrokerMixin
 from .evidence import SessionStoreEvidenceMixin
 from .handoff import SessionStoreHandoffMixin
@@ -59,8 +59,7 @@ class AgentSessionStore(SessionStoreBrokerMixin, SessionStoreEvidenceMixin, Sess
         self._schema_ready = False
 
     def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.path), timeout=30, check_same_thread=False)
+        conn = connect_agent_db(self.path, check_same_thread=False)
         conn.row_factory = sqlite3.Row
         if not self._schema_ready:
             conn.execute("PRAGMA journal_mode=WAL")

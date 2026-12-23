@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from aiask_quant_core.runtime_paths import project_path
+
 from ..control_context import control_context_active
 from ..intents import ActionIntentStore, public_intent
 from ..numeric import bounded_int
@@ -147,7 +149,7 @@ def _checkpoint_public(metadata: dict[str, Any]) -> dict[str, Any]:
 
 def _checkpoint_root(state_path: Path | None) -> Path:
     base = Path(state_path).expanduser().parent if state_path is not None else aiask_agent_home()
-    return base / "file_checkpoints"
+    return project_path(base / "file_checkpoints", name="File checkpoints")
 
 
 def _create_file_checkpoint(path: Path, guard: WorkspaceGuard, checkpoint_dir: Path, *, reason: str) -> dict[str, Any]:
@@ -156,12 +158,13 @@ def _create_file_checkpoint(path: Path, guard: WorkspaceGuard, checkpoint_dir: P
         raise PermissionError(f"path is outside allowed AIASK Agent workspace roots: {resolved}")
     if resolved.exists() and not resolved.is_file():
         raise IsADirectoryError(str(resolved))
+    checkpoint_dir = project_path(checkpoint_dir, name="File checkpoints")
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
     checkpoint_id = f"fchk_{uuid4().hex}"
     backup_path: Path | None = None
     stat = resolved.stat() if resolved.exists() else None
     if resolved.exists():
-        backup_path = checkpoint_dir / f"{checkpoint_id}.blob"
+        backup_path = project_path(checkpoint_dir / f"{checkpoint_id}.blob", name="File checkpoint")
         backup_path.write_bytes(resolved.read_bytes())
     metadata = {
         "checkpoint_id": checkpoint_id,
@@ -174,11 +177,13 @@ def _create_file_checkpoint(path: Path, guard: WorkspaceGuard, checkpoint_dir: P
         "sha256": _sha256_file(resolved),
         "backup_path": str(backup_path) if backup_path else None,
     }
-    (checkpoint_dir / f"{checkpoint_id}.json").write_text(json.dumps(metadata, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+    metadata_path = project_path(checkpoint_dir / f"{checkpoint_id}.json", name="Checkpoint metadata")
+    metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, sort_keys=True), encoding="utf-8")
     return metadata
 
 
 def _load_checkpoint_metadata(checkpoint_dir: Path, *, checkpoint_id: str | None = None, path: Path | None = None) -> dict[str, Any]:
+    checkpoint_dir = project_path(checkpoint_dir, name="File checkpoints")
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
     records: list[dict[str, Any]] = []
     target_path = str(path.resolve()) if path is not None else None

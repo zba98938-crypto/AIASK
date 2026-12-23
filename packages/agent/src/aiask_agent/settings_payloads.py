@@ -9,7 +9,7 @@ from typing import Any
 from .adapters import quant as quant_adapter
 from .sessions.memory_providers import MemoryProviderManager
 from .models.providers import ModelProviderRegistry, ProviderUsageStore
-from .paths import aiask_agent_home, default_intent_db_path, default_quant_research_db_path
+from .paths import agent_path, default_intent_db_path, default_quant_research_db_path
 from .route_auth import control_token_configured
 from .stock_data_sources import list_stock_data_sources
 
@@ -23,7 +23,7 @@ def agent_endpoint(default: str = "http://127.0.0.1:8765") -> str:
 
 
 def local_profile_path() -> Any:
-    return aiask_agent_home() / "local_profile.json"
+    return agent_path("local_profile.json")
 
 
 def default_local_profile() -> dict[str, Any]:
@@ -142,7 +142,7 @@ def settings_status_payload_for_runtime(
             },
             "quant_research": {
                 "backend": "sqlite",
-                "path": str(default_quant_research_db_path()),
+                "path": str(default_quant_research_db_path(runtime.session_store.path)),
                 "configured": True,
             },
             "akshare": quant_db,

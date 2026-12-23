@@ -5,6 +5,8 @@ import logging
 import os
 from typing import Any
 
+from aiask_quant_core.runtime_paths import project_path
+
 from ..paths import aiask_agent_home
 from ..sessions.store import now_iso
 from .models import _safe_json
@@ -48,10 +50,12 @@ class GatewayRuntime:
 
     def write_runtime_status(self, *, state: str, error: str | None = None) -> dict[str, Any]:
         payload = {"state": state, "pid": os.getpid(), "updated_at": now_iso(), "error": error}
-        self.status_path.parent.mkdir(parents=True, exist_ok=True)
-        self.status_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
+        status_path = project_path(self.status_path, name="Gateway runtime status")
+        lock_path = project_path(self.lock_path, name="Gateway runtime lock")
+        status_path.parent.mkdir(parents=True, exist_ok=True)
+        status_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
         if state in {"running", "starting"}:
-            self.lock_path.write_text(json.dumps({"pid": os.getpid(), "created_at": now_iso()}, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+            lock_path.write_text(json.dumps({"pid": os.getpid(), "created_at": now_iso()}, ensure_ascii=False, sort_keys=True), encoding="utf-8")
         elif state in {"stopped", "failed"} and self.lock_path.exists():
             try:
                 self.lock_path.unlink()

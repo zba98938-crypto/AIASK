@@ -10,7 +10,9 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from .paths import default_state_db_path
+from aiask_quant_core.runtime_paths import project_path
+
+from .paths import connect_agent_db, default_state_db_path
 from .sessions.store import now_iso
 import logging
 
@@ -30,12 +32,13 @@ class ProcessRegistry:
         return self.path.parent / "process-spool"
 
     def spool_paths(self, process_id: str) -> tuple[Path, Path]:
-        self.spool_dir.mkdir(parents=True, exist_ok=True)
-        return self.spool_dir / f"{process_id}.stdout.log", self.spool_dir / f"{process_id}.stderr.log"
+        stdout = project_path(self.spool_dir / f"{process_id}.stdout.log", name="Process output")
+        stderr = project_path(self.spool_dir / f"{process_id}.stderr.log", name="Process errors")
+        stdout.parent.mkdir(parents=True, exist_ok=True)
+        return stdout, stderr
 
     def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.path), timeout=30)
+        conn = connect_agent_db(self.path)
         conn.row_factory = sqlite3.Row
         conn.execute(
             """

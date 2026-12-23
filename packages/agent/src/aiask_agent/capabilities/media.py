@@ -11,7 +11,7 @@ from uuid import uuid4
 from ..env_config import load_project_env
 from .web_utils import _fetch_binary_url
 from ..numeric import bounded_float, bounded_int
-from ..paths import aiask_agent_home
+from ..paths import agent_path
 
 
 def media_provider_catalog(env: dict[str, str] | None = None) -> dict[str, Any]:
@@ -157,9 +157,8 @@ async def _generate_image(arguments: dict[str, Any]) -> dict[str, Any]:
         size=str(arguments.get("size") or "1024x1024"),
     )
     item = response.data[0]
-    output_dir = aiask_agent_home() / "generated" / "images"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    path = output_dir / f"image_{uuid4().hex}.png"
+    path = agent_path("generated", "images", f"image_{uuid4().hex}.png")
+    path.parent.mkdir(parents=True, exist_ok=True)
     b64 = getattr(item, "b64_json", None)
     if b64:
         path.write_bytes(base64.b64decode(b64))
@@ -173,10 +172,9 @@ async def _text_to_speech(arguments: dict[str, Any]) -> dict[str, Any]:
     if not text:
         raise ValueError("text is required")
     provider = str(arguments.get("provider") or os.getenv("AIASK_AGENT_TTS_PROVIDER", "openai")).strip().lower() or "openai"
-    output_dir = aiask_agent_home() / "generated" / "audio"
-    output_dir.mkdir(parents=True, exist_ok=True)
     audio_format = str(arguments.get("format") or os.getenv("AIASK_AGENT_TTS_FORMAT", "mp3")).strip().lower() or "mp3"
-    path = output_dir / f"speech_{uuid4().hex}.{audio_format}"
+    path = agent_path("generated", "audio", f"speech_{uuid4().hex}.{audio_format}")
+    path.parent.mkdir(parents=True, exist_ok=True)
     if provider == "edge_tts":
         voice = str(arguments.get("voice") or os.getenv("AIASK_AGENT_TTS_VOICE", "en-US-AriaNeural"))
         try:
@@ -243,9 +241,8 @@ async def _transcribe_audio(arguments: dict[str, Any]) -> dict[str, Any]:
             timeout=bounded_float(arguments.get("timeout_seconds"), default=60.0, minimum=1.0, maximum=300.0),
         )
         suffix = mimetypes.guess_extension(content_type) or ".audio"
-        input_dir = aiask_agent_home() / "generated" / "audio-input"
-        input_dir.mkdir(parents=True, exist_ok=True)
-        downloaded = input_dir / f"audio_{uuid4().hex}{suffix}"
+        downloaded = agent_path("generated", "audio-input", f"audio_{uuid4().hex}{suffix}")
+        downloaded.parent.mkdir(parents=True, exist_ok=True)
         downloaded.write_bytes(raw)
         path = downloaded
     else:

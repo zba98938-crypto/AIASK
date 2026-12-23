@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from ..paths import aiask_agent_home
+from ..paths import agent_path
 from .models import GatewayPlatformStatus, _safe_json
 
 
@@ -77,9 +77,8 @@ class BasePlatformAdapter:
     async def download_media(self, *, url: str, max_bytes: int = 25 * 1024 * 1024) -> dict[str, Any]:
         with urllib.request.urlopen(url, timeout=30) as response:
             raw = response.read(max(1, min(int(max_bytes), 50 * 1024 * 1024)))
-        media_dir = aiask_agent_home() / "gateway-media"
-        media_dir.mkdir(parents=True, exist_ok=True)
-        path = media_dir / f"media-{uuid4().hex}"
+        path = agent_path("gateway-media", f"media-{uuid4().hex}")
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(raw)
         return {"path": str(path), "bytes": len(raw), "content_type": response.headers.get("Content-Type")}
 

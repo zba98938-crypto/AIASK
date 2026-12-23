@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import mimetypes
-import os
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 from uuid import uuid4
 
-from .paths import aiask_agent_home
+from .paths import agent_path, aiask_agent_home
 from .sessions.store import AgentSessionStore, now_iso, sanitize_for_audit
 from .tools.policy import build_policy_from_env
 import logging
@@ -274,9 +273,10 @@ def _record_python_snippet_artifact(
     code = str(arguments.get("code") or "")
     if not code:
         return None
-    artifact_dir = aiask_agent_home() / "artifacts" / str(context["session_id"]) / str(context["run_id"])
-    artifact_dir.mkdir(parents=True, exist_ok=True)
-    path = artifact_dir / f"{context['tool_call_id']}_snippet.py"
+    path = agent_path(
+        "artifacts", str(context["session_id"]), str(context["run_id"]), f"{context['tool_call_id']}_snippet.py",
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists() or path.read_text(encoding="utf-8", errors="ignore") != code:
         path.write_text(code, encoding="utf-8")
     return store.record_artifact(

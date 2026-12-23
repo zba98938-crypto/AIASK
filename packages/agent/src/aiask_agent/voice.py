@@ -24,7 +24,7 @@ import base64
 import os
 import tempfile
 
-from aiask_quant_core.runtime_paths import runtime_temp_dir
+from aiask_quant_core.runtime_paths import project_path, runtime_temp_dir
 from pathlib import Path
 from typing import Any
 
@@ -204,7 +204,9 @@ async def _tts_openai(text: str, *, voice: str = "alloy", output_path: str | Non
             )
             if resp.status_code == 200:
                 if output_path:
-                    Path(output_path).write_bytes(resp.content)
+                    destination = project_path(output_path, name="Speech output")
+                    destination.write_bytes(resp.content)
+                    output_path = str(destination)
                 else:
                     with tempfile.NamedTemporaryFile(
                         dir=runtime_temp_dir(),
