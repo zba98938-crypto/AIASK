@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from collections.abc import Mapping
 from typing import Any
@@ -11,6 +12,7 @@ from ..factory_execution import FACTORY_ENGINE_VERSION, build_artifact_refs
 from ..factory_market_views import build_portfolio_candidate_from_topn
 from ..runtime import _call_optional_async
 from ..services.cycle_artifacts import record_persistence_failure, apply_run_audit
+from .receipts import require_write
 
 logger = logging.getLogger(__name__)
 
@@ -60,9 +62,19 @@ async def persist_full_market_topn(
     if portfolio_candidate is not None:
         enriched_snapshot["portfolio_candidate_id"] = portfolio_candidate.get("id")
 
-    if portfolio_candidate is not None and hasattr(db, "save_strategy") and not _gate3_record_only_enabled():
+    if (
+        portfolio_candidate is not None
+        and callable(getattr(db, "save_strategy", None))
+        and not _gate3_record_only_enabled()
+    ):
         try:
-            await db.save_strategy(portfolio_candidate)
+            receipt = await _call_optional_async(db, "save_strategy", portfolio_candidate)
+            require_write(
+                "save_strategy",
+                receipt,
+                identity={"id": portfolio_candidate["id"]},
+                status=portfolio_candidate.get("status"),
+            )
         except Exception as exc:
             logger.warning(
                 "StrategyFactory: failed to persist Top N portfolio candidate for run %s: %s",
@@ -76,11 +88,15 @@ async def persist_full_market_topn(
                 stage="full_market_topn",
             )
 
-    if hasattr(db, "save_strategy_factory_topn_snapshot"):
+    if callable(getattr(db, "save_strategy_factory_topn_snapshot", None)):
         try:
-            saved_snapshot = await db.save_strategy_factory_topn_snapshot(enriched_snapshot)
-            if isinstance(saved_snapshot, dict):
-                enriched_snapshot = {**enriched_snapshot, **saved_snapshot}
+            operation = "save_strategy_factory_topn_snapshot"
+            receipt = await _call_optional_async(db, operation, enriched_snapshot)
+            identity = {"run_id": run_id}
+            if enriched_snapshot.get("snapshot_id"):
+                identity["snapshot_id"] = enriched_snapshot["snapshot_id"]
+            saved_snapshot = require_write(operation, receipt, identity=identity, status=enriched_snapshot.get("status"))
+            enriched_snapshot = {**enriched_snapshot, **saved_snapshot}
         except Exception as exc:
             logger.warning(
                 "StrategyFactory: failed to persist Top N snapshot for run %s: %s",
@@ -94,9 +110,12 @@ async def persist_full_market_topn(
                 stage="full_market_topn",
             )
 
-    if score_rows and hasattr(db, "replace_strategy_factory_full_market_scores"):
+    if score_rows and callable(getattr(db, "replace_strategy_factory_full_market_scores", None)):
         try:
-            await db.replace_strategy_factory_full_market_scores(
+            operation = "replace_strategy_factory_full_market_scores"
+            receipt = await _call_optional_async(
+                db,
+                operation,
                 run_id=run_id,
                 snapshot_id=str(enriched_snapshot.get("snapshot_id") or "").strip() or f"fmt_{run_id}",
                 as_of_date=enriched_snapshot.get("as_of_date"),
@@ -104,6 +123,14 @@ async def persist_full_market_topn(
                 correlation_id=enriched_snapshot.get("correlation_id"),
                 rows=score_rows,
             )
+            expected = len(score_rows)
+            if isinstance(receipt, int) and not isinstance(receipt, bool):
+                if receipt != expected:
+                    raise RuntimeError(f"{operation} wrote {receipt} of {expected} scores")
+            else:
+                if isinstance(receipt, Mapping) and "count" in receipt and type(receipt["count"]) is not int:
+                    raise RuntimeError(f"{operation} returned an invalid score count")
+                require_write(operation, receipt, identity={"count": expected})
         except Exception as exc:
             logger.warning(
                 "StrategyFactory: failed to persist full-market scores for run %s: %s",
@@ -124,35 +151,17 @@ async def persist_full_market_topn(
 
 async def _save_run(db: Any, payload: dict[str, Any]) -> None:
     """Accept native void writes, positive receipts and the persisted run itself."""
-    receipt = await db.save_strategy_factory_run(payload)
-    if receipt is None or receipt is True:
-        return
-    if isinstance(receipt, Mapping):
-        run_id = receipt.get("run_id")
-        status = str(receipt.get("status") or "").strip().lower()
-        negative = any(receipt.get(key) is False for key in ("success", "ok", "persisted", "acknowledged"))
-        if run_id and run_id != payload.get("run_id"):
-            raise RuntimeError("save_strategy_factory_run returned a different run_id")
-        # A stored failed run carries its own error. It is acknowledged when
-        # its identity, outcome and error match the submitted record.
-        matches = (
-            run_id
-            and status == payload.get("status")
-            and (not receipt.get("error") or receipt["error"] == payload.get("error"))
-        )
-        if not negative and (
-            matches
-            or (
-                not receipt.get("error")
-                and status not in {"failed", "error", "rejected", "denied", "failure"}
-                and (not run_id or not status)
-            )
-        ):
-            return
-        detail = receipt.get("error") or receipt.get("reason") or receipt.get("message") or status
-    else:
-        detail = receipt
-    raise RuntimeError(f"save_strategy_factory_run rejected: {detail!s}")
+    receipt = db.save_strategy_factory_run(payload)
+    if inspect.isawaitable(receipt):
+        receipt = await receipt
+    require_write(
+        "save_strategy_factory_run",
+        receipt,
+        identity={"run_id": payload.get("run_id")},
+        status=payload.get("status"),
+        error=payload.get("error"),
+        allow_void=True,
+    )
 
 
 async def persist_run_result(
@@ -172,7 +181,7 @@ async def persist_run_result(
         persistence_failures=persistence_failures,
     )
     apply_run_audit(results, persistence_failures=persistence_failures)
-    if not hasattr(db, "save_strategy_factory_run"):
+    if not callable(getattr(db, "save_strategy_factory_run", None)):
         return
     try:
         await _save_run(db, results)
@@ -203,7 +212,7 @@ async def persist_run_status_marker(
     error: str | None = None,
     reason: str | None = None,
 ) -> None:
-    if read_only or not hasattr(db, "save_strategy_factory_run"):
+    if read_only or not callable(getattr(db, "save_strategy_factory_run", None)):
         return
     payload = {
         "run_id": str(run_id or "").strip(),
@@ -250,22 +259,19 @@ async def persist_run_artifacts(
     artifacts = [dict(item or {}) for item in list(results.get("artifacts") or []) if isinstance(item, dict)]
     if not artifacts:
         return
-    if not hasattr(db, "save_strategy_factory_run_artifact"):
+    if not callable(getattr(db, "save_strategy_factory_run_artifact", None)):
         results["artifact_refs"] = build_artifact_refs(artifacts)
         return
     persisted: list[dict[str, Any]] = []
     run_id = str(results.get("run_id") or "").strip()
     for artifact in artifacts:
         try:
-            row = await _call_optional_async(
-                db,
-                "save_strategy_factory_run_artifact",
-                {
-                    **artifact,
-                    "run_id": run_id,
-                },
-                default=None,
+            operation = "save_strategy_factory_run_artifact"
+            receipt = await _call_optional_async(db, operation, {**artifact, "run_id": run_id})
+            row = require_write(
+                operation, receipt, identity={"run_id": run_id, "artifact_type": artifact.get("artifact_type")}
             )
+            persisted.append({**artifact, **row})
         except Exception as exc:
             logger.warning(
                 "StrategyFactory: failed to persist artifact %s for run %s: %s",
@@ -279,7 +285,4 @@ async def persist_run_artifacts(
                 exc,
                 stage="artifact",
             )
-            continue
-        if row is not None:
-            persisted.append(dict(row))
-    results["artifact_refs"] = build_artifact_refs(persisted or artifacts)
+    results["artifact_refs"] = build_artifact_refs(persisted)
