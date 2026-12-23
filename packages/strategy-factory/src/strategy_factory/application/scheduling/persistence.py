@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 from .._runtime_toggles import strategy_factory_gate3_record_only_enabled as _gate3_record_only_enabled
@@ -121,6 +122,39 @@ async def persist_full_market_topn(
         results["summary"]["full_market_topn"] = enriched_snapshot
 
 
+async def _save_run(db: Any, payload: dict[str, Any]) -> None:
+    """Accept native void writes, positive receipts and the persisted run itself."""
+    receipt = await db.save_strategy_factory_run(payload)
+    if receipt is None or receipt is True:
+        return
+    if isinstance(receipt, Mapping):
+        run_id = receipt.get("run_id")
+        status = str(receipt.get("status") or "").strip().lower()
+        negative = any(receipt.get(key) is False for key in ("success", "ok", "persisted", "acknowledged"))
+        if run_id and run_id != payload.get("run_id"):
+            raise RuntimeError("save_strategy_factory_run returned a different run_id")
+        # A stored failed run carries its own error. It is acknowledged when
+        # its identity, outcome and error match the submitted record.
+        matches = (
+            run_id
+            and status == payload.get("status")
+            and (not receipt.get("error") or receipt["error"] == payload.get("error"))
+        )
+        if not negative and (
+            matches
+            or (
+                not receipt.get("error")
+                and status not in {"failed", "error", "rejected", "denied", "failure"}
+                and (not run_id or not status)
+            )
+        ):
+            return
+        detail = receipt.get("error") or receipt.get("reason") or receipt.get("message") or status
+    else:
+        detail = receipt
+    raise RuntimeError(f"save_strategy_factory_run rejected: {detail!s}")
+
+
 async def persist_run_result(
     db,
     results: dict[str, Any],
@@ -141,7 +175,7 @@ async def persist_run_result(
     if not hasattr(db, "save_strategy_factory_run"):
         return
     try:
-        await db.save_strategy_factory_run(results)
+        await _save_run(db, results)
     except Exception as exc:
         logger.warning("StrategyFactory: failed to persist run %s: %s", results.get("run_id"), exc)
         record_persistence_failure(
@@ -196,7 +230,7 @@ async def persist_run_status_marker(
     if not payload["run_id"]:
         return
     try:
-        await db.save_strategy_factory_run(payload)
+        await _save_run(db, payload)
     except Exception as exc:
         logger.warning(
             "StrategyFactory: failed to persist run status marker %s for %s: %s",
@@ -204,6 +238,7 @@ async def persist_run_status_marker(
             payload.get("run_id"),
             exc,
         )
+        raise
 
 
 async def persist_run_artifacts(

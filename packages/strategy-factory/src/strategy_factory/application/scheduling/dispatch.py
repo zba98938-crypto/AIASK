@@ -12,6 +12,7 @@ from uuid import uuid4
 from ...contracts.stage import normalize_run_status
 from ..factory_execution import FactoryExecutionMode
 from ..runtime import _call_optional_async
+from .lifecycle import PrimaryRun
 from .policy import DispatchLimits
 
 logger = logging.getLogger(__name__)
@@ -26,8 +27,16 @@ class DispatchQueue:
         self.latest_id: str | None = None
         self.closed = False
         self._shadows: dict[str, dict[str, Any]] = {}
+        self._primaries: dict[str, PrimaryRun] = {}
         self._admission = asyncio.Lock()
         self._workers = asyncio.Semaphore(limits.capacity)
+
+    def primary_run(self, db: Any, dispatch_id: str | None) -> PrimaryRun:
+        """Track one lifecycle across the serial shield and its dispatch worker."""
+        primary = PrimaryRun(db, self.now)
+        if dispatch_id and dispatch_id in self.running:
+            self._primaries[dispatch_id] = primary
+        return primary
 
     def active_ids(self) -> list[str]:
         return [key for key, task in self.tasks.items() if not task.done()]
@@ -102,12 +111,30 @@ class DispatchQueue:
 
         async def fail(exc: BaseException) -> None:
             cancelled = isinstance(exc, asyncio.CancelledError)
+            primary = self._primaries.get(key)
+            if primary is not None and self.closed:
+                # Shutdown may cancel both the worker and the separately
+                # shielded cycle. Wait for its terminal write before reporting.
+                await primary.finished.wait()
+            durable = primary.durable_status if primary else None
+            status = normalize_run_status(durable).value.split("_", 1)[0]
+            error = "cancelled" if cancelled else str(exc)
             try:
                 await update(
-                    "failed",
-                    "Strategy Factory dispatch cancelled." if cancelled else "Strategy Factory dispatch failed.",
-                    error="cancelled" if cancelled else str(exc),
-                    fields={"error_type": type(exc).__name__},
+                    status,
+                    (
+                        f"Strategy Factory dispatch recovered {durable} after a lost acknowledgement."
+                        if status != "failed"
+                        else f"Strategy Factory dispatch failed: {error}"
+                    ),
+                    error=error if status == "failed" else None,
+                    run_id=primary.run_id if primary else None,
+                    fields={
+                        "error_type": type(exc).__name__,
+                        "execution_error": error,
+                        "result_status": durable,
+                        **(primary.diagnostics if primary else {}),
+                    },
                 )
             except Exception:
                 logger.exception("Could not persist terminal state for dispatch %s", key)
@@ -124,11 +151,13 @@ class DispatchQueue:
                     # the exact observation or partial subtype in metadata.
                     raw = normalize_run_status(result.get("status")).value
                     status = raw.split("_", 1)[0]
+                    primary = self._primaries.get(key)
                     await update(
                         status,
                         f"Strategy Factory dispatch completed with status={status}.",
                         run_id=str(result.get("run_id") or "").strip() or None,
                         fields={
+                            **(primary.diagnostics if primary else {}),
                             "result_status": result.get("status"),
                             "parity_status": (result.get("parity_result") or {}).get("status"),
                             "artifact_refs": list(result.get("artifact_refs") or []),
@@ -142,6 +171,7 @@ class DispatchQueue:
                 logger.exception("Factory dispatch %s failed", key)
                 await fail(exc)
             finally:
+                self._primaries.pop(key, None)
                 self.running.pop(key, None)
                 self.tasks.pop(key, None)
                 if shadow and len(self._shadows) > 256:

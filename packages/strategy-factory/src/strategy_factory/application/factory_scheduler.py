@@ -445,7 +445,7 @@ class StrategyFactoryScheduler:
                 dispatch_id=dispatch_id,
                 target_codes=target_codes,
             ) as lease,
-            PrimaryRun(db, self._now) as lifecycle,
+            self._queue.primary_run(db, dispatch_id) as lifecycle,
         ):
             timeout = self._resolve_run_once_timeout_sec()
             deadline = asyncio.timeout(timeout)
@@ -474,7 +474,7 @@ class StrategyFactoryScheduler:
                         lease.heartbeat()
                     lifecycle.saving = True
                     await self._persist_run_result(db, results, persistence_failures=failures)
-                    lifecycle.saved(failures)
+                    lifecycle.saved(failures, results)
                     if not parallel and lifecycle.write_error is None:
                         self._state.publish_cycle(pending)
             except TimeoutError as exc:
@@ -482,11 +482,22 @@ class StrategyFactoryScheduler:
                     raise
                 operation = "parallel dispatch" if parallel else "run_once"
                 raise TimeoutError(f"StrategyFactory {operation} exceeded {timeout:g}s") from exc
-            self.last_run = self._now()
-            self.last_result = results
+            await lifecycle.reconcile(results)
+            if lifecycle.write_error is None:
+                self.last_run = self._now()
+                self.last_result = results
+            elif not parallel:
+                # Never use failed attempts as input for future planning or
+                # advertise the feedback and cursor that were only staged.
+                summary = results["summary"]
+                for key in list(summary):
+                    if key.startswith("family_gate_feedback_"):
+                        summary.pop(key)
+                summary["scheduler_feedback_update_skipped"] = "run_write_unconfirmed"
+                summary["scheduler_cycle_count"] = self._state.cycle_count
             if lease:
                 lease.complete(results)
-            if not parallel:
+            if not parallel and lifecycle.write_error is None:
                 self._metrics.ema_feedback_persisted = await self._state.persist(db)
             return results
 

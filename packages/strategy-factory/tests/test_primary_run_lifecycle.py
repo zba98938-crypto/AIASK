@@ -285,3 +285,232 @@ async def test_cancellation_of_one_parallel_request_does_not_close_another_prima
         parked.set()
         await asyncio.gather(left, right, return_exceptions=True)
         await owner.shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "ack",
+    [
+        False,
+        {"success": False, "error": "batch rejected"},
+        {"persisted": False},
+        {"ok": False},
+        {"status": "error"},
+        {"status": "failed"},
+        {"status": "rejected"},
+        {"error": "writer not available"},
+        {"run_id": "different", "status": "success"},
+    ],
+)
+async def test_negative_receipt_fails_run_without_publishing_cursor(live_runner, ack):
+    db = live_runner
+    save = db.save_strategy_factory_run
+
+    async def reject_final(row):
+        if row["summary"].get("run_status_marker"):
+            return await save(row)
+        return ack
+
+    db.save_strategy_factory_run = reject_final
+    owner = scheduler(db, 2)
+    try:
+        result = await owner.run_once(execution_mode="legacy_primary")
+        assert result["status"] == "failed"
+        assert result["summary"]["run_write_acknowledged"] is False
+        assert result["summary"]["durable_run_status"] == "failed"
+        assert result["summary"]["persistence_failures"][0]["operation"] == "save_strategy_factory_run"
+        assert result["summary"]["scheduler_cycle_count"] == 0
+        assert owner.last_result is None
+        assert db.rows[result["run_id"]]["status"] == "failed"
+        assert owner.status()["cycle_count"] == 0
+        assert [row["status"] for row in db.saved] == ["running", "failed"]
+    finally:
+        await owner.shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ack", [None, True, {"success": True}, "row"])
+async def test_void_receipt_and_matching_rows_including_failed_outcomes_are_accepted(live_runner, ack):
+    db = live_runner
+    save = db.save_strategy_factory_run
+
+    async def accept(row):
+        await save(row)
+        return deepcopy(row) if ack == "row" else ack
+
+    db.save_strategy_factory_run = accept
+    owner = scheduler(db, 2)
+    try:
+        result = await owner.run_once(execution_mode="legacy_primary")
+        assert result["status"].startswith("success")
+        assert owner.status()["cycle_count"] == 1
+        db.hook = "write_error"
+        failure = await owner.run_once(execution_mode="legacy_primary")
+        assert failure["status"] == "failed" and failure["summary"]["durable_run_status"] == "failed"
+        assert owner.status()["cycle_count"] == 1
+    finally:
+        await owner.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_rejected_initial_marker_stops_before_business_work(live_runner):
+    db = live_runner
+    save = db.save_strategy_factory_run
+
+    async def reject_start(row):
+        if row["status"] == "running":
+            return {"success": False, "error": "running marker denied"}
+        return await save(row)
+
+    db.save_strategy_factory_run = reject_start
+    owner = scheduler(db, 2)
+    try:
+        with pytest.raises(RuntimeError, match="running marker denied"):
+            await owner.run_once(execution_mode="legacy_primary")
+        db.paper.assert_not_awaited()
+        assert owner.status()["cycle_count"] == 0
+        assert [row["status"] for row in db.saved] == ["failed"]
+    finally:
+        await owner.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_rejected_terminal_marker_does_not_claim_a_durable_failure(live_runner):
+    db = live_runner
+    save = db.save_strategy_factory_run
+
+    async def reject_end(row):
+        if row["status"] == "running":
+            return await save(row)
+        return {"success": False, "error": "terminal marker denied" if row["status"] == "failed" else "batch denied"}
+
+    db.save_strategy_factory_run = reject_end
+    owner = scheduler(db, 2)
+    try:
+        result = await owner.run_once(execution_mode="legacy_primary")
+        assert result["status"] == "failed"
+        assert result["summary"]["run_write_acknowledged"] is False
+        assert result["summary"]["durable_run_status"] is None
+        assert "terminal marker denied" in result["summary"]["terminal_marker_error"]
+        assert [row["status"] for row in db.saved] == ["running"]
+        assert owner.status()["cycle_count"] == 0
+    finally:
+        await owner.shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("parallel", [False, True])
+@pytest.mark.parametrize(
+    "hook", ["write_error", "lost_ack", "final_write", "refused", "raised_after_commit", "cancelled"]
+)
+async def test_dispatch_reports_primary_even_if_final_write_does_not_acknowledge(
+    live_runner, parallel, hook, monkeypatch
+):
+    db = live_runner
+    db.hook = "final_write" if hook == "cancelled" else hook
+    save = db.save_strategy_factory_run
+
+    async def save_run(row):
+        if not row["summary"].get("run_status_marker"):
+            if hook == "refused":
+                return {"success": False, "error": "batch rejected"}
+            if hook == "raised_after_commit":
+                await save(row)
+                raise OSError("ack lost")
+        await save(row)
+
+    db.save_strategy_factory_run = save_run
+    entries = {}
+
+    async def create(row):
+        entries[row["dispatch_id"]] = deepcopy(row)
+        return row
+
+    async def update(key, **values):
+        entries[key].update(values)
+        return entries[key]
+
+    db.create_strategy_factory_dispatch = create
+    db.update_strategy_factory_dispatch = update
+    monkeypatch.setenv("STRATEGY_FACTORY_SHUTDOWN_GRACE_SEC", "0")
+    owner = StrategyFactoryScheduler(
+        db_provider=lambda: db,
+        dispatch_limits=DispatchLimits(
+            parallel=parallel,
+            max_concurrency=2,
+            run_timeout=0.12 if hook != "cancelled" else 12,
+        ),
+    )
+    owner._task_board = None
+    try:
+        row = await owner.dispatch_run(execution_mode="legacy_primary")
+        key = row["dispatch_id"]
+        task = owner._dispatch_tasks[key]
+        if hook == "cancelled":
+            await asyncio.wait_for(db.started.wait(), 2)
+            await owner.shutdown()
+        else:
+            await asyncio.wait_for(task, 2)
+        record = entries[key]
+        run_id = next(iter(db.rows))
+        assert record["run_id"] == run_id
+        status = db.rows[run_id]["status"]
+        assert status != "running"
+        assert record["metadata"]["durable_run_status"] == status
+        assert record["metadata"]["run_write_acknowledged"] is False
+        if hook in {"lost_ack", "raised_after_commit"}:
+            assert status.startswith("success") and record["status"] == "success"
+            assert db.rows[run_id]["summary"]["submitted"] == 1
+        else:
+            assert record["status"] == "failed"
+            assert status == ("interrupted" if hook in {"final_write", "cancelled"} else "failed")
+        assert owner.status()["cycle_count"] == 0
+    finally:
+        db.release.set()
+        await owner.shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("commit", [False, True])
+async def test_sqlite_dispatch_and_run_reconcile_on_refusal_and_lost_ack(live_runner, tmp_path, commit, monkeypatch):
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+    from strategy_factory.api.runtime import register_factory_schema
+
+    register_factory_schema()
+    db = SQLiteAdapter(tmp_path / "reconcile.sqlite3")
+    await db.initialize()
+    save = db.save_strategy_factory_run
+
+    async def refuse_or_lose_ack(row):
+        if row["summary"].get("run_status_marker"):
+            await save(row)
+            return await db.get_strategy_factory_run(row["run_id"])
+        if commit:
+            await save(row)
+            await asyncio.Event().wait()
+        return {"success": False, "error": "batch rejected"}
+
+    monkeypatch.setattr(db, "save_strategy_factory_run", refuse_or_lose_ack)
+    monkeypatch.setattr(modes, "_gate3_record_only_enabled", lambda: True)
+    owner = scheduler(db, 0.3)
+    try:
+        accepted = await owner.dispatch_run(execution_mode="legacy_primary")
+        key = accepted["dispatch_id"]
+        await asyncio.wait_for(owner._dispatch_tasks[key], 2)
+        row = await db.get_strategy_factory_dispatch(key)
+        assert row["run_id"]
+        durable = await db.get_strategy_factory_run(row["run_id"])
+        status = durable["status"]
+        assert row["metadata"]["durable_run_status"] == status
+        assert row["metadata"]["run_write_acknowledged"] is False
+        assert owner.status()["cycle_count"] == 0
+        if commit:
+            assert status.startswith("success") and row["status"] == "success"
+            assert durable["summary"]["submitted"] == 1
+            assert row["metadata"]["error_type"] == "TimeoutError"
+        else:
+            assert status == row["status"] == "failed"
+            assert "batch rejected" in row["metadata"]["run_write_error"]
+    finally:
+        await owner.shutdown()
+        await db.close()
