@@ -196,38 +196,51 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
     ) -> AgentRunResult:
         self.subruns = []
         sid = self.session_store.create_session(session_id=session_id, user_id=user_id)
-        trace_id = f"trace_{uuid4().hex}"
-        run_id = self.session_store.create_run(
-            sid,
-            {
-                "user_id": user_id,
-                "trace_id": trace_id,
-                "message_count": len(messages or []),
-                "started_at": now_iso(),
-                "stream": bool(stream),
-            },
-            running=True,
-        )
+        metadata = {
+            "user_id": user_id,
+            "trace_id": f"trace_{uuid4().hex}",
+            "message_count": len(messages or []),
+            "stream": bool(stream),
+        }
+        run_id = self.session_store.create_run(sid, {**metadata, "started_at": now_iso()}, running=True)
         run_result = AgentRunResult(
             response_id=f"resp_{uuid4().hex}", session_id=sid, run_id=run_id, content="", status="running",
         )
+        try:
+            failure = await self._run_turn(messages, run_result, metadata)
+        except (asyncio.CancelledError, Exception) as exc:
+            # Preparation errors and cancellation propagate to callers. Record
+            # their outcome in the same transaction used for normal responses.
+            cancelled = isinstance(exc, asyncio.CancelledError)
+            failure = None if cancelled else redact_audit_text(exc)
+            run_result.status = "cancelled" if cancelled else "failed"
+            if cancelled:
+                run_result.content = run_result.content or "Agent run cancelled."
+            else:
+                run_result.content = f"Agent run failed: {failure}"
+            try:
+                self.session_store.finalize_run({**run_result.to_dict(), **metadata}, error=failure)
+            except Exception as write_error:
+                exc.add_note(f"Could not finalize run {run_id}: {redact_audit_text(write_error)}")
+            raise
+
+        payload = self.session_store.finalize_run({**run_result.to_dict(), **metadata}, error=failure)
+        run_result.status = payload["status"]
+        run_result.events = payload["events"]
+        run_result.audit_events = payload["audit_events"]
+        return run_result
+
+    async def _run_turn(
+        self,
+        messages: list[dict[str, Any]],
+        run_result: AgentRunResult,
+        metadata: dict[str, Any],
+    ) -> str | None:
+        """Populate one response and return any handled model or tool failure."""
+        sid, run_id = run_result.session_id, run_result.run_id
+        user_id, trace_id, stream = metadata["user_id"], metadata["trace_id"], metadata["stream"]
         audit_events = run_result.audit_events
         persisted_events = run_result.events
-
-        def final_payload() -> dict[str, Any]:
-            return {
-                **run_result.to_dict(),
-                "user_id": user_id,
-                "trace_id": trace_id,
-                "message_count": len(messages or []),
-                "stream": bool(stream),
-            }
-
-        def persist_task_cancellation() -> None:
-            # Commit synchronously before propagating the original CancelledError.
-            run_result.status = "cancelled"
-            run_result.content = run_result.content or "Agent run cancelled."
-            self.session_store.finalize_run(final_payload())
 
         def emit(event_type: str, payload: dict[str, Any] | None = None) -> None:
             event = self.session_store.append_run_event(run_id, event_type, dict(payload or {}))
@@ -238,9 +251,6 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
         try:
             for plugin_event in await self.plugin_manager.on_session_start(session_id=sid, run_id=run_id):
                 emit("plugin.hook", plugin_event)
-        except asyncio.CancelledError:
-            persist_task_cancellation()
-            raise
         except Exception as exc:
             emit("plugin.hook_failed", {"hook": "on_session_start", "error": str(exc)})
         for message in list(messages or []):
@@ -364,11 +374,7 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
         snapshot_message_rows = self.session_store.list_session_messages(sid, limit=2000)
         snapshot_source_message_ids = [str(item.get("id")) for item in snapshot_message_rows if item.get("id") is not None]
         estimated_tokens_before_context = self._estimate_tokens(working_messages)
-        try:
-            context_result = await self.context_manager.prepare(working_messages, user_id=user_id)
-        except asyncio.CancelledError:
-            persist_task_cancellation()
-            raise
+        context_result = await self.context_manager.prepare(working_messages, user_id=user_id)
         context_summary_id = context_result.summary_id
         estimated_tokens_after_context = self._estimate_tokens(context_result.messages)
         if context_result.compacted:
@@ -899,9 +905,6 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
                 status = "max_iterations_reached"
                 final_content = final_content or "Agent stopped after reaching max_iterations."
                 emit("run.max_iterations_reached", {"max_iterations": self.max_iterations})
-        except asyncio.CancelledError:
-            persist_task_cancellation()
-            raise
         except Exception as exc:
             status = "failed"
             failure = redact_audit_text(exc)
@@ -919,9 +922,6 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
         try:
             for plugin_event in await self.plugin_manager.on_session_end(session_id=sid, run_id=run_id, status=status):
                 emit("plugin.hook", plugin_event)
-        except asyncio.CancelledError:
-            persist_task_cancellation()
-            raise
         except Exception as exc:
             emit("plugin.hook_failed", {"hook": "on_session_end", "error": str(exc)})
         if self._run_cancel_requested(run_id):
@@ -943,17 +943,10 @@ class AgentRuntime(_RuntimeHandoffMixin, _RuntimeToolCallingMixin, _RuntimeCodeT
                 session_id=sid,
                 run_id=run_id,
                 status=status,
-                response=final_payload(),
+                response={**run_result.to_dict(), **metadata},
             ):
                 emit("plugin.hook", plugin_event)
-        except asyncio.CancelledError:
-            persist_task_cancellation()
-            raise
         except Exception as exc:
             emit("plugin.hook_failed", {"hook": "on_session_finalize", "error": str(exc)})
 
-        payload = self.session_store.finalize_run(final_payload(), error=failure)
-        run_result.status = payload["status"]
-        run_result.events = payload["events"]
-        run_result.audit_events = payload["audit_events"]
-        return run_result
+        return failure

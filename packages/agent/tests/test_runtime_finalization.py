@@ -179,3 +179,37 @@ async def test_task_cancellation_commits_before_propagating(tmp_path, monkeypatc
                 if not task.done():
                     task.cancel()
                     await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stage", ["plan", "prepare"])
+@pytest.mark.parametrize("cancelled", [False, True])
+async def test_preparation_failure_commits_one_response_before_propagating(tmp_path, monkeypatch, stage, cancelled):
+    from unittest.mock import AsyncMock, Mock
+
+    monkeypatch.setenv("AIASK_AGENT_HOME", str(tmp_path / "home"))
+    store = AgentSessionStore(tmp_path / "state.sqlite3")
+    async with AgentRuntime(session_store=store, model_client=MockModelClient()) as runtime:
+        original = asyncio.CancelledError("prepare cancelled") if cancelled else ValueError("prepare failed")
+        finalize = Mock(wraps=store.finalize_run)
+        monkeypatch.setattr(store, "finalize_run", finalize)
+        if stage == "plan":
+            monkeypatch.setattr(runtime.planner, "plan", Mock(side_effect=original))
+        else:
+            monkeypatch.setattr(runtime.context_manager, "prepare", AsyncMock(side_effect=original))
+        model = AsyncMock()
+        monkeypatch.setattr(runtime.model_client, "complete", model)
+        with pytest.raises(type(original)) as caught:
+            await runtime.run([{"role": "user", "content": "hello"}], user_id="user")
+        assert caught.value is original
+        model.assert_not_called()
+        finalize.assert_called_once()
+        run = store.list_runs(limit=1)[0]
+        payload = run["payload"]
+        assert run["status"] == payload["status"] == ("cancelled" if cancelled else "failed")
+        assert payload["user_id"] == "user"
+        assert store.get_response(payload["response_id"]) == payload
+        for events in (store.list_run_events(run["run_id"]), payload["events"], payload["audit_events"]):
+            assert [e["event"] for e in events if e["event"] in TERMINAL_EVENTS] == [f"run.{payload['status']}"]
+        if not cancelled:
+            assert payload["events"][-1]["data"]["error"] == "prepare failed"
