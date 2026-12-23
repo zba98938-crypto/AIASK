@@ -176,3 +176,19 @@ def test_work_root_resolves_symlinks_inside_the_checkout(probe, tmp_path):
     root.rmdir()
     root.symlink_to(unrelated, target_is_directory=True)
     assert not probe.valid_work_root(root, checkout)
+
+
+def test_release_copy_checks_its_own_project_tmp_directory(probe, tmp_path):
+    project = tmp_path / "repository"
+    releases = project / ".aiask-local/releases"
+    releases.mkdir(parents=True)
+    expected = project / ".aiask-local/tmp"
+    expected.mkdir()
+    other = tmp_path / "sibling/.aiask-local/tmp"
+    other.mkdir(parents=True)
+    assert probe.valid_work_root(expected, releases)
+    assert not probe.valid_work_root(other, releases)
+    assert not probe.valid_work_root(expected, project / "releases")
+    expected.rmdir()
+    expected.symlink_to(other, target_is_directory=True)
+    assert not probe.valid_work_root(expected, releases)

@@ -430,7 +430,11 @@ def describe_error(exc):
 
 
 def valid_work_root(root: Path, checkout: Path) -> bool:
-    project = checkout.parent.parent if checkout.parent.name == ".worktrees" else checkout
+    # parents[2] of the installed copy at .aiask-local/releases/<id>/tools/
+    # is the releases directory. Keep the same sibling-project and symlink
+    # checks when no source checkout is present.
+    release_copy = checkout.name == "releases" and checkout.parent.name == ".aiask-local"
+    project = checkout.parent.parent if release_copy or checkout.parent.name == ".worktrees" else checkout
     return root.is_dir() and root.resolve() == project.resolve() / ".aiask-local/tmp"
 
 
