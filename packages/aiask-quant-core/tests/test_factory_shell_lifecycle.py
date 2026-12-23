@@ -250,3 +250,19 @@ def test_linked_directory_inside_runtime_cannot_redirect_pid_cleanup(launcher):
     check = launch(STOP)
     assert check.returncode != 0 and not operations.read_text()
     assert (elsewhere / "monitor_24h.pid").read_text() == "9000050"
+
+
+def test_stop_recognizes_existing_spaced_python_path_only_as_the_entrypoint(launcher):
+    project, _, operations, records, launch = launcher
+    python = project / ".aiask-local/envs/installed python/bin/python3.13"
+    python.parent.mkdir(parents=True)
+    executable(python, "exit 23")
+    cmd = f"{python} -u -m strategy_factory.cli.supervisor"
+    add_process(records, 9000120, project, cmd)
+    add_process(records, 9000121, project.parent, cmd)
+    add_process(records, 9000122, project, f"/bin/echo {cmd}")
+    add_process(records, 9000123, project, f"{python} -c print(123) {cmd}")
+    add_process(records, 9000124, project, f"{python}.not-python -m strategy_factory.cli.supervisor")
+    check = launch(STOP)
+    assert check.returncode == 0, check.stderr
+    assert operations.read_text().splitlines() == ["signal -TERM 9000120"]

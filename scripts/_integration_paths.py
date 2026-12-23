@@ -287,10 +287,23 @@ def _factory_role(pid: str, command: str, root: Path) -> str | None:
     import re
 
     # Inspect the Python entry point, never arbitrary arguments or grep substrings.
-    match = re.fullmatch(r"(?:\S*/)?[Pp]ython(?:\d+(?:\.\d+)?)?(?: +-[BIOSsEu]+)* +(.+)", command)
+    python = r"[Pp]ython(?:\d+(?:\.\d+)?)?"
+    flags = r"(?: +-[BIOSsEu]+)* +(?P<entry>.+)"
+    match = re.fullmatch(r"(?:\S*/)?" + python + flags, command)
+    if not match and command.startswith("/"):
+        # ps flattens argv. Match a spaced absolute prefix only when that exact
+        # executable exists, never a Python command in another program's arguments.
+        match = re.fullmatch(r"(/.+?/" + python + ")" + flags, command)
+        if match:
+            executable = Path(match[1])
+            try:
+                if not executable.is_file() or not os.access(executable, os.X_OK):
+                    return None
+            except OSError:
+                return None
     if not match:
         return None
-    entry = match.group(1)
+    entry = match["entry"]
     if entry.startswith("-m "):
         args = entry.split()
         role = _FACTORY_MODULES.get(args[1]) if len(args) > 1 else None
