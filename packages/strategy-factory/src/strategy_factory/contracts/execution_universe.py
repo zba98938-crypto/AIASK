@@ -95,7 +95,7 @@ class ExecutionUniverseContract:
                 """
                 SELECT
                     s.id, s.name, s.strategy_type, s.status, s.created_at,
-                    ia.stage, ia.status as account_status, ia.id as account_id
+                    ia.stage, ia.status as account_status, ia.account_id
                 FROM strategies s
                 INNER JOIN strategy_incubation_accounts ia
                     ON s.id = ia.strategy_id
@@ -138,7 +138,7 @@ class ExecutionUniverseContract:
                 """
                 SELECT
                     s.id, s.name, s.strategy_type, s.status, s.created_at,
-                    ia.stage, ia.status as account_status, ia.id as account_id
+                    ia.stage, ia.status as account_status, ia.account_id
                 FROM strategies s
                 INNER JOIN strategy_incubation_accounts ia
                     ON s.id = ia.strategy_id
@@ -182,7 +182,7 @@ class ExecutionUniverseContract:
                 """
                 SELECT
                     s.id, s.name, s.strategy_type, s.status, s.created_at,
-                    ia.stage, ia.status as account_status, ia.id as account_id
+                    ia.stage, ia.status as account_status, ia.account_id
                 FROM strategies s
                 INNER JOIN strategy_incubation_accounts ia
                     ON s.id = ia.strategy_id
@@ -225,7 +225,7 @@ class ExecutionUniverseContract:
                 """
                 SELECT
                     s.id, s.name, s.strategy_type, s.status, s.created_at,
-                    ia.stage, ia.status as account_status, ia.id as account_id
+                    ia.stage, ia.status as account_status, ia.account_id
                 FROM strategies s
                 LEFT JOIN strategy_incubation_accounts ia
                     ON s.id = ia.strategy_id AND ia.status = 'active'

@@ -88,3 +88,33 @@ async def test_legacy_universe_requires_explicit_opt_out():
         "incubating-1",
         "listed-1",
     }
+
+
+@pytest.mark.asyncio
+async def test_canonical_query_returns_the_bound_paper_account_not_the_binding_id(tmp_path):
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+    from strategy_factory.api.contracts import ExecutionUniverseContract, ExecutionUniverseQuery
+    from strategy_factory.api.runtime import register_factory_schema
+
+    register_factory_schema()
+    db = SQLiteAdapter(tmp_path / "accounts.db")
+    await db.initialize()
+    try:
+        for key, status, stage in (
+            ("inc", "incubating", "warmup"), ("obs", "submitted", "warmup"),
+            ("diag", "submitted", "diagnostic"), ("live", "listed", "regular"),
+        ):
+            await db.execute("INSERT INTO strategies(id,name,strategy_type,status) VALUES (?,?,?,?)",
+                             key, key, "momentum", status)
+            await db.execute("INSERT INTO strategy_incubation_accounts(strategy_id,account_id,stage) VALUES (?,?,?)",
+                             key, f"paper-{key}", stage)
+        rows = await ExecutionUniverseContract().list_executable_strategies(
+            db, ExecutionUniverseQuery(include_diagnostic=True, include_listed=True)
+        )
+        assert {item.strategy_id: item.account_id for item in rows} == {
+            key: f"paper-{key}" for key in ("inc", "obs", "diag", "live")
+        }
+        active = await load_executable_strategies_with_fallback(db)
+        assert {row["id"]: row["account_id"] for row in active} == {"inc": "paper-inc", "obs": "paper-obs"}
+    finally:
+        await db.close()
