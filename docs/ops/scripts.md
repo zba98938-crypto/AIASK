@@ -97,8 +97,8 @@
 | `packages/akshare-mcp/scripts/archive/verify_fix.py` | 初始化 | 无 | 无 | 归档 | 旧修复核验，初始化后查表数 |
 | `packages/akshare-mcp/scripts/check_db_status.py` | 初始化 | 无 | 无 | 单次 | 初始化后输出数据库和表计数 |
 | `packages/akshare-mcp/scripts/verify_db_connection.py` | 初始化 | 无 | 无 | 单次 | 初始化后验证 SQLite 连通性 |
-| `packages/akshare-mcp/scripts/audit_data_quality.py` | 查询 | 写 | 无 | 单次 | 汇总表与数据问题，写 JSON 报告 |
-| `packages/akshare-mcp/scripts/backup_db.py` | 查询 | 写 | 无 | 单次 | 导出表为 JSONL，不涵盖所有数据库结构 |
+| `packages/akshare-mcp/scripts/audit_data_quality.py` | 只读 | 写 | 无 | 单次 | 按同一个快照统计各表，默认写到运行目录 reports/data_quality_report.json |
+| `packages/akshare-mcp/scripts/backup_db.py` | 只读 | 写 | 无 | 单次 | 导出表为 JSONL，默认写到运行目录 backups/tables，不涵盖数据库结构 |
 | `scripts/db_sync.py` | 写入 | 可写 | 可能联网 | 单次 | 统一同步入口，按来源和任务写库，状态查询也要检查连接路径 |
 | `scripts/db_sync_tdx.py` | 写入 | 可写 | 可能联网 | 单次 | 旧 TDX 参数转给 db_sync.py |
 | `scripts/run_tdx_sync.py` | 写入 | 可写 | 可能联网 | 单次 | 运行 TDX 批量同步，写入所选库 |

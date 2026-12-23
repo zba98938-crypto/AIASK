@@ -1,61 +1,53 @@
 #!/usr/bin/env python3
-"""SQLite data quality audit for the AKShare MCP database."""
-
+"""Write an inventory of the selected SQLite database without initializing it."""
 from __future__ import annotations
 
 import argparse
-import json
-import sqlite3
-import sys
 from datetime import datetime
+import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "aiask-quant-core/src"))
+from aiask_quant_core.maintenance import atomic_text_output, open_readonly, quote_identifier, report_path, table_names
+from aiask_quant_core.runtime_paths import project_database_path, resolve_sqlite_path, runtime_path
 
 
-def _default_db_path() -> Path:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-    from akshare_mcp.storage.sqlite.schema_base import default_sqlite_path
-
-    return default_sqlite_path()
-
-
-def _tables(conn: sqlite3.Connection) -> list[str]:
-    return [
-        row["name"]
-        for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-    ]
-
-
-def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
-    return {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+def audit(source: Path) -> dict:
+    report = {
+        "timestamp": datetime.now().isoformat(timespec="seconds"),
+        "database": str(source), "tables": {}, "issues": [],
+    }
+    with open_readonly(source) as conn:
+        conn.execute("BEGIN")
+        for table in table_names(conn):
+            quoted = quote_identifier(table)
+            count = conn.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0]
+            columns = {row[0] for row in conn.execute("SELECT name FROM pragma_table_info(?)", (table,))}
+            stats = {"count": count, "columns": len(columns)}
+            for candidate in ("updated_at", "time", "trade_date", "created_at"):
+                if candidate in columns:
+                    row = conn.execute(f"SELECT MIN({candidate}), MAX({candidate}) FROM {quoted}").fetchone()
+                    stats[f"{candidate}_min"], stats[f"{candidate}_max"] = row
+                    break
+            if count == 0:
+                report["issues"].append({"level": "warning", "message": f"{table} is empty"})
+            report["tables"][table] = stats
+    return report
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--sqlite-path", default=str(_default_db_path()))
-    parser.add_argument("--output", default="data_quality_report.json")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sqlite-path", type=Path)
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-
-    conn = sqlite3.connect(str(Path(args.sqlite_path).expanduser()))
-    conn.row_factory = sqlite3.Row
-    report = {"timestamp": datetime.now().isoformat(timespec="seconds"), "database": str(args.sqlite_path), "tables": {}, "issues": []}
-
-    for table in _tables(conn):
-        count = conn.execute(f"SELECT COUNT(*) AS count FROM {table}").fetchone()["count"]
-        columns = _columns(conn, table)
-        stats = {"count": int(count), "columns": len(columns)}
-        for candidate in ("updated_at", "time", "trade_date", "created_at"):
-            if candidate in columns:
-                row = conn.execute(f"SELECT MIN({candidate}) AS min_value, MAX({candidate}) AS max_value FROM {table}").fetchone()
-                stats[f"{candidate}_min"] = row["min_value"]
-                stats[f"{candidate}_max"] = row["max_value"]
-                break
-        if count == 0:
-            report["issues"].append({"level": "warning", "message": f"{table} is empty"})
-        report["tables"][table] = stats
-
-    Path(args.output).write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-    print(f"Audited {len(report['tables'])} tables from {args.sqlite_path}")
-    print(f"Report written to {args.output}")
+    source = project_database_path(args.sqlite_path) if args.sqlite_path else resolve_sqlite_path()
+    output = report_path(args.output or runtime_path("reports", "data_quality_report.json"), source=source)
+    report = audit(source)
+    with atomic_text_output(output, source=source) as handle:
+        json.dump(report, handle, ensure_ascii=False, indent=2, default=str)
+    print(f"Audited {len(report['tables'])} tables from {source}")
+    print(f"Report written to {output}")
 
 
 if __name__ == "__main__":

@@ -6,7 +6,6 @@ import argparse
 import json
 from pathlib import Path
 import sys
-from tempfile import NamedTemporaryFile
 
 
 async def run_factory(*, dry_run: bool = True) -> dict:
@@ -16,14 +15,6 @@ async def run_factory(*, dry_run: bool = True) -> dict:
     ensure_default_runtime_services()
     runtime = build_incubation_runtime(dry_run=dry_run)
     return await runtime.run_once(trigger="manual", dry_run=dry_run)
-
-
-def write_report(path: Path, result: dict) -> None:
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete_on_close=False) as output:
-        json.dump(result, output, indent=2, default=str, ensure_ascii=False)
-        output.close()
-        Path(output.name).replace(path)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -37,11 +28,13 @@ def main(argv: list[str] | None = None) -> int:
     from _integration_paths import inject_source_paths, runtime_path
 
     inject_source_paths(Path(__file__).resolve().parents[2])
+    from aiask_quant_core.maintenance import atomic_text_output
     from aiask_quant_core.storage import run_with_db_cleanup
 
     path = runtime_path("reports", "testing", "factory_run_result.json")
     result = run_with_db_cleanup(run_factory(dry_run=not args.execute))
-    write_report(path, result)
+    with atomic_text_output(path) as output:
+        json.dump(result, output, indent=2, default=str, ensure_ascii=False)
     print(f"孵化核对结果 {result.get('status', 'unknown')}")
     print(f"完整报告 {path}")
     return 0 if result.get("status") == "completed" and not result.get("phase_failures") else 1
