@@ -13,7 +13,9 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from aiask_quant_core.runtime_paths import resolve_sqlite_path as default_sqlite_path
+import requests
+
+from aiask_quant_core.runtime_paths import project_path, resolve_sqlite_path as default_sqlite_path
 
 logger = logging.getLogger(__name__)
 
@@ -70,8 +72,6 @@ def _new_session() -> "requests.Session":
     agreement gates are transport-agnostic: they guard the written bars, not
     how they arrived.
     """
-    import requests
-
     session = requests.Session()
     if os.getenv("FREE_DATA_DAILY_TRUST_ENV", "").strip().lower() in {"1", "true", "yes", "on"}:
         return session
@@ -98,8 +98,6 @@ def _provider_evidence(channel: str, code: str, payload: Any) -> dict[str, Any]:
 
 
 def _fetch_sina_kline(code: str, *, datalen: int = 300) -> list[dict[str, Any]]:
-    import requests
-
     session = _new_session()
     url = (
         "https://money.finance.sina.com.cn/quotes_service/api/"
@@ -266,8 +264,6 @@ def _fetch_eastmoney_kline(code: str, *, datalen: int = 300) -> list[dict[str, A
 def _fetch_tencent_kline(code: str, *, datalen: int = 300) -> list[dict[str, Any]]:
     """Tencent daily bars from the unadjusted ``day`` array, 手 converted to 股."""
 
-    import requests
-
     symbol = _tencent_symbol(code)
     session = _new_session()
     try:
@@ -389,6 +385,7 @@ async def sync_stock_klines(
         audit_dir = os.getenv("FREE_DATA_DAILY_AUDIT_DIR")
         if not audit_dir:
             raise ValueError("append_only_requires_audit_directory")
+        audit_dir = project_path(audit_dir, name="FREE_DATA_DAILY_AUDIT_DIR")
         db = None
     else:
         from akshare_mcp.storage import get_db
@@ -869,8 +866,6 @@ async def run_evidence_pipeline(*, history_days: int = 8) -> dict[str, Any]:
 
     Uses submitted/observe strategies only. Live trading remains disabled.
     """
-    from datetime import timezone
-
     from akshare_mcp.services.signal_tracker import SignalTracker
     from akshare_mcp.storage import get_db
     from strategy_factory.runtime.default_bootstrap import ensure_default_runtime_services

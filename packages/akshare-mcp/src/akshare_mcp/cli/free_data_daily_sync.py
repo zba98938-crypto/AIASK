@@ -24,12 +24,12 @@ import json
 import os
 from pathlib import Path
 
-from aiask_quant_core.runtime_paths import resolve_sqlite_path as default_sqlite_path, runtime_home
+from aiask_quant_core.runtime_paths import resolve_sqlite_path as default_sqlite_path, runtime_path
 
 
 def _configure_env() -> Path:
     for relative in ("data/db", "logs", "tmp", "cache"):
-        (runtime_home() / relative).mkdir(parents=True, exist_ok=True)
+        runtime_path(relative).mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
     # Prefer direct public endpoints; system proxy on this host often breaks Eastmoney.
     # Exception: when FREE_DATA_DAILY_TRUST_ENV is set, the machine's only egress

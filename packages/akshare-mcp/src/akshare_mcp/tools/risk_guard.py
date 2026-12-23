@@ -7,9 +7,10 @@ import inspect
 import json
 import logging
 import os
-from pathlib import Path
 from functools import wraps
 from typing import Any, Callable
+
+from aiask_quant_core.runtime_paths import configured_path, runtime_path
 
 from .manager_protocol import generate_audit_event_id
 
@@ -60,10 +61,7 @@ def audit_event(
     """
     resolved_id = audit_event_id or generate_audit_event_id("risk_guard", action)
     try:
-        log_path = os.getenv("AKSHARE_AUDIT_LOG", "logs/risk_audit.jsonl")
-        path = Path(log_path)
-        if not path.is_absolute():
-            path = Path.cwd() / path
+        path = configured_path("AKSHARE_AUDIT_LOG", runtime_path("logs", "risk_audit.jsonl"))
         path.parent.mkdir(parents=True, exist_ok=True)
         record = {
             "ts": _dt.datetime.now().isoformat(),

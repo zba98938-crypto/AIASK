@@ -13,12 +13,15 @@ import tempfile
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from aiask_quant_core.runtime_paths import project_database_path, project_path
+
 MARKET_TZ = ZoneInfo("Asia/Shanghai")
 
 
 def write_evidence(directory: Path, document: Any) -> dict[str, Any]:
     encoded = json.dumps(document, ensure_ascii=False, sort_keys=True, allow_nan=False).encode()
     digest = hashlib.sha256(encoded).hexdigest()
+    directory = project_path(directory, name="FREE_DATA_DAILY_AUDIT_DIR")
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{digest}.json.gz"
     with tempfile.NamedTemporaryFile(dir=directory, delete=False) as handle:
@@ -136,6 +139,12 @@ def prepare_append(code: str, fetched: dict, history: list[dict], *, cutoff: dat
 
 
 def append_daily_rows(database: Path, code: str, fetched: dict, *, audit_dir: Path, cutoff: date | None = None) -> dict:
+    database = project_database_path(database)
+    audit_dir = project_path(audit_dir, name="FREE_DATA_DAILY_AUDIT_DIR")
+    # Check all destinations before writing the database. A path error must
+    # not be mislabeled as a serialization failure in the provider's data.
+    for section in ("inputs", "invalid_inputs", "plans", "receipts"):
+        project_path(audit_dir / section, name="FREE_DATA_DAILY_AUDIT_DIR")
     history = read_history(database, code)
     # Rejected histories are evidence too; persist them before validation.
     try:

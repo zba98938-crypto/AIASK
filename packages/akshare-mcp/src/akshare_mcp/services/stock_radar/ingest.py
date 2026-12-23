@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 
 import requests
 
-from aiask_quant_core.runtime_paths import configured_path, runtime_path, runtime_temp_dir
+from aiask_quant_core.runtime_paths import configured_path, project_path, runtime_path, runtime_temp_dir
 
 from .analysis import PDF_TEXT_LIMIT, _as_bool, _clean, _positive_int
 
@@ -117,7 +117,7 @@ def _download_pdf_file(url: str, *, timeout: float = 20.0) -> dict[str, Any]:
     if len(content) > max_bytes:
         raise ValueError(f"pdf exceeds max bytes: {len(content)} > {max_bytes}")
     checksum = hashlib.sha256(content).hexdigest()
-    path = _pdf_cache_dir() / f"{checksum[:32] or cache_hint}.pdf"
+    path = project_path(_pdf_cache_dir() / f"{checksum[:32] or cache_hint}.pdf", name="AIASK_RADAR_PDF_CACHE_DIR")
     if not path.exists():
         path.write_bytes(content)
     return {"local_pdf_path": str(path), "checksum": checksum, "bytes": len(content)}

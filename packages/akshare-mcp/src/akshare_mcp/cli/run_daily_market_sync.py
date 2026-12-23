@@ -14,7 +14,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from aiask_quant_core.runtime_paths import runtime_home, resolve_sqlite_path
+from aiask_quant_core.runtime_paths import project_path, runtime_home, resolve_sqlite_path
 
 RUNTIME_HOME = runtime_home()
 STATUS = RUNTIME_HOME / "run" / "daily_market_sync.status.json"
@@ -25,10 +25,11 @@ _LOCK_FD: int | None = None
 
 
 def _write_status(payload: dict) -> None:
-    STATUS.parent.mkdir(parents=True, exist_ok=True)
-    tmp = STATUS.with_suffix(".json.tmp")
+    status = project_path(STATUS, name="market sync status")
+    tmp = project_path(status.with_suffix(".json.tmp"), name="market sync status")
+    status.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-    tmp.replace(STATUS)
+    tmp.replace(status)
 
 
 def _trading_day(day: date) -> bool:
@@ -149,6 +150,7 @@ def run_once(*, timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS, limit: int = 0) 
         _write_status({"name": "daily_market_sync", **result, "pid": os.getpid(), "updated_at": now.isoformat()})
         return result
     audit_dir = RUNTIME_HOME / "artifacts/daily_market_sync" / (now.strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8])
+    audit_dir = project_path(audit_dir, name="market sync audit")
     audit_dir.mkdir(parents=True)
     command = [
         sys.executable, "-u", "-m", "akshare_mcp.cli.free_data_daily_sync",
@@ -266,10 +268,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--catch-up", action="store_true", help="Run an immediate append-only catch-up before daily scheduling")
     args = parser.parse_args(argv)
-    PID_PATH.parent.mkdir(parents=True, exist_ok=True)
+    pid_path = project_path(PID_PATH, name="market sync PID")
+    pid_path.parent.mkdir(parents=True, exist_ok=True)
     import fcntl
 
-    lock = PID_PATH.with_suffix(".lock").open("a")
+    lock = project_path(pid_path.with_suffix(".lock"), name="market sync lock").open("a")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
@@ -277,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("daily_market_sync_already_running")
     global _LOCK_FD
     _LOCK_FD = lock.fileno()
-    PID_PATH.write_text(f"{os.getpid()}\n", encoding="utf-8")
+    pid_path.write_text(f"{os.getpid()}\n", encoding="utf-8")
     previous_term = signal.signal(signal.SIGTERM, lambda signum, frame: (_ for _ in ()).throw(KeyboardInterrupt()))
     try:
         if args.once or not args.daemon:
@@ -300,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         _write_status({"name": "daily_market_sync", "status": "stopped", "pid": os.getpid(), "updated_at": datetime.now().astimezone().isoformat()})
     finally:
-        PID_PATH.unlink(missing_ok=True)
+        pid_path.unlink(missing_ok=True)
         _LOCK_FD = None
         signal.signal(signal.SIGTERM, previous_term)
         lock.close()

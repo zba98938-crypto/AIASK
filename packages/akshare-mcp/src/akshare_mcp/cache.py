@@ -114,7 +114,8 @@ class SimpleCache:
 
         temp_path = ""
         try:
-            fd, temp_path = tempfile.mkstemp(prefix=".cache_", suffix=".tmp", dir=self.cache_dir)
+            cache_dir = project_path(self.cache_dir, name="cache_dir")
+            fd, temp_path = tempfile.mkstemp(prefix=".cache_", suffix=".tmp", dir=cache_dir)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump({"ts": ts, "payload": value}, f, ensure_ascii=False)
                 f.flush()
@@ -133,13 +134,14 @@ class SimpleCache:
                     pass
 
     def clear(self) -> int:
+        cache_dir = project_path(self.cache_dir, name="cache_dir")
         with self._lock:
             self._memory_cache.clear()
         count = 0
-        if os.path.exists(self.cache_dir):
-            for filename in os.listdir(self.cache_dir):
+        if os.path.exists(cache_dir):
+            for filename in os.listdir(cache_dir):
                 if filename.endswith(".json"):
-                    path = os.path.join(self.cache_dir, filename)
+                    path = os.path.join(cache_dir, filename)
                     try:
                         os.remove(path)
                         count += 1

@@ -23,6 +23,7 @@ import pandas as pd
 # whitelist. The bare top-level import was dead code that violated
 # AGENT.md S5.6 (single-source data access).
 
+from aiask_quant_core.runtime_paths import project_directory, project_path, runtime_path
 from strategy_factory.api.contracts import FactoryBacktestAssumptions
 from strategy_factory.api.semantic_contract import (
     build_research_validation_contract,
@@ -67,13 +68,11 @@ def _discover_repo_root() -> Path:
     for parent in current.parents:
         if (parent / "packages").exists() and (parent / "scripts").exists():
             return parent
-    return current.parents[6]
+    return project_directory()
 
-
-from aiask_quant_core.runtime_paths import runtime_home as _runtime_home
 
 REPO_ROOT = _discover_repo_root()
-REPORTS_ROOT = _runtime_home() / "reports" / "backtests"
+REPORTS_ROOT = runtime_path("reports", "backtests")
 V3_REPORT_ROOT = REPORTS_ROOT / "510300_v3"
 V3_RUNS_ROOT = V3_REPORT_ROOT / "runs"
 LEGACY_SCRIPT_PATH = REPO_ROOT / "scripts" / "backtest_510300_etf_dca.py"
@@ -1903,8 +1902,10 @@ def render_formal_markdown(summary: Mapping[str, Any]) -> str:
 
 def create_bundle_artifacts(timestamp: str | None = None) -> BundleArtifacts:
     run_id = timestamp or pd.Timestamp.utcnow().strftime("%Y%m%dT%H%M%SZ")
-    bundle_dir = V3_RUNS_ROOT / run_id
-    csv_dir = bundle_dir / "csv"
+    if not run_id.strip() or run_id in {".", ".."} or Path(run_id).name != run_id:
+        raise ValueError("bundle identifier must be a single directory name")
+    bundle_dir = project_path(V3_RUNS_ROOT / run_id, name="research bundle")
+    csv_dir = project_path(bundle_dir / "csv", name="research CSV")
     bundle_dir.mkdir(parents=True, exist_ok=True)
     csv_dir.mkdir(parents=True, exist_ok=True)
     return BundleArtifacts(
@@ -1925,10 +1926,14 @@ def write_bundle(
     markdown_text: str,
     csv_frames: Mapping[str, pd.DataFrame],
 ) -> None:
-    csv_inventory: list[str] = []
-    for name, frame in csv_frames.items():
-        path = bundle.csv_dir / f"{name}.csv"
-        frame.to_csv(path, index=False)
+    summary_path = project_path(bundle.summary_path)
+    markdown_path = project_path(bundle.markdown_path)
+    latest_json = project_path(bundle.latest_json_path)
+    latest_markdown = project_path(bundle.latest_markdown_path)
+    csv_paths = {name: project_path(bundle.csv_dir / f"{name}.csv") for name in csv_frames}
+    csv_inventory = []
+    for name, path in csv_paths.items():
+        csv_frames[name].to_csv(path, index=False)
         csv_inventory.append(path.name)
     payload = dict(summary)
     payload["artifacts"] = {
@@ -1937,11 +1942,11 @@ def write_bundle(
         "markdown_path": str(bundle.markdown_path),
         "csv_inventory": csv_inventory,
     }
-    _write_json(bundle.summary_path, payload)
-    bundle.markdown_path.write_text(markdown_text, encoding="utf-8")
-    V3_REPORT_ROOT.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(bundle.summary_path, bundle.latest_json_path)
-    shutil.copy2(bundle.markdown_path, bundle.latest_markdown_path)
+    _write_json(summary_path, payload)
+    markdown_path.write_text(markdown_text, encoding="utf-8")
+    latest_json.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(summary_path, latest_json)
+    shutil.copy2(markdown_path, latest_markdown)
 
 
 def load_bundle_summary(bundle_dir: Path) -> dict[str, Any]:
@@ -1969,21 +1974,27 @@ def validate_bundle_for_promotion(bundle_dir: Path, pdf_path: Path | None = None
 
 
 def finalize_bundle_outputs(bundle_dir: Path, pdf_path: Path) -> dict[str, Any]:
+    bundle_dir = project_path(bundle_dir, name="research bundle")
+    summary_path = project_path(bundle_dir / "summary.json")
     checks = validate_bundle_for_promotion(bundle_dir, pdf_path=pdf_path)
     summary = load_bundle_summary(bundle_dir)
-    shutil.copy2(bundle_dir / "summary.json", V3_REPORT_ROOT / "latest.json")
-    shutil.copy2(bundle_dir / "formal_report.md", V3_REPORT_ROOT / "latest.md")
-    shutil.copy2(pdf_path, V3_REPORT_ROOT / "latest.pdf")
+    latest_json = project_path(V3_REPORT_ROOT / "latest.json")
+    latest_md = project_path(V3_REPORT_ROOT / "latest.md")
+    latest_pdf = project_path(V3_REPORT_ROOT / "latest.pdf")
     applied = False
     if checks["promotion_ready"]:
-        promoted_dir = V3_REPORT_ROOT / "promoted"
+        promoted_dir = project_path(V3_REPORT_ROOT / "promoted")
+        promoted_md = project_path(promoted_dir / ROOT_REPORT_MD)
+        promoted_pdf = project_path(promoted_dir / ROOT_REPORT_PDF)
         promoted_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(bundle_dir / "formal_report.md", promoted_dir / ROOT_REPORT_MD)
-        shutil.copy2(pdf_path, promoted_dir / ROOT_REPORT_PDF)
+        shutil.copy2(bundle_dir / "formal_report.md", promoted_md)
+        shutil.copy2(pdf_path, promoted_pdf)
         applied = True
+    shutil.copy2(bundle_dir / "formal_report.md", latest_md)
+    shutil.copy2(pdf_path, latest_pdf)
     summary["promotion"] = {**checks, "applied": applied, "pdf_path": str(pdf_path)}
-    _write_json(bundle_dir / "summary.json", summary)
-    shutil.copy2(bundle_dir / "summary.json", V3_REPORT_ROOT / "latest.json")
+    _write_json(summary_path, summary)
+    shutil.copy2(summary_path, latest_json)
     return summary["promotion"]
 
 
