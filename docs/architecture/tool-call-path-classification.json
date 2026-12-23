@@ -103,7 +103,7 @@
       "reason": "Plugins/skills route uses agent_skill_manage snapshot as the authoritative skill listing facade; mutating skill routes remain separate controlled HTTP endpoints."
     },
     {
-      "key": "packages/agent/src/aiask_agent/runtime/loop.py::AgentRuntime.run.call_tool::$tool_name",
+      "key": "packages/agent/src/aiask_agent/runtime/loop.py::AgentRuntime._run_turn.call_tool::$tool_name",
       "classification": "runtime_model_selected",
       "reason": "Main Agent runtime dispatch for model-selected agent_* tools after policy filtering, schema handling, event recording, and side-effect metadata capture."
     }
