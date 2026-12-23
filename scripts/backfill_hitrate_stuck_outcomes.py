@@ -51,9 +51,10 @@ from typing import Any, Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
-from _integration_paths import project_database_path
+from _integration_paths import default_sqlite_path, project_database_path  # noqa: E402
 
 sys.path.insert(0, str(REPO_ROOT / "packages" / "akshare-mcp" / "src"))
+sys.path.insert(0, str(REPO_ROOT / "packages" / "strategy-factory" / "src"))
 sys.path.insert(0, str(REPO_ROOT / "packages" / "aiask-quant-core" / "src"))
 
 logger = logging.getLogger("backfill_hitrate_stuck")
@@ -76,7 +77,6 @@ def _importables() -> dict[str, Any]:
         market_coverage_on,
     )
     from akshare_mcp.services.incubation_factory.horizon_scorer import HorizonScorer
-    from strategy_factory.infrastructure.factory_schema_ddl import init_strategy_tables
 
     return {
         "StuckOutcome": StuckOutcome,
@@ -86,30 +86,19 @@ def _importables() -> dict[str, Any]:
         "list_stuck_outcomes": list_stuck_outcomes,
         "market_coverage_on": market_coverage_on,
         "HorizonScorer": HorizonScorer,
-        "init_strategy_tables": init_strategy_tables,
     }
 
 
-def load_db(db_path: str) -> Any:
-    if db_path and db_path != "default":
-        from aiask_quant_core.storage.sqlite import SQLiteAdapter
+def load_db(db_path: str, *, read_only: bool = False) -> Any:
+    path = project_database_path(db_path, name="--db") if db_path and db_path != "default" else default_sqlite_path()
+    if not path.is_file():
+        raise SystemExit(f"database not found: {path}")
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+    from strategy_factory.api.runtime import register_factory_schema
 
-        return SQLiteAdapter(path=project_database_path(db_path, name="--db"))
-    from akshare_mcp.storage import get_db
-
-    return get_db()
-
-
-async def _ensure_tables(db: Any, init_strategy_tables: Any) -> None:
-    """Create the WP-A/B/C tables on databases that predate them.
-
-    The DDL body lives in strategy-factory's ``init_strategy_tables``
-    (re-exported by quant-core); executing it here is part of wiring the
-    backfill — a live db without the retry columns or ``calibration_models``
-    cannot take the backfill results. Idempotent.
-    """
-    async with db.acquire() as conn:
-        await init_strategy_tables(conn)
+    if not register_factory_schema()["registered"]:
+        raise RuntimeError("factory schema provider unavailable")
+    return SQLiteAdapter(path=path, read_only=read_only)
 
 
 async def _horizon_row_exists(db: Any, prediction_id: str) -> bool:
@@ -191,11 +180,8 @@ async def run(db: Any, *, limit: int, max_attempts: int, dry_run: bool) -> dict[
     imports = _importables()
     classify = imports["classify"]
 
-    # DDL (retry columns, prediction_executions, calibration_models) runs in both
-    # modes: the adapter lazily initialises on first access anyway, and a dry run
-    # must not crash on databases that predate WP-A. It writes nothing else.
-    await _ensure_tables(db, imports["init_strategy_tables"])
-
+    # A preview must not bootstrap or migrate the input. For apply, the
+    # registered factory owner initializes the schema once, under the adapter.
     last_synced = await imports["last_fully_synced_session"](db)
     last_bar = await imports["latest_bar_date"](db)
     stuck = await imports["list_stuck_outcomes"](db, limit=limit, score_version=DAILY_SCORE_VERSION)
@@ -266,8 +252,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="classify and report, write nothing")
     args = parser.parse_args(argv)
 
-    db = load_db(args.db)
-    result = asyncio.run(run(db, limit=args.limit, max_attempts=args.max_attempts, dry_run=args.dry_run))
+    async def execute():
+        db = load_db(args.db, read_only=args.dry_run)
+        try:
+            await db.initialize()
+            return await run(db, limit=args.limit, max_attempts=args.max_attempts, dry_run=args.dry_run)
+        finally:
+            await db.close()
+
+    result = asyncio.run(execute())
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
     return 0
 

@@ -18,7 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--evidence-dir", required=True)
     parser.add_argument("--replay", action="store_true")
     args = parser.parse_args(argv)
-    from strategy_factory.application.oos_maturity import evaluate_sealed_holdout
+    from strategy_factory.api.holdout import evaluate_sealed_holdout
 
     result = asyncio.run(evaluate_sealed_holdout(args.db, args.seal_id, args.evidence_dir, replay=args.replay))
     print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))

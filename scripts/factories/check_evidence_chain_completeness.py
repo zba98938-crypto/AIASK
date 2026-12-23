@@ -10,31 +10,28 @@
 - 必须有 exit 路径（不能只有 entry）
 """
 
-import asyncio
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).parent.parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "packages" / "aiask-quant-core" / "src"))
 sys.path.insert(0, str(ROOT / "packages" / "akshare-mcp" / "src"))
 
-from aiask_quant_core.storage.sqlite import get_db
-from aiask_quant_core.strategy_lifecycle_ledger import StrategyLifecycleLedger
+sys.path.insert(0, str(ROOT / "scripts"))
+from diagnostics._readonly import open_readonly  # noqa: E402
+from aiask_quant_core.strategy_lifecycle_ledger import StrategyLifecycleLedger  # noqa: E402
 
 
-async def test_evidence_chain_completeness():
+def test_evidence_chain_completeness(conn):
     """测试证据链路完整性"""
     print("=" * 80)
     print("证据链路完整性测试")
     print("=" * 80)
 
-    db = get_db()
-    await db.initialize()
-
-    ledger = StrategyLifecycleLedger(db.connection)
+    ledger = StrategyLifecycleLedger(conn)
 
     # 查询所有有证据的策略
-    cursor = db.connection.execute(
+    cursor = conn.execute(
         """
         SELECT DISTINCT s.id
         FROM strategies s
@@ -50,7 +47,7 @@ async def test_evidence_chain_completeness():
     if not strategy_ids:
         print("\n[WARN] 数据库中没有策略证据")
         print("\n跳过测试（需要先运行 SignalTracker 和 Incubation Factory）")
-        return True
+        return False
 
     print(f"\n找到 {len(strategy_ids)} 个有证据的策略")
 
@@ -153,9 +150,10 @@ async def test_evidence_chain_completeness():
         sid for sid, snapshot in snapshots.items() if snapshot.signal_count > 0
     ]
 
+    missing_evidence = 0
     if has_signal:
         # 查询 signal_evidence
-        signal_evidence_count = db.connection.execute(
+        signal_evidence_count = conn.execute(
             f"""
             SELECT COUNT(DISTINCT strategy_id)
             FROM strategy_signal_evidence
@@ -184,6 +182,8 @@ async def test_evidence_chain_completeness():
     print("=" * 80)
 
     issues = []
+    if missing_evidence:
+        issues.append(f"缺少 signal_evidence 的策略数为 {missing_evidence}")
 
     if signal_only:
         issues.append(
@@ -221,18 +221,18 @@ async def test_evidence_chain_completeness():
             print(f"{i}. {issue}")
         print("\n建议:")
         print("- 检查 SignalTracker、Incubation Factory、forward verifier 是否正常运行")
-        print("- 启用 stale close policy 确保有 exit 路径")
+        print("- 核对退出信号、持仓和退出规则")
         print("- 确保 signal_evidence 在 signal 生成时同步保存")
         return False
     else:
         print("[OK] 证据链路完整性测试通过")
         print("\n当前状态:")
-        print("- 所有证据环节都正常流转")
-        print("- exit 路径存在")
-        print("- signal_evidence 完整")
+        print("- 本次抽样未发现策略级计数断链，单条信号仍需核对明细。")
         return True
 
 
 if __name__ == "__main__":
-    success = asyncio.run(test_evidence_chain_completeness())
+    with open_readonly() as connection:
+        connection.execute("BEGIN")
+        success = test_evidence_chain_completeness(connection)
     sys.exit(0 if success else 1)

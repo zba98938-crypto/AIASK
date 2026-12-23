@@ -30,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     status.add_argument("--db", type=Path, required=True)
     status.add_argument("--include-snapshots", action="store_true")
     args = parser.parse_args(argv)
-    from strategy_factory.application.oos_freeze import freeze_candidates_from_archive, pending_holdout_status
+    from strategy_factory.api.holdout import freeze_candidates_from_archive, pending_holdout_status
 
     try:
         if args.command == "freeze":

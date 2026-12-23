@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..application._runtime_toggles import observe_d_grade_enabled, paper_intake_batch_limit, paper_intake_enabled
 from ..application.runtime import _call_optional_async, get_strategy_factory_package
 from ..application.runtime_boundary import (
     RuntimeBoundaryReport,
@@ -136,6 +137,9 @@ def create_theme_response_regression():
     return ThemeResponseRegression()
 
 __all__ = [
+    "observe_d_grade_enabled",
+    "paper_intake_batch_limit",
+    "paper_intake_enabled",
     "QualityQueries",
     # Canonical names (primary)
     "RuntimeAdapters",

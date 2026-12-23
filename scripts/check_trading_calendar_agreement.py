@@ -36,7 +36,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 sys.path.insert(0, str(REPO_ROOT / "packages" / "strategy-factory" / "src"))
 
-from _db_sync_common import DB_PATH  # noqa: E402
+from diagnostics._readonly import open_readonly  # noqa: E402
 
 #: Bars on these dates come from a test run, not from the market. Verified by
 #: re-reading the source: only these three symbols, only this date.
@@ -47,13 +47,13 @@ KNOWN_POLLUTION = {
 }
 
 
-def _evidence(conn: sqlite3.Connection, start: str) -> tuple[set[str], set[str], list[str]]:
+def _evidence(conn: sqlite3.Connection, start: str, end: str) -> tuple[set[str], set[str], list[str]]:
     """Trading days the data attests to, trading days the exchange attests to, and
     the rows excluded as test pollution."""
 
     rows = list(conn.execute(
-        "SELECT DISTINCT substr(time, 1, 10), code FROM kline_1d WHERE substr(time, 1, 10) >= ?",
-        (start,),
+        "SELECT DISTINCT substr(time, 1, 10), code FROM kline_1d WHERE substr(time, 1, 10) BETWEEN ? AND ?",
+        (start, end),
     ))
     excluded = []
     bars: set[str] = set()
@@ -63,18 +63,22 @@ def _evidence(conn: sqlite3.Connection, start: str) -> tuple[set[str], set[str],
             continue
         bars.add(day)
     exchange = {d for (d,) in conn.execute(
-        "SELECT DISTINCT trade_date FROM margin_market_flow WHERE trade_date >= ?", (start,)
+        "SELECT DISTINCT trade_date FROM margin_market_flow WHERE trade_date BETWEEN ? AND ?", (start, end)
     )}
     return bars, exchange, excluded
 
 
 def run(start: str, end: str) -> dict[str, Any]:
-    from strategy_factory.domain.trading_calendar import get_trading_calendar
+    from strategy_factory.api.trading_calendar import get_trading_calendar
 
+    cursor = datetime.date.fromisoformat(start)
+    last = datetime.date.fromisoformat(end)
+    if cursor > last:
+        raise ValueError("--from must not be later than --to")
     calendar = get_trading_calendar()
-    conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
-    bars, exchange, excluded = _evidence(conn, start)
-    conn.close()
+    with open_readonly() as conn:
+        conn.execute("BEGIN")
+        bars, exchange, excluded = _evidence(conn, cursor.isoformat(), last.isoformat())
 
     attested = bars | exchange
     said_closed_but_traded: list[str] = []
@@ -84,8 +88,6 @@ def run(start: str, end: str) -> dict[str, Any]:
         if not calendar.is_trading_day(datetime.date.fromisoformat(day)):
             said_closed_but_traded.append(day)
 
-    cursor = datetime.date.fromisoformat(start)
-    last = datetime.date.fromisoformat(end)
     while cursor <= last:
         iso = cursor.isoformat()
         if calendar.is_trading_day(cursor) and iso not in attested:
@@ -101,7 +103,8 @@ def run(start: str, end: str) -> dict[str, Any]:
         "excluded_as_test_pollution": excluded,
         "said_closed_but_traded": said_closed_but_traded,
         "said_open_but_no_evidence": said_open_but_no_evidence,
-        "agree": not said_closed_but_traded and not said_open_but_no_evidence,
+        "agree": bool(attested) and not said_closed_but_traded and not said_open_but_no_evidence,
+        "reason": None if attested else "no_market_evidence",
     }
 
 
@@ -126,6 +129,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     open_no_evidence = report["said_open_but_no_evidence"]
     print(f"\n  calendar says closed, market traded : {len(closed)} {closed[:8]}")
     print(f"  calendar says open, nothing attests : {len(open_no_evidence)} {open_no_evidence[:8]}")
+    if report["reason"]:
+        print("  No market evidence in the requested window.")
+        return 1
     if report["agree"]:
         print("\n  the built-in calendar agrees with the market on every day in the window")
         return 0

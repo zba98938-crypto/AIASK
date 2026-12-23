@@ -36,6 +36,19 @@ _QUALITY_GATE_EXPORTS = {
 }
 
 
+def preview_candidate_admission(gate: dict[str, Any], *, candidate: dict[str, Any]) -> dict[str, Any]:
+    """Evaluate the standard draft candidate decision without submitting it."""
+    from ..application.submission.plan import AdmissionPlan
+
+    return AdmissionPlan._resolve_submission_action_plan(
+        gate,
+        candidate=candidate,
+        refresh_existing=False,
+        existing_status="draft",
+        incubation_budget_track="formal_incubation",
+    )
+
+
 def _quality_gate_export(name: str) -> Any:
     module = import_module("..application.quality_gates", __package__)
     return getattr(module, name)
@@ -106,6 +119,7 @@ async def run_risk_report(*args, **kwargs):
 
 
 __all__ = [
+    "preview_candidate_admission",
     "GateResult",
     "PROVISIONAL_MIN_STATISTICAL_CHECKS_PASSED",
     "_build_strategy_panels",

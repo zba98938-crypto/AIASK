@@ -37,6 +37,7 @@ import json
 import os
 import sqlite3
 import subprocess
+import logging
 import sys
 import time
 from collections import Counter
@@ -48,8 +49,7 @@ SCRIPTS_DIR = ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _integration_paths import default_sqlite_path, ensure_runtime_dirs, project_path, runtime_path
-import logging
+from _integration_paths import default_sqlite_path, ensure_runtime_dirs, project_path, runtime_path  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +97,8 @@ _configure_stdio_utf8()
 
 def _load_dotenv() -> None:
     """从 .env 加载环境变量(setdefault 模式)."""
+    if os.getenv("AIASK_LOAD_PROJECT_ENV", "1").strip().lower() in {"0", "false", "off", "no"}:
+        return
     env_path = ROOT / ".env"
     if not env_path.exists():
         return
@@ -278,7 +280,7 @@ async def _verify_async() -> int:
     # 1. toggle 解析
     print("\n[1] Toggle 解析(从 .env)")
     print("-" * 70)
-    from strategy_factory.application._runtime_toggles import (
+    from strategy_factory.api.runtime import (
         observe_d_grade_enabled, paper_intake_enabled, paper_intake_batch_limit,
     )
     p0 = observe_d_grade_enabled()
@@ -292,22 +294,37 @@ async def _verify_async() -> int:
     # 2. P0 路径(toggle ON)
     print("\n[2] P0 路径(D 级 + Gate-passed 候选 ON 时)")
     print("-" * 70)
-    from strategy_factory.application.submitter import StrategySubmitter
+    from strategy_factory.api.quality_reporting import preview_candidate_admission
+    from strategy_factory.api.semantic_contract import freeze_trade_prediction_contract
+
+    prediction = freeze_trade_prediction_contract({
+        "strategy_id": "ops_verify_001", "stock_code": "600000",
+        "prediction_as_of": "2026-06-05T09:30:00+08:00", "target_trading_date": "2026-06-08",
+        "direction": "up", "confidence": 0.71, "horizon": "next_day", "evidence_refs": ["fixture"],
+    })
     mock_strategy = {
-        "id": "ops_verify_001", "strategy_type": "momentum", "strategy_type_registered": True,
-        "execution_semantic_match": True, "semantic_runtime_match": True,
-        "runtime_family_data_source": "tdx", "runtime_playbook": {"version": "1.0"},
-        "execution_readiness_tier": "tier_a",
+        "id": "ops_verify_001", "strategy_type": "volatility_breakout", "target_symbols": ["600000"],
+        "params": {
+            "trade_prediction_contract": prediction["contract"],
+            "trade_prediction_contract_status": prediction["status"],
+            "trade_prediction_contract_hash": prediction["contract_hash"],
+        },
     }
-    mock_gate = {"passed": True, "validation_grade": "D", "post_cost_sharpe": 0.55}
-    ctx = StrategySubmitter._runtime_bootstrap_context(mock_gate, candidate=mock_strategy)
+    mock_gate = {
+        "passed": True, "validation_grade": "D", "research_candidate_ready": True,
+        "live_candidate_ready": False, "strict_incubation_ready": False,
+    }
+    ctx = preview_candidate_admission(mock_gate, candidate=mock_strategy)
     eligible = ctx.get("runtime_bootstrap_eligible")
     reason = ctx.get("runtime_bootstrap_reason")
     tier = ctx.get("runtime_bootstrap_budget_tier")
     print(f"  eligible:    {eligible} (期望 True)")
     print(f"  reason:      {reason!r} (期望 'd_grade_observe_only_micro_budget')")
     print(f"  budget_tier: {tier!r} (期望 'micro')")
-    step2 = (eligible is True and reason == "d_grade_observe_only_micro_budget" and tier == "micro")
+    step2 = (
+        eligible is True and reason == "d_grade_observe_only_micro_budget" and tier == "micro"
+        and ctx.get("formal_track_eligible") is False and ctx.get("admission_decision") == "observe_only"
+    )
 
     # 3. P0 路径(toggle OFF 对照)
     print("\n[3] P0 路径(toggle OFF 对照,验证老行为)")
@@ -315,7 +332,7 @@ async def _verify_async() -> int:
     old_p0 = os.environ.get("STRATEGY_FACTORY_OBSERVE_D_GRADE_ENABLED")
     os.environ["STRATEGY_FACTORY_OBSERVE_D_GRADE_ENABLED"] = "0"
     try:
-        ctx_off = StrategySubmitter._runtime_bootstrap_context(mock_gate, candidate=mock_strategy)
+        ctx_off = preview_candidate_admission(mock_gate, candidate=mock_strategy)
         eligible_off = ctx_off.get("runtime_bootstrap_eligible")
         reason_off = ctx_off.get("runtime_bootstrap_reason")
         print(f"  eligible(off):    {eligible_off} (期望 False)")
@@ -339,7 +356,6 @@ async def _verify_async() -> int:
 
     class _MockDBNoMethod: ...
 
-    res_off = await intake._list_paper_observation_strategies(_MockDBNoMethod())
     res_on_no_method = await intake._list_paper_observation_strategies(_MockDBNoMethod())
     res_on_with_method = await intake._list_paper_observation_strategies(_MockDB())
     print(f"  ON + 无方法:  返回 {len(res_on_no_method)} 条 (期望 0,降级)")
@@ -347,12 +363,12 @@ async def _verify_async() -> int:
     step4 = (len(res_on_no_method) == 0 and len(res_on_with_method) == 1)
 
     # 5. P1 runner 路径
-    print("\n[5] P1 路径(IncubationFactoryRunner._list_paper_observation)")
+    print("\n[5] P1 路径(IncubationCohortService.paper)")
     print("-" * 70)
     from akshare_mcp.services.incubation_factory.runner import IncubationFactoryRunner
     runner = IncubationFactoryRunner(dry_run=True)
-    res_runner = await runner._list_paper_observation(_MockDB())
-    print(f"  runner._list_paper_observation: 返回 {len(res_runner)} 条 (期望 1)")
+    res_runner = await runner.as_incubation_support().cohorts.paper(_MockDB())
+    print(f"  runner.as_incubation_support().cohorts.paper: 返回 {len(res_runner)} 条 (期望 1)")
     step5 = (len(res_runner) == 1)
 
     print("\n[总判定]")
@@ -468,14 +484,14 @@ async def _intake_async(timeout: int) -> int:
     pre_max_eid = cur.fetchone()[0] or 0
     con.close()
 
-    print(f"\n[2] Pre snapshot")
+    print("\n[2] Pre snapshot")
     print(f"  paper accounts:                                    {pre_paper}")
     print(f"  incubation_factory.paper_observation_recognized:   {pre_event}")
 
     # 跑
     from akshare_mcp.services.incubation_factory import IncubationFactoryRunner
     runner = IncubationFactoryRunner(dry_run=False, auto_apply_review=True)
-    print(f"\n[3] 启动 IncubationFactoryRunner.run_once()")
+    print("\n[3] 启动 IncubationFactoryRunner.run_once()")
     start = time.monotonic()
     try:
         result = await asyncio.wait_for(runner.run_once(), timeout=timeout)
@@ -487,7 +503,7 @@ async def _intake_async(timeout: int) -> int:
 
         intake = result.get("intake") or {}
         poi = intake.get("paper_observation_intake") or {}
-        print(f"\n  [Phase 1: Intake]")
+        print("\n  [Phase 1: Intake]")
         print(f"    scanned:      {intake.get('scanned')}")
         print(f"    accepted:     {intake.get('accepted')}")
         print(f"    paper.scanned:    {poi.get('scanned')}")
@@ -495,7 +511,7 @@ async def _intake_async(timeout: int) -> int:
         print(f"    paper.strategy_ids: {poi.get('strategy_ids')}")
 
         verification = result.get("verification") or {}
-        print(f"\n  [Phase 2+3: Verification]")
+        print("\n  [Phase 2+3: Verification]")
         for k in ("total", "incubating_count", "paper_count", "metrics_recorded",
                   "verification_errors", "signals_generated_total"):
             if k in verification:
@@ -522,7 +538,7 @@ async def _intake_async(timeout: int) -> int:
     )
     post_event = cur.fetchone()[0]
 
-    print(f"\n[5] Post snapshot Δ")
+    print("\n[5] Post snapshot Δ")
     print(f"  paper accounts:                                  {pre_paper} → {post_paper} (Δ {post_paper - pre_paper:+d})")
     print(f"  paper_observation_recognized 事件:               {pre_event} → {post_event} (Δ {post_event - pre_event:+d})")
 
@@ -534,7 +550,7 @@ async def _intake_async(timeout: int) -> int:
             "ORDER BY id",
             (pre_max_eid,)
         )
-        print(f"\n  ★ 新增 paper_observation_recognized 事件:")
+        print("\n  ★ 新增 paper_observation_recognized 事件:")
         for eid, sid, pl_json, ts in cur.fetchall():
             print(f"    event {eid} | strategy={sid} | {ts}")
             try:
@@ -551,11 +567,11 @@ async def _intake_async(timeout: int) -> int:
         print(f"\n  🎉 P1 完整链路触发 — paper_observation_recognized +{delta}")
         return 0
     elif pre_paper == 0:
-        print(f"\n  🟡 当前无 paper 账户(P0 未触发或已被 IncubationFactoryRunner 推进)")
-        print(f"     先跑 'cycle' 命令产生新 paper 账户,再跑 'intake'")
+        print("\n  🟡 当前无 paper 账户(P0 未触发或已被 IncubationFactoryRunner 推进)")
+        print("     先跑 'cycle' 命令产生新 paper 账户,再跑 'intake'")
         return 0
     else:
-        print(f"\n  ⚠️ paper 账户存在但事件未增加,需排查")
+        print("\n  ⚠️ paper 账户存在但事件未增加,需排查")
         return 4
 
 
@@ -617,7 +633,7 @@ def cmd_rollback(args: argparse.Namespace) -> int:
         db_path = default_sqlite_path()
         if not args.force:
             print(f"  ⚠️ DB 回滚是不可逆操作!当前 DB 大小 = {db_path.stat().st_size / 1024 / 1024 / 1024:.2f} GB")
-            print(f"     请使用 --force 确认: python run_dev_v1_ops.py rollback --target db --force")
+            print("     请使用 --force 确认: python run_dev_v1_ops.py rollback --target db --force")
             return 2
         emergency_db = runtime_path("data", "db", f"akshare_mcp.before_rollback_{datetime.now():%Y%m%d_%H%M%S}.bak")
         db_path.replace(emergency_db)
@@ -628,7 +644,7 @@ def cmd_rollback(args: argparse.Namespace) -> int:
         with db_bak.open("rb") as src, db_path.open("wb") as dst:
             for chunk in iter(lambda: src.read(64 * 1024 * 1024), b""):
                 dst.write(chunk)
-        print(f"  ✅ DB 已恢复")
+        print("  ✅ DB 已恢复")
 
     print("\n  回滚完成。下一步:")
     print("  - 重启长期运行的策略工厂/孵化工厂进程,让新 .env 生效")

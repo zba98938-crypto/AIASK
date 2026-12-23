@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import os
 import sys
 from pathlib import Path
 
@@ -36,10 +35,12 @@ for _rel in ("packages/aiask-quant-core/src", "packages/strategy-factory/src"):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from aiask_quant_core.storage import close_db, get_db  # noqa: E402
-from strategy_factory.application.signal_tracker.orchestrator import (  # noqa: E402
+from aiask_quant_core.runtime_paths import resolve_sqlite_path  # noqa: E402
+from aiask_quant_core.storage import SQLiteAdapter  # noqa: E402
+from strategy_factory.api.runtime import register_factory_schema  # noqa: E402
+from strategy_factory.api.maintenance import (  # noqa: E402
     DEFAULT_STALE_TASK_RUN_SECONDS,
-    _stale_task_run_seconds,
+    stale_task_run_seconds,
 )
 
 
@@ -65,17 +66,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    cutoff = int(args.max_age) if args.max_age is not None else _stale_task_run_seconds()
+    cutoff = max(60, args.max_age) if args.max_age is not None else stale_task_run_seconds()
     task_name = args.task_name.strip() or None
 
     async def _run() -> int:
-        db = get_db()
+        path = resolve_sqlite_path()
+        if not path.is_file():
+            raise SystemExit(f"database not found: {path}")
+        if not register_factory_schema()["registered"]:
+            raise RuntimeError("factory schema provider unavailable")
+        db = SQLiteAdapter(path, read_only=not args.apply)
         try:
             await db.initialize()
-            open_runs = await db.list_strategy_task_runs(status="running", limit=500)
+            open_runs = await db.list_strategy_task_runs(status="running", task_name=task_name, limit=500)
             # The listing is a read; the decision to close belongs to the
             # reclaim, which is the only place that knows the age cutoff.
-            print(f"sqlite           : {os.getenv('AIASK_SQLITE_PATH') or '(runtime default)'}")
+            print(f"sqlite           : {path}")
             print(f"cutoff           : {cutoff}s")
             print(f"scope            : {task_name or 'all task names'}")
             print(f"rows marked running: {len(open_runs)}")
@@ -98,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  id={row['id']:<6} {row['task_name']:<28} -> {row['status']}")
             return 0
         finally:
-            await close_db()
+            await db.close()
 
     return asyncio.run(_run())
 

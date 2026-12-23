@@ -103,7 +103,15 @@ def _label_audit(con: sqlite3.Connection, table: str, column: str, synced: str |
 
 
 def collect(db_path: Path) -> dict[str, Any]:
-    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from diagnostics._readonly import open_readonly
+
+    with open_readonly(db_path) as con:
+        con.execute("BEGIN")
+        return _collect(con, db_path)
+
+
+def _collect(con: sqlite3.Connection, db_path: Path) -> dict[str, Any]:
     session = _synced_session(con)
     synced = session["synced_session"]
     since = (date.fromisoformat(synced) - timedelta(days=14)).isoformat() if synced else "2026-01-01"
@@ -185,7 +193,6 @@ def collect(db_path: Path) -> dict[str, Any]:
             ),
         },
     }
-    con.close()
     return result
 
 

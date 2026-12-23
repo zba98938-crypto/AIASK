@@ -5,35 +5,32 @@
 验证质量会话能够正确使用 StrategyLifecycleLedger 查询策略状态。
 """
 
-import asyncio
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).parent.parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "packages" / "aiask-quant-core" / "src"))
 sys.path.insert(0, str(ROOT / "packages" / "akshare-mcp" / "src"))
 
-from aiask_quant_core.storage.sqlite import get_db
-from aiask_quant_core.strategy_lifecycle_ledger import (
+sys.path.insert(0, str(ROOT / "scripts"))
+from diagnostics._readonly import open_readonly  # noqa: E402
+from aiask_quant_core.strategy_lifecycle_ledger import (  # noqa: E402
     StrategyLifecycleLedger,
     BusinessLifecycleStage,
 )
 
 
-async def test_quality_session_lifecycle_integration():
+def test_quality_session_lifecycle_integration(conn):
     """测试质量会话生命周期集成"""
     print("=" * 80)
     print("测试 StrategyLifecycleLedger 在质量会话中的集成")
     print("=" * 80)
 
-    db = get_db()
-    await db.initialize()
-
     # 初始化生命周期账本
-    ledger = StrategyLifecycleLedger(db.connection)
+    ledger = StrategyLifecycleLedger(conn)
 
     # 查询所有策略
-    cursor = db.connection.execute("SELECT id FROM strategies LIMIT 10")
+    cursor = conn.execute("SELECT id FROM strategies LIMIT 10")
     strategy_ids = [row[0] for row in cursor.fetchall()]
 
     if not strategy_ids:
@@ -148,5 +145,7 @@ async def test_quality_session_lifecycle_integration():
 
 
 if __name__ == "__main__":
-    success = asyncio.run(test_quality_session_lifecycle_integration())
+    with open_readonly() as connection:
+        connection.execute("BEGIN")
+        success = test_quality_session_lifecycle_integration(connection)
     sys.exit(0 if success else 1)

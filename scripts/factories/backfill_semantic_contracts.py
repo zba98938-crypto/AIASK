@@ -12,10 +12,10 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent / "packages/strategy-
 
 import json
 import sqlite3
-from typing import Any, Mapping
+from typing import Any
 
 # 导入 strategy-factory 的契约生成函数
-from strategy_factory.application.semantic_contract_parts.policy import (
+from strategy_factory.api.semantic_contract import (
     synthesize_confidence_contract,
 )
 

@@ -28,7 +28,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[2]
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from _integration_paths import default_sqlite_path, project_path, runtime_home
+from _integration_paths import default_sqlite_path, project_path, runtime_home  # noqa: E402
 
 
 RUNTIME_HOME = runtime_home()
@@ -349,7 +349,7 @@ def _archive_run_evidence(conn: sqlite3.Connection, entry: dict[str, Any]) -> di
                     recording_gaps.append({"reason": "upstream_candidate_details_truncated", "candidate_count": expected, "retained_details": len(details)})
     full_recording = {"complete": False, "phases": {}}
     if recording is not None:
-        from strategy_factory.application.candidate_archive import read_candidate_archive
+        from strategy_factory.api.maintenance import read_candidate_archive
 
         for phase in ("generated", "evaluated"):
             reference = recording.get(phase)
@@ -389,8 +389,6 @@ def _archive_run_evidence(conn: sqlite3.Connection, entry: dict[str, Any]) -> di
 
 def _review_run(conn: sqlite3.Connection, run: sqlite3.Row, *, report_index: dict[str, list[int]] | None = None) -> dict[str, Any]:
     run_id = str(run["run_id"])
-    started = _parse_dt(run["started_at"])
-    completed = _parse_dt(run["completed_at"]) or started or _now()
     # Exact identity is authoritative, independent of SQLite UTC timestamps.
     select = ("SELECT id, strategy_id, passed, summary, quality_gate, validation_report, risk_report, "
               "backtest_metrics, created_at FROM strategy_quality_reports WHERE report_type='submission' ")

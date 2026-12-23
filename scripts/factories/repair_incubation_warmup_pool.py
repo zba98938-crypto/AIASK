@@ -24,17 +24,21 @@ SCRIPTS_DIR = ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(ROOT / "packages" / "akshare-mcp" / "src"))
+sys.path.insert(0, str(ROOT / "packages" / "strategy-factory" / "src"))
 sys.path.insert(0, str(ROOT / "packages" / "aiask-quant-core" / "src"))
 
-from _integration_paths import default_sqlite_path, project_database_path, project_path
+from _integration_paths import default_sqlite_path, project_database_path, project_path  # noqa: E402
 
 
 def _default_db_path() -> Path:
     return default_sqlite_path()
 
 
-def _connect(path: Path) -> sqlite3.Connection:
-    conn = sqlite3.connect(str(path))
+def _connect(path: Path, *, writable: bool = False) -> sqlite3.Connection:
+    mode = "rw" if writable else "ro"
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode={mode}", uri=True)
+    if not writable:
+        conn.execute("PRAGMA query_only = ON")
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -212,6 +216,10 @@ def _apply_governance(
 async def _run_acceptance_backfill(db_path: Path, strategy_ids: list[str]) -> list[dict[str, Any]]:
     from aiask_quant_core.storage.sqlite import SQLiteAdapter
 
+    from strategy_factory.api.runtime import register_factory_schema
+
+    if not register_factory_schema()["registered"]:
+        raise RuntimeError("factory schema provider unavailable")
     db = SQLiteAdapter(path=db_path)
     await db.initialize()
     results: list[dict[str, Any]] = []
@@ -248,7 +256,7 @@ def main() -> int:
     args = _parse_args()
     db_path = project_database_path(args.db, name="--db")
     output = project_path(args.output, name="--output") if args.output else None
-    conn = _connect(db_path)
+    conn = _connect(db_path, writable=args.execute)
     try:
         candidates = _scan_candidates(conn, limit=args.limit)
         backfill_targets = _evidence_backfill_targets(conn, limit=args.backfill_limit)
@@ -271,7 +279,7 @@ def main() -> int:
 
     report = {
         "db": str(db_path),
-        "dry_run": not bool(args.execute),
+        "dry_run": not (args.execute or args.backfill_audit),
         "action": args.action,
         "scanned_limit": int(args.limit),
         "candidate_count": len(candidates),

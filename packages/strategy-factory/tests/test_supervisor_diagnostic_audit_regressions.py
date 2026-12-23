@@ -1,13 +1,13 @@
 """Check real subprocess supervision and read-only diagnostic connections."""
 
 import asyncio
+from contextlib import closing
 import importlib.util
 import json
 import os
 from pathlib import Path
 import sqlite3
 import sys
-from types import SimpleNamespace
 
 import pytest
 
@@ -73,11 +73,13 @@ def test_diagnostics_selects_explicit_db_and_cannot_write(tmp_path, monkeypatch)
     selected = tmp_path / "selected.sqlite3"
     other = tmp_path / "configured.sqlite3"
     for path, value in [(selected, "selected"), (other, "wrong")]:
-        with sqlite3.connect(path) as conn:
+        with closing(sqlite3.connect(path)) as conn, conn:
             conn.execute("CREATE TABLE marker (value TEXT)")
             conn.execute("INSERT INTO marker VALUES (?)", (value,))
     before = selected.read_bytes()
-    monkeypatch.setattr(module, "get_settings", lambda: SimpleNamespace(sqlite_path=str(other)))
+    monkeypatch.setenv("AIASK_SQLITE_PATH", str(other))
+    monkeypatch.setenv("AKSHARE_MCP_SQLITE_PATH", str(other))
+    assert module.FactoryHealthDiagnostics().db_path == str(other)
     diagnostic = module.FactoryHealthDiagnostics(db_path=str(selected))
     assert diagnostic._connect_db()
     try:

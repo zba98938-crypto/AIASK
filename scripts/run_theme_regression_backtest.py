@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import sys
 from pathlib import Path
 import logging
@@ -50,7 +49,7 @@ async def main():
     print()
 
     # Run regression
-    from strategy_factory.application.research.theme_response_regression import ThemeResponseRegression
+    from strategy_factory.api.facade import ThemeResponseRegression
 
     model = ThemeResponseRegression()
 

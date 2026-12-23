@@ -14,10 +14,11 @@ import argparse
 import json
 import sqlite3
 import subprocess
+import logging
 import sys
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
@@ -29,18 +30,14 @@ if str(SCRIPTS_DIR) not in sys.path:
 sys.path.insert(0, str(ROOT / "packages" / "aiask-quant-core" / "src"))
 sys.path.insert(0, str(ROOT / "packages" / "akshare-mcp" / "src"))
 
-from _integration_paths import default_sqlite_path, project_path
-import logging
+from _integration_paths import default_sqlite_path, project_path  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
 try:
-    from aiask_quant_core.strategy_lifecycle_ledger import StrategyLifecycleLedger, BusinessLifecycleStage
-    from aiask_quant_core.config import get_settings
+    from aiask_quant_core.strategy_lifecycle_ledger import StrategyLifecycleLedger
 except ImportError:
     StrategyLifecycleLedger = None
-    BusinessLifecycleStage = None
-    get_settings = None
 
 
 def _as_instant(value) -> Optional[datetime]:
@@ -70,18 +67,7 @@ class FactoryHealthDiagnostics:
 
     def __init__(self, db_path: str | None = None, verbose: bool = False):
         self.verbose = verbose
-        # 优先级: 1. 命令行参数  2. 配置中心  3. 默认路径
-        if db_path:
-            self.db_path = db_path
-        elif get_settings:
-            try:
-                settings = get_settings()
-                self.db_path = settings.sqlite_path
-            except Exception:
-                # 配置中心不可用时降级到默认路径
-                self.db_path = str(default_sqlite_path())
-        else:
-            self.db_path = str(default_sqlite_path())
+        self.db_path = db_path or str(default_sqlite_path())
         self.conn = None
         self.ledger = None  # StrategyLifecycleLedger 实例
         self.results = {

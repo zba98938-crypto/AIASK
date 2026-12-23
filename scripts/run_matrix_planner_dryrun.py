@@ -33,7 +33,7 @@ os.environ["STRATEGY_FACTORY_BULK_STOCK_MATRIX_RUN_WINDOW"] = "always"
 async def main() -> int:
     # 必须在打开 env 之后再 import，使常量正确读取
     from akshare_mcp.storage import get_db, close_db
-    from strategy_factory.application.research.matrix import StockStrategyMatrixPlanner
+    from strategy_factory.api.facade import StockStrategyMatrixPlanner
 
     db = get_db()
     await db.initialize()

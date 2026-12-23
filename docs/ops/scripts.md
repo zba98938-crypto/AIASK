@@ -92,7 +92,7 @@
 |---|---|---|---|---|---|
 | `scripts/_db_sync_common.py` | 查询 | 可写 | 可能联网 | 辅助 | 选择市场标的，查询 SQLite 或请求行情源 |
 | `scripts/_db_sync_tasks.py` | 写入 | 可写 | 可能联网 | 辅助 | 由统一同步入口调用，获取数据并落库 |
-| `scripts/db_init.py` | 初始化 | 写 | 无 | 单次 | 创建运行目录并初始化 SQLite 结构 |
+| `scripts/db_init.py` | 初始化 | 写 | 无 | 单次 | 初始化主库、工厂表和独立任务板，检查成功后输出位置 |
 | `packages/akshare-mcp/scripts/init_db.py` | 初始化 | 无 | 无 | 单次 | 初始化 AKShare 使用的 SQLite 结构 |
 | `packages/akshare-mcp/scripts/archive/verify_fix.py` | 初始化 | 无 | 无 | 归档 | 旧修复核验，初始化后查表数 |
 | `packages/akshare-mcp/scripts/check_db_status.py` | 初始化 | 无 | 无 | 单次 | 初始化后输出数据库和表计数 |
@@ -153,7 +153,7 @@
 | `scripts/check_decision_layer_replay.py` | 初始化 | 无 | 可能联网 | 单次 | 调用买入决策做时点复现探测，可能访问行情源 |
 | `scripts/check_financials_agreement.py` | 只读 | 可写 | 外部 | 单次 | 用新浪指标核对库存财务数据 |
 | `scripts/check_kline_history_agreement.py` | 只读 | 可写 | 外部 | 单次 | 联网按市场抽样核对历史行情 |
-| `scripts/check_trading_calendar_agreement.py` | 只读 | 可写 | 无 | 单次 | 用库存交易记录核对日历 |
+| `scripts/check_trading_calendar_agreement.py` | 只读 | 无 | 无 | 单次 | 用指定窗口内的行情和融资数据核对日历，无样本时报告无法核实 |
 | `scripts/check_hitrate_evidence_gates.py` | 只读 | 无 | 无 | 单次 | 复核命中率证据，可显式指定 --db，仅打开已有库 |
 | `scripts/check_paper_evidence_independence.py` | 只读 | 无 | 无 | 单次 | 分析纸上持仓与成交的相关性 |
 | `scripts/check_paper_fill_integrity.py` | 只读 | 无 | 无 | 单次 | 比对成交价格、行情时点和日线范围 |
@@ -183,17 +183,17 @@
 | `scripts/factories/backfill_contracts_loop.py` | 写入 | 可写 | 无 | 循环 | 批量循环更新语义契约，直到任务完成 |
 | `scripts/factories/backfill_contracts_standalone.py` | 写入 | 可写 | 无 | 单次 | 单批更新语义契约 |
 | `scripts/factories/backfill_semantic_contracts.py` | 写入 | 可写 | 无 | 单次 | 生成并回写观察策略契约 |
-| `scripts/factories/check_evidence_chain_completeness.py` | 初始化 | 无 | 无 | 单次 | 初始化后核对策略与信号证据链 |
-| `scripts/factories/check_execution_universe_consistency.py` | 初始化 | 无 | 无 | 单次 | 初始化后核对执行范围 |
+| `scripts/factories/check_evidence_chain_completeness.py` | 只读 | 无 | 无 | 单次 | 抽样核对信号、订单、成交、持仓、收益和审计证据 |
+| `scripts/factories/check_execution_universe_consistency.py` | 只读 | 无 | 无 | 单次 | 同一快照比较信号跟踪和孵化入口选取的策略及账户绑定 |
 | `scripts/factories/check_formal_count.py` | 查询 | 可写 | 无 | 单次 | 统计正式孵化数量 |
 | `scripts/factories/check_four_factories_readiness.py` | 查询 | 可写 | 无 | 单次 | 检查工厂启动条件并读取数据库 |
-| `scripts/factories/check_lifecycle_ledger_consistency.py` | 初始化 | 无 | 无 | 单次 | 初始化后检查生命周期台账 |
+| `scripts/factories/check_lifecycle_ledger_consistency.py` | 只读 | 无 | 无 | 单次 | 比较生命周期台账与数据库汇总 |
 | `scripts/factories/check_p0_fixes.py` | 无 | 无 | 无 | 单次 | 检查补偿开关等行为 |
-| `scripts/factories/check_p1_integration.py` | 无 | 无 | 无 | 单次 | 检查旧阶段集成与导入 |
-| `scripts/factories/check_p2_contract_unification.py` | 无 | 无 | 无 | 单次 | 检查旧阶段契约 |
+| `scripts/factories/check_p1_integration.py` | 初始化 | 写 | 无 | 单次 | 使用项目内临时样例库验证跟踪入口和台账诊断，自动清理样例 |
+| `scripts/factories/check_p2_contract_unification.py` | 初始化 | 写 | 无 | 单次 | 使用项目内临时样例库验证公开契约、过滤和账户绑定，自动清理样例 |
 | `scripts/factories/check_phase3f_results.py` | 查询 | 可写 | 无 | 单次 | 查询历史质量门槛结果 |
 | `scripts/factories/check_quality_fields.py` | 查询 | 可写 | 无 | 单次 | 查看质量字段 |
-| `scripts/factories/check_quality_session_lifecycle_integration.py` | 初始化 | 无 | 无 | 单次 | 初始化后检查质量会话与生命周期衔接 |
+| `scripts/factories/check_quality_session_lifecycle_integration.py` | 只读 | 无 | 无 | 单次 | 检查质量会话与生命周期衔接 |
 | `scripts/factories/check_strategy_holdout.py` | 只读 | 写 | 无 | 单次 | 读取封存记录，生成证据文件，可显式 --replay |
 | `scripts/factories/check_strategy_quality_batch.py` | 只读 | 可写 | 无 | 单次 | 查询指定批次，可独占创建报告文件 |
 | `scripts/factories/daily_check.py` | 查询 | 可写 | 无 | 单次 | 汇总每日关键指标 |
@@ -207,12 +207,12 @@
 | `scripts/factories/diagnose_submitted_queue.py` | 查询 | 可写 | 无 | 单次 | 检查提交队列 |
 | `scripts/factories/enable_exit_pathways.sh` | 无 | 无 | 无 | 辅助 | 修改当前 shell 的持仓关闭开关，影响后续工厂行为 |
 | `scripts/factories/enable_semantic_contracts.py` | 无 | 无 | 无 | 单次 | 打印契约配置并修改当前 Python 进程环境 |
-| `scripts/factories/investigate_exit_signal_gap.py` | 初始化 | 无 | 无 | 单次 | 初始化后核对退出信号缺口 |
+| `scripts/factories/investigate_exit_signal_gap.py` | 只读 | 无 | 无 | 单次 | 在同一快照下比较卖出信号、订单和信号跟踪范围 |
 | `scripts/factories/migrate_schema_status_to_incubating.py` | 写入 | 写 | 无 | 单次 | 备份并修改孵化状态列 |
 | `scripts/factories/monitor_factory_quality.py` | 只读 | 写 | 无 | 可常驻 | 只读轮询工厂库并写质量记录，可选 --once |
 | `scripts/factories/monitor_manual_run.py` | 查询 | 可写 | 无 | 循环 | 循环查询手动运行进度 |
 | `scripts/factories/monitor_quality_session.py` | 无 | 无 | 无 | 单次 | 读取状态、锁、轮次文件和日志 |
-| `scripts/factories/repair_incubation_warmup_pool.py` | 写入 | 可写 | 无 | 单次 | 默认预览，--execute 修改预热池，可选写报告 |
+| `scripts/factories/repair_incubation_warmup_pool.py` | 写入 | 可写 | 无 | 单次 | 默认只读，--execute 修改预热池，--backfill-audit 独立触发回填，--output 写报告 |
 | `scripts/factories/seal_strategy_holdout.py` | 写入 | 无 | 无 | 单次 | status 只读，freeze 写不可变封存记录 |
 | `scripts/factories/verify_migration.py` | 查询 | 可写 | 无 | 单次 | 查询迁移后的结构与状态 |
 | `scripts/monitoring/monitor_strategy_factory_rounds.py` | 只读 | 写 | 无 | 常驻 | 轮询 SQLite 并写轮次报告 |
@@ -222,7 +222,7 @@
 | `scripts/ops/_shadow_snapshots.py` | 只读 | 无 | 可能联网 | 辅助 | 读取影子库和 Agent HTTP 快照 |
 | `scripts/ops/trade_prediction_shadow_validation.py` | 副本 | 写 | 可能联网 | 循环 | 写影子库、调用子命令与 Agent、保存验证结果 |
 | `scripts/ops/run_dev_v1_ops.py` | 写入 | 写 | 可能联网 | 循环 | 运行限时灰度任务并写日志，rollback 可覆盖环境文件或数据库 |
-| `scripts/reclaim_stale_task_runs.py` | 写入 | 无 | 无 | 单次 | 默认检查超时任务，--apply 关闭记录 |
+| `scripts/reclaim_stale_task_runs.py` | 写入 | 无 | 无 | 单次 | 默认只读报告，--apply 按任务名和超时阈值更新未结束记录 |
 | `scripts/strategy-execution-audit-acceptance.py` | 无 | 无 | 无 | 单次 | 从已有 JSON 校验审计报告字段 |
 | `scripts/strategy-incubation-history-replay.py` | 写入 | 可写 | 可能联网 | 单次 | 默认收集回放对象，--execute 执行，可显式指定或覆盖影子库 |
 | `scripts/testing/verify_installed_delivery.py` | 副本 | 写 | 无 | 单次 | 在项目临时目录检查安装产物、七个 stdio 服务和独立运行体，使用临时库并向标准输出写 JSON |

@@ -108,6 +108,11 @@ class FactoryTaskBoard:
     def from_env(cls) -> "FactoryTaskBoard":
         return cls()
 
+    def initialize(self) -> None:
+        """Ensure schema and migration checks have finished before reporting readiness."""
+        with closing(self._connect()):
+            pass
+
     def _connect(self) -> sqlite3.Connection:
         self.path = project_database_path(self.path, name="task board")
         self.path.parent.mkdir(parents=True, exist_ok=True)

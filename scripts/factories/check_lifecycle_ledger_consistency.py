@@ -6,7 +6,6 @@
 
 import sys
 from pathlib import Path
-import asyncio
 
 # Windows 控制台编码修复
 if sys.platform == "win32":
@@ -18,25 +17,12 @@ ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(ROOT / "packages" / "aiask-quant-core" / "src"))
 sys.path.insert(0, str(ROOT / "packages" / "akshare-mcp" / "src"))
 
-from aiask_quant_core.strategy_lifecycle_ledger import StrategyLifecycleLedger, BusinessLifecycleStage
-from aiask_quant_core.storage.sqlite import get_db
+sys.path.insert(0, str(ROOT / "scripts"))
+from aiask_quant_core.strategy_lifecycle_ledger import StrategyLifecycleLedger  # noqa: E402
+from diagnostics._readonly import open_readonly  # noqa: E402
 
 
-async def init_db():
-    """初始化数据库连接"""
-    db = get_db()
-    await db.initialize()
-    return db
-
-
-def test_ledger_basic():
-    """测试基本功能"""
-    db = asyncio.run(init_db())
-    # SQLiteAdapter.connection 是底层 sqlite3.Connection
-    conn = db.connection
-    if conn is None:
-        print("❌ 数据库连接失败")
-        return
+def test_ledger_basic(conn):
     ledger = StrategyLifecycleLedger(conn)
 
     # 查询所有策略
@@ -44,8 +30,7 @@ def test_ledger_basic():
     strategy_ids = [row[0] for row in cursor.fetchall()]
 
     if not strategy_ids:
-        print("⚠️  数据库中没有策略,跳过测试")
-        return
+        raise ValueError("没有可供核对的策略")
 
     print(f"✅ 找到 {len(strategy_ids)} 个策略")
 
@@ -66,7 +51,7 @@ def test_ledger_basic():
             if snapshot.blocker_reason:
                 print(f"  ⚠️  Blocker: {snapshot.blocker_reason}")
         except Exception as e:
-            print(f"❌ 查询策略 {strategy_id} 失败: {e}")
+            raise RuntimeError(f"查询策略 {strategy_id} 失败") from e
 
     # 批量查询测试
     print(f"\n批量查询 {len(strategy_ids)} 个策略...")
@@ -84,13 +69,7 @@ def test_ledger_basic():
         print(f"  {stage}: {count}")
 
 
-def test_ledger_consistency():
-    """测试与现有查询的一致性"""
-    db = asyncio.run(init_db())
-    conn = db.connection
-    if conn is None:
-        print("❌ 数据库连接失败")
-        return
+def test_ledger_consistency(conn):
     ledger = StrategyLifecycleLedger(conn)
 
     # 查询所有 incubating 策略
@@ -100,8 +79,7 @@ def test_ledger_consistency():
     incubating_ids = [row[0] for row in cursor.fetchall()]
 
     if not incubating_ids:
-        print("⚠️  没有 incubating 策略,跳过一致性测试")
-        return
+        raise ValueError("没有可供核对的孵化策略")
 
     print(f"\n一致性测试: 检查 {len(incubating_ids)} 个 incubating 策略")
 
@@ -123,8 +101,7 @@ def test_ledger_consistency():
 
     if inconsistencies:
         print("❌ 发现不一致:")
-        for msg in inconsistencies:
-            print(f"  {msg}")
+        raise ValueError("\n".join(inconsistencies))
     else:
         print("✅ 所有查询结果一致")
 
@@ -135,8 +112,10 @@ def main():
     print("=" * 80)
 
     try:
-        test_ledger_basic()
-        test_ledger_consistency()
+        with open_readonly() as conn:
+            conn.execute("BEGIN")
+            test_ledger_basic(conn)
+            test_ledger_consistency(conn)
         print("\n" + "=" * 80)
         print("✅ 测试完成")
         print("=" * 80)
