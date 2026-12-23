@@ -20,7 +20,7 @@ import sqlite3
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from _integration_paths import default_sqlite_path
+from _integration_paths import default_sqlite_path, project_path
 
 
 def number(value):
@@ -129,7 +129,7 @@ def main():
     with sqlite3.connect(args.db.expanduser().resolve().as_uri() + '?mode=ro', uri=True) as conn:
         payload = collect(conn, args.since)
     if args.output:
-        with args.output.open('x', encoding='utf-8') as handle:
+        with project_path(args.output, name="--output").open('x', encoding='utf-8') as handle:
             json.dump(payload, handle, ensure_ascii=False, indent=2, allow_nan=False)
     print(json.dumps({k: v for k, v in payload.items() if k not in ('reports', 'shortlist')}, ensure_ascii=False, indent=2))
 

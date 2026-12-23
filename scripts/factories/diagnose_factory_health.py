@@ -29,7 +29,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 sys.path.insert(0, str(ROOT / "packages" / "aiask-quant-core" / "src"))
 sys.path.insert(0, str(ROOT / "packages" / "akshare-mcp" / "src"))
 
-from _integration_paths import default_sqlite_path
+from _integration_paths import default_sqlite_path, project_path
 import logging
 
 logger = logging.getLogger(__name__)
@@ -894,7 +894,7 @@ class FactoryHealthDiagnostics:
 
     def save_report(self, output_path: str):
         """保存诊断报告"""
-        with open(output_path, "w", encoding="utf-8") as f:
+        with project_path(output_path, name="--output").open("w", encoding="utf-8") as f:
             json.dump(self.results, f, indent=2, ensure_ascii=False)
         print(f"\n诊断报告已保存到: {output_path}")
 

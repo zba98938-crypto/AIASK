@@ -54,6 +54,7 @@ from _shadow_common import (
     copy_shadow_database,
     json_default,
     manifest_path,
+    project_path,
     read_json,
     resolve_shadow_db,
     resolve_source_db,
@@ -717,7 +718,7 @@ def cmd_final(args: argparse.Namespace) -> int:
     }
     write_json(report_dir / "final_report.json", payload)
     markdown = render_markdown_report(args.batch_id, manifest, summary)
-    (report_dir / "final_report.md").write_text(markdown, encoding="utf-8")
+    project_path(report_dir / "final_report.md").write_text(markdown, encoding="utf-8")
     update_manifest(report_dir, final_report={"json": str(report_dir / "final_report.json"), "markdown": str(report_dir / "final_report.md")})
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0 if summary.get("conclusion") in {"ready_for_production_gray", "daily_loop_ok_intraday_v2_unverified", "not_ready_continue_soak"} else 1

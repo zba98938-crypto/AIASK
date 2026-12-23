@@ -43,7 +43,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from _integration_paths import default_sqlite_path
+from _integration_paths import default_sqlite_path, project_path
 
 logger = logging.getLogger("audit_gate3_statistical_metrics")
 
@@ -179,7 +179,7 @@ def _load_db_path() -> Path:
 def _open_db(db_path: Path) -> sqlite3.Connection:
     if not db_path.exists():
         raise SystemExit(f"sqlite db not found: {db_path}")
-    con = sqlite3.connect(str(db_path))
+    con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     return con
 
@@ -482,7 +482,7 @@ def _audit(args: argparse.Namespace) -> int:
     rendered_md = _render_markdown(report)
     rendered_json = _render_json(report)
     if output_path:
-        out = Path(output_path)
+        out = project_path(output_path, name="--output")
         out.parent.mkdir(parents=True, exist_ok=True)
         # If user asked for a specific format, write that. If they didn't,
         # write both .md and .json so the operator can pick.
@@ -493,8 +493,8 @@ def _audit(args: argparse.Namespace) -> int:
             out.write_text(rendered_md, encoding="utf-8")
             print(f"wrote markdown -> {out}")
         else:
-            md_out = out.with_suffix(".md")
-            json_out = out.with_suffix(".json")
+            md_out = project_path(out.with_suffix(".md"), name="Markdown report")
+            json_out = project_path(out.with_suffix(".json"), name="JSON report")
             md_out.write_text(rendered_md, encoding="utf-8")
             json_out.write_text(rendered_json, encoding="utf-8")
             print(f"wrote markdown -> {md_out}")

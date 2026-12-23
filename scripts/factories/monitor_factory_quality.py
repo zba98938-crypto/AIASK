@@ -28,7 +28,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[2]
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from _integration_paths import runtime_home, default_sqlite_path
+from _integration_paths import default_sqlite_path, project_path, runtime_home
 
 
 RUNTIME_HOME = runtime_home()
@@ -131,8 +131,9 @@ def _read_state(*, since: str | None = None, session_id: str | None = None) -> d
 
 
 def _write_json(path: Path, payload: Any) -> None:
+    path = project_path(path, name="observer state")
+    temp = project_path(path.with_suffix(path.suffix + ".tmp"), name="temporary observer state")
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + ".tmp")
     temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
     temp.replace(path)
 
@@ -645,10 +646,10 @@ def _render_reports(state: dict[str, Any], conn: sqlite3.Connection) -> None:
     if not days:
         days = [_now().strftime("%Y-%m-%d")]
     for day in days:
-        (REPORT_DIR / f"{day}.md").write_text(
+        project_path(REPORT_DIR / f"{day}.md", name="daily report").write_text(
             _render_day(entries, day=day, inventory=inventory, health=health, cycles=cycles, session=state), encoding="utf-8"
         )
-    current = REPORT_DIR / "CURRENT.md"
+    current = project_path(REPORT_DIR / "CURRENT.md", name="current report")
     current.write_text(_render_day(entries, day=days[-1], inventory=inventory, health=health, cycles=cycles, session=state), encoding="utf-8")
     ledger = _current_candidate_ledger(conn, state)
     _write_json(REPORT_DIR / "candidates.json", ledger)
@@ -767,10 +768,13 @@ def main() -> int:
                 raise ValueError("missing timezone")
         except ValueError:
             parser.error("--since requires an ISO timestamp with an explicit UTC offset")
-    DB_PATH, LOG_DIR, STATE_PATH, REPORT_DIR = (item.expanduser().resolve() for item in (args.db, args.log_dir, args.state, args.report_dir))
-    PID_PATH = STATE_PATH.with_suffix(".pid") if args.state != parser.get_default("state") else PID_PATH
+    DB_PATH, LOG_DIR = (item.expanduser().resolve() for item in (args.db, args.log_dir))
+    STATE_PATH = project_path(args.state, name="--state")
+    REPORT_DIR = project_path(args.report_dir, name="--report-dir")
+    pid = STATE_PATH.with_suffix(".pid") if args.state != parser.get_default("state") else PID_PATH
+    PID_PATH = project_path(pid, name="observer PID")
     if args.daemon:
-        _daemonize(Path(args.log).expanduser())
+        _daemonize(project_path(args.log, name="--log"))
     return run(once=bool(args.once), interval=max(5, int(args.interval)), since=args.since, session_id=args.session_id)
 
 

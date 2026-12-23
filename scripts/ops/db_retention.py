@@ -51,7 +51,7 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _integration_paths import default_sqlite_path, project_path, runtime_home
+from _integration_paths import default_sqlite_path, project_database_path, project_path, runtime_home
 
 # Per-table retention policy. ts_col is the column used for age comparison.
 # Only operational / experiment / event-log tables are eligible. Market-data
@@ -121,7 +121,7 @@ def _now() -> str:
 
 def _resolve_db_path(explicit: str | None) -> Path:
     if explicit:
-        return project_path(explicit, name="--db")
+        return project_database_path(explicit, name="--db")
     return default_sqlite_path()
 
 
@@ -231,6 +231,7 @@ def _delete_old(
         return 0
 
     if backup_path is not None:
+        backup_path = project_path(backup_path, name="retention backup")
         cols = [d[0] for d in conn.execute(f"SELECT * FROM {_quote_identifier(table)} LIMIT 0").description]
         select_sql = f"SELECT rowid, * FROM {_quote_identifier(table)} WHERE {where_sql}"
         backup_path.parent.mkdir(parents=True, exist_ok=True)
@@ -314,7 +315,7 @@ def main(argv: list[str] | None = None) -> int:
             for table, rule in RETENTION_RULES.items()
         }
 
-    backup_dir = Path(args.backup_dir).resolve() if args.backup_dir else (runtime_home() / "data" / "backups")
+    backup_dir = project_path(args.backup_dir or runtime_home() / "data" / "backups", name="--backup-dir")
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
     mode = "APPLY" if args.apply else "DRY-RUN"

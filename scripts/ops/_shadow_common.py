@@ -19,7 +19,7 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _integration_paths import runtime_home
+from _integration_paths import project_database_path, project_path, runtime_home
 
 QUANT_CORE_SRC = REPO_ROOT / "packages" / "aiask-quant-core" / "src"
 if str(QUANT_CORE_SRC) not in sys.path:
@@ -90,6 +90,7 @@ def read_json(path: Path, default: Any) -> Any:
 
 
 def write_json(path: Path, payload: Any) -> None:
+    path = project_path(path, name="shadow report")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2, default=json_default),
@@ -119,11 +120,12 @@ def resolve_source_db(explicit: str | None = None) -> Path:
 
 
 def resolve_shadow_db(explicit: str | None = None) -> Path:
-    return Path(explicit or DEFAULT_SHADOW_DB).expanduser().resolve()
+    return project_database_path(explicit or DEFAULT_SHADOW_DB, name="--shadow-db")
 
 
 def shadow_report_dir(report_root: str | None, batch_id: str) -> Path:
-    return Path(report_root or DEFAULT_REPORT_ROOT).expanduser().resolve() / batch_id
+    root = project_path(report_root or DEFAULT_REPORT_ROOT, name="--report-root")
+    return project_path(root / batch_id, name="--batch-id")
 
 
 def manifest_path(report_dir: Path) -> Path:
@@ -144,6 +146,7 @@ def build_shadow_env(
     toggles_enabled: bool = False,
     extra: dict[str, str] | None = None,
 ) -> dict[str, str]:
+    shadow_db = project_database_path(shadow_db, name="--shadow-db")
     env = dict(os.environ)
     append_pythonpath(env)
     env.update(SAFETY_ENV)
@@ -170,7 +173,7 @@ def toggle_phase_for_day(day_index: int | None, explicit_phase: str = "auto") ->
 
 def copy_shadow_database(source_db: Path, shadow_db: Path, *, overwrite: bool = False) -> dict[str, Any]:
     source = source_db.expanduser().resolve()
-    target = shadow_db.expanduser().resolve()
+    target = project_database_path(shadow_db, name="--shadow-db")
     if source == target:
         raise ValueError("source database and shadow database must be different")
     if not source.exists():
@@ -186,7 +189,7 @@ def copy_shadow_database(source_db: Path, shadow_db: Path, *, overwrite: bool = 
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         target.unlink()
-    source_uri = f"file:{source.as_posix()}?mode=ro"
+    source_uri = f"{source.as_uri()}?mode=ro"
     with closing(sqlite3.connect(source_uri, uri=True, timeout=30)) as src:
         with closing(sqlite3.connect(str(target), timeout=60)) as dst:
             src.backup(dst)

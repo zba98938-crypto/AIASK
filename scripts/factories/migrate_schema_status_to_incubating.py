@@ -11,14 +11,16 @@ from datetime import datetime
 import shutil
 
 from _paths import DB_PATH
-BACKUP_DIR = DB_PATH.parent / "backups"
+from _integration_paths import project_path
+
+BACKUP_DIR = project_path(DB_PATH.parent / "backups", name="migration backup directory")
 
 def backup_database():
     """备份数据库"""
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    backup_path = BACKUP_DIR / f"akshare_mcp.sqlite3.before_schema_migration_{timestamp}.sqlite3"
+    backup_path = project_path(BACKUP_DIR / f"akshare_mcp.sqlite3.before_schema_migration_{timestamp}.sqlite3")
 
     print(f"正在备份数据库...")
     print(f"  源: {DB_PATH}")

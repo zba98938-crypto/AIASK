@@ -26,7 +26,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 sys.path.insert(0, str(ROOT / "packages" / "akshare-mcp" / "src"))
 sys.path.insert(0, str(ROOT / "packages" / "aiask-quant-core" / "src"))
 
-from _integration_paths import default_sqlite_path
+from _integration_paths import default_sqlite_path, project_database_path, project_path
 
 
 def _default_db_path() -> Path:
@@ -246,7 +246,8 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
-    db_path = Path(args.db).resolve()
+    db_path = project_database_path(args.db, name="--db")
+    output = project_path(args.output, name="--output") if args.output else None
     conn = _connect(db_path)
     try:
         candidates = _scan_candidates(conn, limit=args.limit)
@@ -283,8 +284,8 @@ def main() -> int:
     }
     text = json.dumps(report, ensure_ascii=False, indent=2)
     print(text)
-    if args.output:
-        Path(args.output).write_text(text + "\n", encoding="utf-8")
+    if output:
+        output.write_text(text + "\n", encoding="utf-8")
     return 0
 
 

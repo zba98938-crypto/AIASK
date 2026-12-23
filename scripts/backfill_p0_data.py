@@ -40,6 +40,9 @@ import logging
 logger = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+from _integration_paths import project_path
+
 sys.path.insert(0, str(REPO_ROOT / "packages" / "akshare-mcp" / "src"))
 sys.path.insert(0, str(REPO_ROOT / "packages" / "aiask-quant-core" / "src"))
 
@@ -304,6 +307,7 @@ async def main() -> int:
     parser.add_argument("--report-path", type=str, default=None, help="JSON 报告路径")
 
     args = parser.parse_args()
+    report = project_path(args.report_path, name="--report-path") if args.report_path else None
 
     if not (
         args.all or args.north_fund or args.margin or args.dragon_tiger or args.vector
@@ -345,11 +349,10 @@ async def main() -> int:
         else:
             print(f"  ✅ {step}: completed")
 
-    if args.report_path:
-        rp = Path(args.report_path)
-        rp.parent.mkdir(parents=True, exist_ok=True)
-        rp.write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-        print(f"\nJSON 报告: {rp.resolve()}")
+    if report:
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+        print(f"\nJSON 报告: {report}")
 
     return 0
 

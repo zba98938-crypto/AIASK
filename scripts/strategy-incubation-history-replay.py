@@ -12,6 +12,9 @@ import sqlite3
 import sys
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _integration_paths import default_sqlite_path, project_database_path
+
 
 def _as_list(value: Any) -> list[Any]:
     if value is None:
@@ -123,16 +126,12 @@ def _parse_date(value: str | None) -> date | None:
 def _resolve_default_source_db(repo: Path, explicit: str | None = None) -> Path:
     if explicit:
         return Path(explicit).expanduser().resolve()
-    if str(repo / "scripts") not in sys.path:
-        sys.path.insert(0, str(repo / "scripts"))
-    from _integration_paths import default_sqlite_path
-
     return default_sqlite_path()
 
 
 def _copy_sqlite_database(source_db: Path, shadow_db: Path, *, overwrite: bool = False) -> dict[str, Any]:
     source = source_db.expanduser().resolve()
-    target = shadow_db.expanduser().resolve()
+    target = project_database_path(shadow_db, name="--shadow-db")
     if source == target:
         raise ValueError("source database and shadow database must be different")
     if not source.exists():
@@ -213,7 +212,7 @@ async def _execute_history_replay(
     shadow_copy: dict[str, Any] | None = None
     if shadow_db:
         source_path = _resolve_default_source_db(repo, source_db)
-        shadow_path = Path(shadow_db).expanduser().resolve()
+        shadow_path = project_database_path(shadow_db, name="--shadow-db")
         shadow_copy = _copy_sqlite_database(
             source_path,
             shadow_path,

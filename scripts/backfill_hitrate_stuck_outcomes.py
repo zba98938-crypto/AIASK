@@ -50,6 +50,9 @@ from pathlib import Path
 from typing import Any, Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+from _integration_paths import project_database_path
+
 sys.path.insert(0, str(REPO_ROOT / "packages" / "akshare-mcp" / "src"))
 sys.path.insert(0, str(REPO_ROOT / "packages" / "aiask-quant-core" / "src"))
 
@@ -91,7 +94,7 @@ def load_db(db_path: str) -> Any:
     if db_path and db_path != "default":
         from aiask_quant_core.storage.sqlite import SQLiteAdapter
 
-        return SQLiteAdapter(path=db_path)
+        return SQLiteAdapter(path=project_database_path(db_path, name="--db"))
     from akshare_mcp.storage import get_db
 
     return get_db()

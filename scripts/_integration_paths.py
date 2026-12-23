@@ -59,10 +59,12 @@ def _load_runtime_paths():
 
 _paths = _load_runtime_paths()
 runtime_home = _paths.runtime_home
+runtime_path = _paths.runtime_path
 runtime_temp_dir = _paths.runtime_temp_dir
 default_sqlite_path = _paths.resolve_sqlite_path
 default_task_board_path = _paths.resolve_task_board_path
 project_path = _paths.project_path
+project_database_path = _paths.project_database_path
 project_directory = _paths.project_directory
 
 

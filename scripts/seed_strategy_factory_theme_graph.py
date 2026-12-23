@@ -22,7 +22,7 @@ for pkg_src in [ROOT / "packages" / "akshare-mcp" / "src", ROOT / "packages" / "
     if str(pkg_src) not in sys.path:
         sys.path.insert(0, str(pkg_src))
 
-from _integration_paths import default_sqlite_path
+from _integration_paths import default_sqlite_path, project_database_path
 
 
 THEME_NODES = [
@@ -69,7 +69,7 @@ async def seed(db_path: str | None = None):
     """Run the seed against the SQLite database."""
     import sqlite3
 
-    resolved_path = Path(db_path).expanduser() if db_path else default_sqlite_path()
+    resolved_path = project_database_path(db_path, name="seed database") if db_path else default_sqlite_path()
 
     print(f"[seed] Connecting to: {resolved_path}")
 

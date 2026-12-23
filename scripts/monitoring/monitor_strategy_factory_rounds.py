@@ -15,23 +15,23 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _integration_paths import default_sqlite_path, ensure_runtime_dirs, runtime_home
+from _integration_paths import default_sqlite_path, ensure_runtime_dirs, project_path, runtime_path
 
 DB_PATH = str(default_sqlite_path())
 CHECK_INTERVAL = 60
-REPORT_PATH = str((runtime_home() / "reports" / "strategy_factory_rounds_v10_20260613.md").resolve())
+REPORT_PATH = str(runtime_path("reports", "strategy_factory_rounds_v10_20260613.md"))
 
 
 class StrategyFactoryMonitor:
     def __init__(self, db_path: str, report_path: str):
         self.db_path = db_path
-        self.report_path = report_path
+        self.report_path = str(project_path(report_path, name="round report"))
         self.last_run_id = None
         self.round_number = 0
 
     def connect_db(self):
         """连接数据库"""
-        return sqlite3.connect(self.db_path)
+        return sqlite3.connect(Path(self.db_path).expanduser().resolve().as_uri() + "?mode=ro", uri=True)
 
     def get_latest_run(self) -> Optional[Dict]:
         """获取最新的工厂运行记录"""
