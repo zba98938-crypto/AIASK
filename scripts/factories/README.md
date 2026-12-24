@@ -1,6 +1,6 @@
 # 工厂兼容入口
 
-新代码通过[包内 CLI](../../docs/architecture/runtime.md)选择运行体。此目录保留源码检出的旧命令和一组诊断、维护脚本。逐项读写范围见[运维脚本清单](../../docs/ops/scripts.md)。
+新代码通过[包内 CLI](../../docs/architecture/runtime.md)选择运行体。此目录保留源码检出的旧命令。工厂诊断位于 [diagnostics/factories](../diagnostics/factories/)，持续观测位于 [monitoring](../monitoring/)，写入与维护位于 [ops/factories](../ops/factories/)。逐项读写范围见[运维脚本清单](../../docs/ops/scripts.md)。
 
 从源码根目录预览 supervisor 计划，不启动子进程。
 

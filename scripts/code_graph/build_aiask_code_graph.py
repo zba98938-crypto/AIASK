@@ -38,8 +38,10 @@ def _read_json(path: Path) -> dict[str, Any]:
 def _assert_safe_clean_target(target: Path, workspace: Path) -> None:
     resolved = target.resolve()
     code_graph_root = workspace.resolve() / "reports" / "code-graph"
-    if code_graph_root not in resolved.parents:
-        raise ValueError(f"Refusing to clean output outside reports/code-graph/*: {resolved}")
+    marker = resolved / "RUN_SUMMARY.json"
+    if (resolved.parent != code_graph_root or not marker.is_file() or marker.is_symlink()
+            or _read_json(marker).get("run_dir") != str(resolved)):
+        raise ValueError(f"Refusing to clean an unmanaged graph run: {resolved}")
 
 
 def main() -> None:

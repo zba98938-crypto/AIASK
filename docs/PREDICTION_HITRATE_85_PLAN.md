@@ -5,7 +5,7 @@
 | 文档版本 | **v3（认证后的修订版）** |
 | 认证日期 | 2026-10-21 |
 | 前序版本 | v2 已归档至 `docs/archive/PREDICTION_HITRATE_85_PLAN_v2.md` |
-| 认证脚本 | `scripts/check_hitrate_evidence_gates.py`（只读，可复现） |
+| 认证脚本 | `scripts/diagnostics/check_hitrate_evidence_gates.py`（只读，可复现） |
 | 认证快照 | `docs/archive/hitrate_gates_2026-10-21.json` |
 | 数据基线 | `~/.aiask/data/db/akshare_mcp.sqlite3`，`kline_1d` 最新 bar = **2026-10-16** |
 | 运行环境 | `/opt/miniconda3/envs/aiask/bin/python` |
@@ -54,8 +54,8 @@
 
 ```bash
 cd /Users/mac/Desktop/张勇/AIASK
-/opt/miniconda3/envs/aiask/bin/python scripts/check_hitrate_evidence_gates.py
-/opt/miniconda3/envs/aiask/bin/python scripts/check_hitrate_evidence_gates.py --json > gates.json
+/opt/miniconda3/envs/aiask/bin/python scripts/diagnostics/check_hitrate_evidence_gates.py
+/opt/miniconda3/envs/aiask/bin/python scripts/diagnostics/check_hitrate_evidence_gates.py --json > gates.json
 ```
 
 脚本分 7 节，每节独立给出 `ok | degraded | measured | unmeasurable`，
@@ -355,7 +355,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_prediction_execution_day
 
 ### 6.1 WP-0 数据闸门（已交付，每次发布前必跑）
 
-- 脚本：`scripts/check_hitrate_evidence_gates.py`。
+- 脚本：`scripts/diagnostics/check_hitrate_evidence_gates.py`。
 - **放行条件**：
   - `data.status != degraded`；
   - `predictions.stuck_pending_market_data == 0`；
@@ -556,7 +556,7 @@ v2 §8.1 的用例保留（均为行为断言，合规）。新增以下 8 条�
 
 ### 9.2 每日监控
 
-`scripts/check_hitrate_evidence_gates.py --json` 的输出作为每日快照，告警条件：
+`scripts/diagnostics/check_hitrate_evidence_gates.py --json` 的输出作为每日快照，告警条件：
 
 - `stuck_pending_market_data > 0` 连续 2 天；
 - `scorable / predictions < 0.7` 连续 3 天；
@@ -596,7 +596,7 @@ v2 §8.1 的用例保留（均为行为断言，合规）。新增以下 8 条�
 ### 10.3 最终交付物（修订）
 
 1. 本方案（v3）。
-2. `scripts/check_hitrate_evidence_gates.py` 与认证快照。
+2. `scripts/diagnostics/check_hitrate_evidence_gates.py` 与认证快照。
 3. WP-0.5/0.9/A/D 的代码与行为测试。
 4. WP-B 的**结论**（通过或"不可测 + 原因码"）。
 5. 记分卡（含 `unmeasurable` 语义）与里程碑脚本。
@@ -608,11 +608,11 @@ v2 §8.1 的用例保留（均为行为断言，合规）。新增以下 8 条�
 
 ```bash
 # 全部闸门
-/opt/miniconda3/envs/aiask/bin/python scripts/check_hitrate_evidence_gates.py
+/opt/miniconda3/envs/aiask/bin/python scripts/diagnostics/check_hitrate_evidence_gates.py
 
 # 单节
-/opt/miniconda3/envs/aiask/bin/python scripts/check_hitrate_evidence_gates.py --section factors
-/opt/miniconda3/envs/aiask/bin/python scripts/check_hitrate_evidence_gates.py --section joint --json
+/opt/miniconda3/envs/aiask/bin/python scripts/diagnostics/check_hitrate_evidence_gates.py --section factors
+/opt/miniconda3/envs/aiask/bin/python scripts/diagnostics/check_hitrate_evidence_gates.py --section joint --json
 
 # 本文引用的关键 SQL
 sqlite3 -readonly ~/.aiask/data/db/akshare_mcp.sqlite3 "
@@ -666,12 +666,12 @@ sqlite3 -readonly ~/.aiask/data/db/akshare_mcp.sqlite3 "
 
 | 工作包 | 交付物 | 测试 |
 |---|---|---|
-| WP-0 | `scripts/check_hitrate_evidence_gates.py`（此前已交付） | 7 节只读，`--json` 可复现 |
+| WP-0 | `scripts/diagnostics/check_hitrate_evidence_gates.py`（此前已交付） | 7 节只读，`--json` 可复现 |
 | **WP-A** | `packages/akshare-mcp/.../incubation_factory/horizon_scorer.py`：新 score_version `trade_prediction_horizon_net_v1`；出场 `entry_index + k`；扣 0.21% 成本、0.2% 持平带；停牌不占 horizon；缺 open/close → `data_unavailable` + 原因码；`pending_market_data` 有 **5 次重试上限**后转 `retry_exhausted` | `tests/test_horizon_scorer.py`（22） |
 | **WP-D** | `directional_scorecard.py`：独立单元改为**交易日**；同日全市场基准；`selection_uplift`、`profit_factor`、`net_return_lcb95`；block bootstrap；六个 gate 只取 `pass/fail/unmeasurable` | `tests/test_directional_scorecard.py`（9） |
 | **WP-B** | `calibration.py`：B1 单调性 / B2 正 uplift / B3 ≥0.85 覆盖 ≥100；未过门时**不写 active 模型**；Platt + holdout Brier 必须优于基准率常数预测 | `tests/test_calibration_gates.py`（7） |
 | **WP-0.5** | `strategy_factory/application/research/daily_prediction_writer.py`：每 (`strategy`,`symbol`) 每收盘日写一条次日预测；`as_of` 由**已收盘 bar** 推导；目标日取交易日历（含 `calendar_source` 署名）；**不写 confidence 常量** | `tests/test_selective_gate.py`（11） |
-| **WP-0.9** | `scripts/backfill_hitrate_stuck_outcomes.py`：600 条 stuck `pending_market_data` 分类回填；K 线缺失 → 保持 pending（正确 fail-closed），数据到位后自动重评 | dry-run 验证：600 条全部 `data_sync_stalled`，无错误落库 |
+| **WP-0.9** | `scripts/data/backfill/backfill_hitrate_stuck_outcomes.py`：600 条 stuck `pending_market_data` 分类回填；K 线缺失 → 保持 pending（正确 fail-closed），数据到位后自动重评 | dry-run 验证：600 条全部 `data_sync_stalled`，无错误落库 |
 | **WP-C** | `strategy_factory/application/selective_gate.py`：无 active 校准模型 → 全部 `abstained/calibration_unavailable`；只用**紧邻前一交易日**匹配；每条决策写 `prediction_executions`；`executor=bridge` 将 `ordered` 决策转真实纸面订单并回填 `paper_order_id`（binding $13） | 同上（16，含 end-to-end） |
 | **E1/E2** | `research_gate.py`：E1 复用 B1/B2，E2 要求 ≥3 个不重叠 OOS 窗口各自 uplift LCB > 0；无法测量时返回 `unmeasurable` | — |
 | DDL | `prediction_executions`、`calibration_models`；outcome 表新增 `horizon_score_version` / `retry_attempts` / `last_retry_at`；`save_calibration_model()` | `packages/aiask-quant-core/tests/test_hitrate_schema.py`（4） |
@@ -680,13 +680,13 @@ sqlite3 -readonly ~/.aiask/data/db/akshare_mcp.sqlite3 "
 
 ### 13.2 当前实测结论（开关默认关闭时）
 
-- 预测仍无法判分：`score_status=ok` 为 0，600 条 `pending_market_data` 已由 WP-0.9 回填脚本（`scripts/backfill_hitrate_stuck_outcomes.py`）分类：全部 `data_sync_stalled`（日更停在 10-16），留在 pending 是正确行为，数据恢复后自动重评
+- 预测仍无法判分：`score_status=ok` 为 0，600 条 `pending_market_data` 已由 WP-0.9 回填脚本（`scripts/data/backfill/backfill_hitrate_stuck_outcomes.py`）分类：全部 `data_sync_stalled`（日更停在 10-16），留在 pending 是正确行为，数据恢复后自动重评
 - 无 active 校准模型 → WP-C 全 abstain，这是**正确的 fail-closed 状态**
 - 记分卡六个 gate 全部 `unmeasurable`（`no_scorable_predictions`），不是 `fail`
 
 ### 13.3 未完成（按方案顺序）
 
-1. ~~**WP-0.9 回填脚本**：把 600 条 stuck 置为可重试，跑通后按真实原因落库~~ — **已实现** `scripts/backfill_hitrate_stuck_outcomes.py`（§13.1 新增行），dry-run 验证 600 条 stuck 正确分类为 `data_sync_stalled`（日更停在 10-16、target 是 10-19/20，K 线缺失），全部留在 pending 是正确行为
+1. ~~**WP-0.9 回填脚本**：把 600 条 stuck 置为可重试，跑通后按真实原因落库~~ — **已实现** `scripts/data/backfill/backfill_hitrate_stuck_outcomes.py`（§13.1 新增行），dry-run 验证 600 条 stuck 正确分类为 `data_sync_stalled`（日更停在 10-16、target 是 10-19/20，K 线缺失），全部留在 pending 是正确行为
 2. WP-0.5/0.9 打开开关后的端到端验证（需真实收盘日数据）— §13.4 的调度器接线已通过 `test_scheduler_writes_prediction_and_executes_ordered_decision_end_to_end` 证明（1150 passed）；生产环境验证仍待真实收盘数据
 3. WP-E：E1/E2 目前只能给 `unmeasurable`，按方案**不启动**
 4. 证据积累：`n_trading_days ≥ 250` 以年计

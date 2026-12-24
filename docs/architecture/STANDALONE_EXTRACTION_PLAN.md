@@ -406,8 +406,8 @@ resolve_run_status       quality_status          build_run_summary
 | 位置 | 性质 | 处置 |
 |---|---|---|
 | `hermes-plugin/.../readiness.py:794,795,841,1155-1157,1310` | 7 处惰性 `hermes_cli`/`hermes_constants` import，全为 Hermes profile 安装 | 独立构建时按定义不发布 |
-| `scripts/install_hermes_plugin.py:19-31` | 唯一 `sys.path` 越界到 Hermes repo root | 仅插件 bootstrap 用 |
-| `scripts/aiask_readiness.py:97-103` | `_hermes_root()` 回溯读 `optional-mcps` | 优雅降级，`HERMES_ROOT` 可覆盖 |
+| `scripts/dependencies/install_hermes_plugin.py:19-31` | 唯一 `sys.path` 越界到 Hermes repo root | 仅插件 bootstrap 用 |
+| `scripts/diagnostics/aiask_readiness.py:97-103` | `_hermes_root()` 回溯读 `optional-mcps` | 优雅降级，`HERMES_ROOT` 可覆盖 |
 
 另有一处测试夹具假设 `<hermes>/integrations/aiask` 路径：`agent/tests/test_factory_control_e2e.py:23-24`。
 

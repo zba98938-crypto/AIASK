@@ -25,4 +25,5 @@ include = ["/src", "/hatch_build.py", "/pyproject.toml"]
 packages = ["src/aiask_skills"]
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]
 pythonpath = ["src"]

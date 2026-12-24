@@ -153,7 +153,7 @@ def _fetch_sina_kline(code: str, *, datalen: int = 300) -> list[dict[str, Any]]:
 #
 # `_fetch_sina_kline` was the only channel, which made 5,582 symbols depend on one
 # endpoint. Two alternatives reach the same bars, measured by
-# `scripts/check_data_source_channels.py`, but a fallback is only safe once the
+# `scripts/data/probes/check_data_source_channels.py`, but a fallback is only safe once the
 # two traps below are handled, both found by comparing the channels on a *settled*
 # bar rather than on each one's latest row:
 #

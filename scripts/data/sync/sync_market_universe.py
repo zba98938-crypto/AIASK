@@ -17,9 +17,9 @@ overwriting them with NULLs would destroy data a different sync path owns.
 
 Usage::
 
-    python scripts/sync_market_universe.py                # report, write nothing
-    python scripts/sync_market_universe.py --apply
-    python scripts/sync_market_universe.py --apply --json
+    python scripts/data/sync/sync_market_universe.py                # report, write nothing
+    python scripts/data/sync/sync_market_universe.py --apply
+    python scripts/data/sync/sync_market_universe.py --apply --json
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ for _rel in ("packages/akshare-mcp/src", "packages/aiask-quant-core/src", "packa
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from _db_sync_common import DB_PATH  # noqa: E402
+from aiask_quant_core.runtime_paths import resolve_sqlite_path  # noqa: E402
 from akshare_mcp.data_source.sina_listing import (  # noqa: E402
     fetch_all_a_share_symbols,
     fetch_industry_membership,
@@ -127,7 +127,8 @@ def main(argv: list[str] | None = None) -> int:
         industry = _resolve_industry(args.industry_source)
 
     inserted = updated = 0
-    with contextlib.closing(sqlite3.connect(str(DB_PATH))) as conn:
+    db_path = resolve_sqlite_path()
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
         conn.row_factory = sqlite3.Row
         before = {row["stock_code"] for row in conn.execute("SELECT stock_code FROM stocks")}
 

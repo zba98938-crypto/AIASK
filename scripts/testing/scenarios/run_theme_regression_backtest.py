@@ -4,7 +4,7 @@
 供人工审核方向符号一致性。
 
 Usage:
-    python scripts/run_theme_regression_backtest.py
+    python scripts/testing/scenarios/run_theme_regression_backtest.py
 
 输出:
     - 每条 edge 的 beta / R² / p-value / n_samples / direction_sign
@@ -83,7 +83,7 @@ async def main():
                 try:
                     industry_tags = json.loads(raw_tags)
                 except Exception as _swallowed:
-                    logger.warning("scripts/run_theme_regression_backtest.py:84: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("scripts/testing/scenarios/run_theme_regression_backtest.py:84: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
 
             if not industry_tags:

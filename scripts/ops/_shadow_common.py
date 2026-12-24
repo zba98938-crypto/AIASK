@@ -26,8 +26,6 @@ if str(QUANT_CORE_SRC) not in sys.path:
 
 from aiask_quant_core.runtime_paths import resolve_sqlite_path  # noqa: E402
 
-DEFAULT_SHADOW_DB = runtime_home() / "data" / "validation" / "trade_prediction_shadow.sqlite3"
-DEFAULT_REPORT_ROOT = runtime_home() / "reports" / "ops" / "trade_prediction_shadow"
 DEFAULT_BATCH_ID = f"trade_prediction_soak_{date.today().isoformat().replace('-', '_')}"
 DEFAULT_AGENT_BASE_URL = "http://127.0.0.1:8765"
 REQUIRED_TABLES = (
@@ -118,12 +116,17 @@ def resolve_source_db(explicit: str | None = None) -> Path:
     return resolve_sqlite_path()
 
 
+def default_report_root() -> Path:
+    return runtime_home() / "reports" / "ops" / "trade_prediction_shadow"
+
+
 def resolve_shadow_db(explicit: str | None = None) -> Path:
-    return project_database_path(explicit or DEFAULT_SHADOW_DB, name="--shadow-db")
+    target = explicit or runtime_home() / "data" / "validation" / "trade_prediction_shadow.sqlite3"
+    return project_database_path(target, name="--shadow-db")
 
 
 def shadow_report_dir(report_root: str | None, batch_id: str) -> Path:
-    root = project_path(report_root or DEFAULT_REPORT_ROOT, name="--report-root")
+    root = project_path(report_root or default_report_root(), name="--report-root")
     return project_path(root / batch_id, name="--batch-id")
 
 

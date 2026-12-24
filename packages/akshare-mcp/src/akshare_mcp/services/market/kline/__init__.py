@@ -426,7 +426,7 @@ def get_minute_kline(
     fallback_reason: list[str] = []
     # The akshare intraday source was removed with the dependency. All three
     # remaining channels are independent vendors and were cross-checked against
-    # each other on a settled bar by `scripts/check_data_source_channels.py`.
+    # each other on a settled bar by `scripts/data/probes/check_data_source_channels.py`.
     # Tencent had been failing on every call from here, so the chain held one
     # working member while appearing to hold two.
     source_chain: list[str] = []

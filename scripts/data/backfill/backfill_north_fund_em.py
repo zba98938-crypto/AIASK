@@ -15,20 +15,18 @@
 2. 写入 `north_fund_holding`(若有)或 stock 维度 K 线扩展表
 
 用法:
-    python scripts/backfill_north_fund_em.py --top 1000   # 拉前 1000 大
-    python scripts/backfill_north_fund_em.py --all        # 拉所有(可能 2000+ 只)
+    python scripts/data/backfill/backfill_north_fund_em.py --top 1000   # 拉前 1000 大
+    python scripts/data/backfill/backfill_north_fund_em.py --all        # 拉所有(可能 2000+ 只)
 """
 from __future__ import annotations
 
 import argparse
 import io
-import json
 import os
 import sqlite3
 import sys
 import time
-from datetime import datetime
-from typing import Any
+from pathlib import Path
 
 import requests
 
@@ -39,7 +37,6 @@ if sys.platform == "win32":
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
-_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = str(default_sqlite_path())
 
 

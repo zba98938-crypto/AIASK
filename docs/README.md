@@ -9,6 +9,7 @@
 | 第一次从源码检查项目 | [根目录快速开始](../README.md) · [开发规则](../CLAUDE.md) |
 | 查八包依赖、入口和工厂职责 | [包、宿主与运行边界](architecture/runtime.md) · [金融软件服务](../packages/finance-mcp-servers/README.md) |
 | 选解释器、安装包或复核版本 | [依赖清单、构建与测试配置](ops/dependencies.md) |
+| 查测试目录、运行离线场景或验收 wheel | [测试与安装验收索引](../scripts/testing/README.md) |
 | 确认数据、临时目录和缓存位置 | [项目内存储](ops/project-local-state.md) |
 | 查读写范围、联网和进程生命周期 | [运维脚本清单与离线覆盖检查](ops/scripts.md) |
 | 检查离线数据库副本 | [SQLite 结构与迁移审计](ops/schema-audit.md) · [持仓和信号监控](../scripts/diagnostics/README.md) |
@@ -21,15 +22,16 @@
 
 - [设计方案索引](specs/README.md)和[四工厂目标规格](factory-architecture/strategy-factory-spec/README.md)记录设计约束、生命周期与目标流程。
 - [独立化阶段计划](architecture/STANDALONE_EXTRACTION_PLAN.md)记录拆分目标与当时的进度。现行依赖和表结构归属见[运行边界](architecture/runtime.md)。
-- [预测命中率研究计划](PREDICTION_HITRATE_85_PLAN.md)与[评分方案](../SCORE_85_SOLUTION_PLAN.md)中的数字是研究目标，不能当作实测收益、命中率或上线许可。
+- [预测命中率研究计划](PREDICTION_HITRATE_85_PLAN.md)与[评分方案](specs/research/SCORE_85_SOLUTION_PLAN.md)中的数字是研究目标，不能当作实测收益、命中率或上线许可。
 - [开发计划](superpowers/plans/)用于工作拆解和验收安排。已执行范围以对应版本的交付记录为准。
 
 ## 历史报告和证据
 
-下列资料保留原路径与当时的结论。旧命令、路径、包名、进程角色和测试数字只适用于记录中的版本与环境。
+[归档索引](archive/README.md)记录迁移后的资料位置。旧命令、路径、包名、进程角色和测试数字只适用于记录中的版本与环境。
 
 | 资料 | 用途 |
 |---|---|
+| [2026-12-24 结构重构与空库验收](reviews/cleanup-refactor-2026-12-24.md) | 查目录迁移、兼容期、五库初始化、八包回归和安装验证 |
 | [2026-12-22 结构评估](reviews/项目结构深度解析与重构评估-2026-12-22.md) | 查看重构前的问题与建议 |
 | [2026-11-04 能力复核](reviews/项目能力与四工厂审查-当前结论-2026-11-04.md) · [确认问题验收](reviews/四工厂确认问题修复验收-2026-11-04.md) | 查阅当时的抽样范围和限制 |
 | [历史产品核查](CURRENT_PRODUCT_TRUTH.md) · [前端档案](archive/frontend/) | 追溯上游集成背景及已移除的前端范围 |

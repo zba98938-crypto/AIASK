@@ -5,7 +5,7 @@ stock_quotes 表里有最新一天的 mkt_cap（万元）、pe、pb。
 本脚本把这些值写回 stocks 表的 market_cap / pe_ratio / pb_ratio 列。
 
 用法：
-    python scripts/backfill_stock_basic_metrics.py
+    python scripts/data/backfill/backfill_stock_basic_metrics.py
 """
 
 from __future__ import annotations

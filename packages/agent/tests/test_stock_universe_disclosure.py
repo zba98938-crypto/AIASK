@@ -7,8 +7,7 @@ a data-source outage produced a 30-ticker run that every downstream reader
 understood as the full A-share market. ``strategy_factory_full_market_scores``
 carries that name to this day.
 
-These tests run the real module in a subprocess, because importing it in-process
-mutates ``AIASK_SQLITE_PATH`` for the whole pytest session. The Sina listing is
+These tests run the checkout in a fresh subprocess per database. The Sina listing is
 stubbed inside the probe so the suite never depends on the network, which is what
 makes the precedence order assertable instead of merely observed.
 """
@@ -28,10 +27,10 @@ _PROBE = """
 import json, sys
 sys.path.insert(0, {scripts!r})
 
+from _db_sync_common import resolve_stock_universe
 import akshare_mcp.data_source.sina_listing as sina
 {stub}
 
-from _db_sync_common import resolve_stock_universe
 codes, source = resolve_stock_universe()
 print(json.dumps({{"count": len(codes), "source": source}}))
 """

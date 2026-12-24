@@ -8,7 +8,7 @@
 注：本模块提供 ``DataSyncService`` (底层数据访问 + 缓存)。
 自动定时同步由 ``DataSyncScheduler`` (services/data_sync_scheduler.py) 驱动。
 MCP 按需同步工具由 ``data_sync_manager`` (tools/managers/data_sync_manager.py) 提供。
-全量/增量同步请使用统一脚本 ``scripts/db_sync.py``。
+全量/增量同步请使用统一脚本 ``scripts/data/sync/db_sync.py``。
 """
 
 import asyncio

@@ -828,14 +828,14 @@ class SchemaBase:
             record_schema_namespace_checkpoint,
             run_app_core_migrations,
         )
-        from .schema_market import init_market_tables
+        from .schema_market import backfill_signal_metadata, init_market_objects
         from .schema_providers import init_domain_schema
         from .schema_vector import init_vector_tables
 
         # Initialization holds the lock. Calling acquire() here would recurse.
         conn = self._require_wrapper()
         await run_app_core_migrations(conn)
-        await init_market_tables(conn)
+        await init_market_objects(conn)
 
         # The factory-domain schema is owned by Strategy Factory.  Resolve
         # it through the registry; a standalone quant-core process may
@@ -851,6 +851,7 @@ class SchemaBase:
                 "factory tables will not be created in this process"
             )
 
+        await backfill_signal_metadata(conn)
         await init_vector_tables(conn, False)
         await record_schema_namespace_checkpoint(
             conn,

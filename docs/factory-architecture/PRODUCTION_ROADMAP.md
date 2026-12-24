@@ -123,7 +123,7 @@ END;
 #### 2.4 监控指标
 ```bash
 # 每天运行一次，观察趋势
-python scripts/factories/diagnose_formal_simple.py
+python scripts/diagnostics/factories/diagnose_formal_simple.py
 
 # 关键指标
 - 新增策略的平均命中率

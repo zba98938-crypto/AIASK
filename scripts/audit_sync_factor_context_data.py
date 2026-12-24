@@ -1,15 +1,7 @@
 #!/usr/bin/env python3
-"""Compatibility entry point for ``python -m akshare_mcp.cli.audit_sync_factor_context_data``."""
+"""Compatibility command for scripts/data/sync/audit_sync_factor_context_data.py."""
+from pathlib import Path
+import runpy
 
 if __name__ == "__main__":
-    if __package__:
-        from ._cli_launcher import prepare_source
-    else:
-        from _cli_launcher import prepare_source
-    prepare_source()
-
-from akshare_mcp.cli.audit_sync_factor_context_data import main
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+    runpy.run_path(str(Path(__file__).resolve().parent / "data/sync/audit_sync_factor_context_data.py"), run_name="__main__")

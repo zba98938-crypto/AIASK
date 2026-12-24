@@ -17,12 +17,12 @@ concurrency:
 jobs:
   pytest:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.13"]
-        package: [agent, aiask-quant-core, finance-mcp-servers, strategy-factory, akshare-mcp, aiask-skills, data-mcp, reference-host]
+        package: [root, agent, aiask-quant-core, finance-mcp-servers, strategy-factory, akshare-mcp, aiask-skills, data-mcp, reference-host]
     steps:
       - uses: actions/checkout@v4
 
@@ -53,6 +53,11 @@ jobs:
       # green, so a non-blocking run only meant a regression in the two largest
       # packages (1900+ tests, including the formula-execution security suite)
       # could not fail the build.
+      - name: Root collection, import order and full regression
+        if: matrix.package == 'root'
+        run: make test-root PY=python
+
       - name: ${{ matrix.package }}
+        if: matrix.package != 'root'
         run: python -m pytest -q tests
         working-directory: packages/${{ matrix.package }}

@@ -25,7 +25,7 @@ def _load_script_module(module_name: str, script_name: str):
 def test_acceptance_script_rejects_blocker_taxonomy_drift():
     acceptance_mod = _load_script_module(
         "strategy_execution_audit_acceptance_test",
-        "strategy-execution-audit-acceptance.py",
+        "testing/strategy-execution-audit-acceptance.py",
     )
 
     with pytest.raises(ValueError, match="contract mismatch"):
@@ -41,7 +41,7 @@ def test_acceptance_script_rejects_blocker_taxonomy_drift():
 def test_replay_loader_selects_sample_gap_rows_from_acceptance_report(tmp_path: Path):
     replay_mod = _load_script_module(
         "strategy_incubation_history_replay_test",
-        "strategy-incubation-history-replay.py",
+        "testing/scenarios/strategy-incubation-history-replay.py",
     )
     report_path = tmp_path / "execution_audit_acceptance.json"
     report_path.write_text(
@@ -91,7 +91,7 @@ def test_replay_loader_selects_sample_gap_rows_from_acceptance_report(tmp_path: 
 def test_replay_acceptance_summary_recognizes_bootstrap_ready_as_sample_gap():
     replay_mod = _load_script_module(
         "strategy_incubation_history_replay_summary_test",
-        "strategy-incubation-history-replay.py",
+        "testing/scenarios/strategy-incubation-history-replay.py",
     )
 
     summary = replay_mod._summarize_acceptance(
@@ -117,7 +117,7 @@ def test_replay_acceptance_summary_recognizes_bootstrap_ready_as_sample_gap():
 def test_replay_result_summary_surfaces_gate_counts_and_strategy_acceptance():
     replay_mod = _load_script_module(
         "strategy_incubation_history_replay_result_summary_test",
-        "strategy-incubation-history-replay.py",
+        "testing/scenarios/strategy-incubation-history-replay.py",
     )
 
     summary = replay_mod._summarize_replay_result(
@@ -175,7 +175,7 @@ def test_replay_result_summary_surfaces_gate_counts_and_strategy_acceptance():
 def test_replay_script_can_copy_sqlite_database_for_shadow_replay(tmp_path: Path):
     replay_mod = _load_script_module(
         "strategy_incubation_history_replay_shadow_copy_test",
-        "strategy-incubation-history-replay.py",
+        "testing/scenarios/strategy-incubation-history-replay.py",
     )
     source_db = tmp_path / "source.sqlite3"
     shadow_db = tmp_path / "shadow.sqlite3"
@@ -198,7 +198,7 @@ def test_replay_script_can_copy_sqlite_database_for_shadow_replay(tmp_path: Path
 def test_replay_script_execute_runs_selected_sample_gap_ids(tmp_path: Path, monkeypatch, capsys):
     replay_mod = _load_script_module(
         "strategy_incubation_history_replay_execute_test",
-        "strategy-incubation-history-replay.py",
+        "testing/scenarios/strategy-incubation-history-replay.py",
     )
     report_path = tmp_path / "execution_audit_acceptance.json"
     report_path.write_text(
@@ -262,7 +262,7 @@ def test_replay_script_execute_runs_selected_sample_gap_ids(tmp_path: Path, monk
 def test_replay_script_execute_accepts_direct_strategy_ids(monkeypatch, capsys):
     replay_mod = _load_script_module(
         "strategy_incubation_history_replay_direct_execute_test",
-        "strategy-incubation-history-replay.py",
+        "testing/scenarios/strategy-incubation-history-replay.py",
     )
     calls = []
 

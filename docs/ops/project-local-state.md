@@ -34,7 +34,7 @@ source "$AIASK_PROJECT_ROOT/scripts/project_runtime.sh"
 
 Tushare 客户端在进程内接收配置。代理检查命令默认把结果写入 `config/tushare_proxy_whitelist.json`，路径相对运行目录。运行时优先使用指定的 `TUSHARE_WHITELIST_PATH`，其次读取项目内的结果，未生成时使用包内示例。
 
-仅允许项目内写入的环境中，**不要运行** `scripts/encoding/install.ps1` 和 `scripts/install_hermes_plugin.py`。前者修改 Windows 用户的 PowerShell 配置与持久环境变量，后者写入外部 Hermes 配置目录。两者均不属于项目本地部署流程。
+仅允许项目内写入的环境中，**不要运行** `scripts/encoding/install.ps1` 和 `scripts/dependencies/install_hermes_plugin.py`。前者修改 Windows 用户的 PowerShell 配置与持久环境变量，后者写入外部 Hermes 配置目录。两者均不属于项目本地部署流程。
 
 ## 迁移与检查
 

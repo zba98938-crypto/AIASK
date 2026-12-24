@@ -11,16 +11,7 @@ for _pkg in ('akshare-mcp', 'strategy-factory', 'aiask-quant-core'):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-if __package__:
-    from ._integration_paths import default_sqlite_path, default_task_board_path, ensure_runtime_dirs
-else:
-    from _integration_paths import default_sqlite_path, default_task_board_path, ensure_runtime_dirs
-
-ensure_runtime_dirs()
-DB_PATH = default_sqlite_path()
-os.environ["AKSHARE_MCP_SQLITE_PATH"] = str(DB_PATH)
-os.environ["AIASK_SQLITE_PATH"] = str(DB_PATH)
-os.environ["STRATEGY_FACTORY_TASK_BOARD_PATH"] = str(default_task_board_path())
+from aiask_quant_core.runtime_paths import resolve_sqlite_path
 
 # 加载 .env
 env_file = PROJECT_ROOT / ".env"
@@ -37,6 +28,8 @@ if env_file.exists() and not _env_discovery_off:
                 key, _, val = line.partition("=")
                 key = key.strip()
                 val = val.strip().strip('"').strip("'")
+                if key in {"AIASK_SQLITE_PATH", "AKSHARE_MCP_SQLITE_PATH", "STRATEGY_FACTORY_TASK_BOARD_PATH"}:
+                    continue
                 if key and not os.environ.get(key):
                     os.environ[key] = val
 
@@ -147,11 +140,12 @@ def resolve_stock_universe() -> tuple[list[str], str]:
 
     skipped: list[str] = []
 
-    if DB_PATH.exists():
+    db_path = resolve_sqlite_path()
+    if db_path.exists():
         try:
             from aiask_quant_core.maintenance import open_readonly
 
-            with open_readonly(DB_PATH) as conn:
+            with open_readonly(db_path) as conn:
                 rows = conn.execute(
                     "SELECT stock_code FROM stocks WHERE stock_code IS NOT NULL"
                 ).fetchall()
@@ -164,7 +158,7 @@ def resolve_stock_universe() -> tuple[list[str], str]:
         except Exception as exc:
             skipped.append(f"{UNIVERSE_SOURCE_DB}: {type(exc).__name__}: {exc}")
     else:
-        skipped.append(f"{UNIVERSE_SOURCE_DB}: {DB_PATH} does not exist")
+        skipped.append(f"{UNIVERSE_SOURCE_DB}: {db_path} does not exist")
 
     # Sina 全市场清单：本机唯一可达的完整列举来源。
     try:
@@ -219,8 +213,3 @@ def _to_ts_code(code: str) -> str:
     elif code.startswith(("4", "8")):
         return f"{code}.BJ"
     return f"{code}.SZ"
-
-
-# ─────────────────────────────────────────────────────────────────────
-# TDX 本地源同步函数（首选）
-# ─────────────────────────────────────────────────────────────────────

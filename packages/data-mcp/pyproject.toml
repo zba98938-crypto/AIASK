@@ -28,6 +28,7 @@ strategy-factory = { path = "../strategy-factory", editable = true }
 akshare-mcp = { path = "../akshare-mcp", editable = true }
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]
 pythonpath = [
     "src",
     "../akshare-mcp/src",

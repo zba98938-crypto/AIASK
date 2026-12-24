@@ -695,7 +695,7 @@ def get_north_fund(days: int = 30) -> dict:
                         "alternatives": [
                             "get_north_fund_holding(stock_code) — 季度持股快照 (EM datacenter 仍可用)",
                             "get_north_fund_top(top_n) — 北向持股排行",
-                            "scripts/backfill_north_fund_em.py — TDX 付费包/历史 dump 离线灌库",
+                            "scripts/data/backfill/backfill_north_fund_em.py — TDX 付费包/历史 dump 离线灌库",
                         ],
                         "non_blocking": True,
                     },

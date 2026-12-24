@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 START = "start_four_factories_24h.sh"
 STOP = "stop_all_factories.sh"
-RUNBOOK = "scripts/ops/runbook_catch_up_2026_10_26.sh"
+RUNBOOK = "scripts/legacy/runbooks/runbook_catch_up_2026_10_26.sh"
 SOURCE = "scripts/project_runtime.sh"
 
 
@@ -55,7 +55,7 @@ fi
 echo "command $1" >> "$OPERATIONS"
 case "$1" in
     -c) echo "$AIASK_SQLITE_PATH" ;;
-    scripts/check_score85_progress.py) echo "fake progress" ;;
+    scripts/diagnostics/check_score85_progress.py) echo "fake progress" ;;
     *) exit 19 ;;
 esac
 ''')
@@ -216,7 +216,7 @@ def test_catch_up_uses_a_unique_writable_probe(launcher):
     probe.write_text("keep this file")
     check = launch(RUNBOOK)
     assert check.returncode != 0 and "daily sync exited" in check.stdout
-    assert "command scripts/free_data_daily_sync.py" in operations.read_text()
+    assert "command scripts/data/sync/free_data_daily_sync.py" in operations.read_text()
     assert list(directory.iterdir()) == [probe] and probe.read_text() == "keep this file"
 
 

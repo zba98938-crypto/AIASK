@@ -63,12 +63,12 @@ conflict with the tree.
 > been applied. The 116 `/v1/tools` count remains the 2026-10-20 measurement and
 > was not rechecked in this run.
 >
-> Reproduce progress/label counts with `scripts/check_score85_progress.py --json`.
+> Reproduce progress/label counts with `scripts/diagnostics/check_score85_progress.py --json`.
 > Reproduce the read-only data counts using Python's SQLite URI with
 > `mode=ro`, e.g. `SELECT substr(time,1,10), COUNT(*) FROM kline_1d GROUP BY 1
 > ORDER BY 1 DESC LIMIT 10`; do not import the MCP server for a read-only audit.
 >
-> The readiness gate (`scripts/aiask_readiness.py`) now reports two
+> The readiness gate (`scripts/diagnostics/aiask_readiness.py`) now reports two
 > explicitly separated verdicts:
 >
 > - `summary.environment_ready` / `product.backend_ready` — **environment
@@ -95,7 +95,7 @@ conflict with the tree.
 > is **history, not current state**. Read the rest with these corrections:
 >
 > - The `integrations/aiask/**` paths are now relative to this repository root.
->   The readiness gate is `python scripts/aiask_readiness.py --json`; add
+>   The readiness gate is `python scripts/diagnostics/aiask_readiness.py --json`; add
 >   `--strict` to exit non-zero on a critical failure.
 > - `docs/AIASK_HERMES_FINANCE_EDITION.md` and
 >   `AIASK_FINANCE_AGENT_COMPLETION_AUDIT.md` are host-owned files that are not
@@ -226,7 +226,7 @@ Readiness no longer treats a missing frontend as a product blocker.
 
 ## Authoritative gates
 
-1. `python integrations/aiask/scripts/aiask_readiness.py --venv-python "$AIASK_VENV_PYTHON" --json`
+1. `python integrations/aiask/scripts/diagnostics/aiask_readiness.py --venv-python "$AIASK_VENV_PYTHON" --json`
 2. `AIASK_FINANCE_AGENT_COMPLETION_AUDIT.md` (repo root)
 3. `integrations/aiask/docs/architecture/runtime-boundary.json`
 

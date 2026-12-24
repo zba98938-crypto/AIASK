@@ -4,11 +4,10 @@ seed 因子（如 factor_memory_seed_momentum）和经典因子（momentum）本
 但策略工厂查询的是经典名称。本脚本将 seed 因子的 60 天 IC 历史复制到经典因子名下。
 
 Usage:
-    python scripts/backfill_classic_factor_ic.py
+    python scripts/data/backfill/backfill_classic_factor_ic.py
 """
 
 import asyncio
-import os
 import sys
 from pathlib import Path
 import logging
@@ -16,14 +15,10 @@ import logging
 logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages" / "akshare-mcp" / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+from _integration_paths import inject_source_paths
 
-env_path = ROOT / ".env"
-for line in env_path.read_text().splitlines():
-    line = line.strip()
-    if line and not line.startswith("#") and "=" in line:
-        key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip())
+inject_source_paths(ROOT)
 
 # Mapping: classic factor name → seed factor name
 CLASSIC_TO_SEED = {
@@ -37,6 +32,9 @@ CLASSIC_TO_SEED = {
 
 
 async def main():
+    from akshare_mcp.env_loader import load_mcp_env
+
+    load_mcp_env()
     from akshare_mcp.storage.sqlite import get_db
 
     db = get_db()
@@ -85,7 +83,7 @@ async def main():
                     )
                     inserted += 1
                 except Exception as _swallowed:
-                    logger.warning("scripts/backfill_classic_factor_ic.py:85: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("scripts/data/backfill/backfill_classic_factor_ic.py:85: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass  # Duplicate, skip
 
             total_inserted += inserted

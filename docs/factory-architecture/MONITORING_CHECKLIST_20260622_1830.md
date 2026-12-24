@@ -109,7 +109,7 @@ grep "completed" logs/three_factories/incubation_factory.log | tail -5
 ### 立即验证（18:50）
 ```bash
 # 快速检查
-python scripts/factories/daily_check.py
+python scripts/diagnostics/factories/daily_check.py
 
 # 应该看到：
 # formal_incubation: > 0  ⭐
@@ -118,7 +118,7 @@ python scripts/factories/daily_check.py
 ### 详细验证
 ```bash
 # 检查转正数量
-python scripts/factories/diagnose_formal_simple.py
+python scripts/diagnostics/factories/diagnose_formal_simple.py
 
 # 应该看到：
 # formal_incubation: X 个（X > 0）
@@ -181,7 +181,7 @@ grep "bootstrap_pending" logs/three_factories/incubation_factory_catchup.log
 ### 问题 3: Promoted = 0
 ```bash
 # 诊断
-python scripts/factories/diagnose_formal_blockers.py
+python scripts/ops/factories/diagnose_formal_blockers.py
 
 # 可能原因
 - 样本量不足（< 3）

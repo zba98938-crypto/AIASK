@@ -3,6 +3,7 @@
 > 来源: https://help.tdx.com.cn/quant
 > 爬取时间: 2026-05-05 11:16:53
 > 总页面数: 90
+> 本地索引按正文列出；12 条仅锚点不同的抓取记录并入已有正文，不另外生成文件。
 
 ---
 
@@ -13,17 +14,6 @@
 - [1. 安装通达信终端](mindoc-1cfsjkbf8f3is_mindoc-1d00kk3jsibbc.md) — 2185 字符
 - [步骤分解](mindoc-1cfsjkbf8f3is_mindoc-1cv7o3nje2gu8.md) — 3851 字符
 - [TdxQuant 简介](mindoc-1cfsjkbf8f3is.md) — 2448 字符
-- [安装Python及VSCode等开发环境](mindoc-1cfsjkbf8f3is_mindoc-1d00970eq1rtc.html__1-安装-python-环境.md) — 2332 字符
-- [安装Python及VSCode等开发环境](mindoc-1cfsjkbf8f3is_mindoc-1d00970eq1rtc.html__2-安装ide-建议vscode_pycharm或trae.md) — 2347 字符
-- [安装Python及VSCode等开发环境](mindoc-1cfsjkbf8f3is_mindoc-1d00970eq1rtc.html__3-用户py的文件位置.md) — 2329 字符
-- [1. 安装通达信终端](mindoc-1cfsjkbf8f3is_mindoc-1d00kk3jsibbc.html__2-2-使用vscode编辑新文件.md) — 2204 字符
-- [1. 安装通达信终端](mindoc-1cfsjkbf8f3is_mindoc-1d00kk3jsibbc.html__1-3-系统-盘后数据下载.md) — 2200 字符
-- [1. 安装通达信终端](mindoc-1cfsjkbf8f3is_mindoc-1d00kk3jsibbc.html__1-1-下载地址.md) — 2195 字符
-- [1. 安装通达信终端](mindoc-1cfsjkbf8f3is_mindoc-1d00kk3jsibbc.html__1-2-登录通达信客户端.md) — 2199 字符
-- [1. 安装通达信终端](mindoc-1cfsjkbf8f3is_mindoc-1d00kk3jsibbc.html__2-1-使用vscode运行py.md) — 2203 字符
-- [步骤分解](mindoc-1cfsjkbf8f3is_mindoc-1cv7o3nje2gu8.html_第一步-客户端新增自定义板块.md) — 3866 字符
-- [步骤分解](mindoc-1cfsjkbf8f3is_mindoc-1cv7o3nje2gu8.html_第二步-在vscode里面运行以下python代码.md) — 3877 字符
-- [步骤分解](mindoc-1cfsjkbf8f3is_mindoc-1cv7o3nje2gu8.html_结果示例.md) — 3856 字符
 
 ## 通用函数
 
@@ -119,7 +109,6 @@
 ## 回测及模拟交易
 
 - [什么是量化交易](mindoc-1h12t4q6fg29o.md) — 4315 字符
-- [什么是量化交易](mindoc-1h12t4q6fg29o.html_什么是量化交易.md) — 4323 字符
 
 ## 场景化示例
 

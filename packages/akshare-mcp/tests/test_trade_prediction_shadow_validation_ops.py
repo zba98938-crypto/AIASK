@@ -101,6 +101,13 @@ def test_shadow_defaults_use_external_runtime_home(monkeypatch, tmp_path: Path) 
     assert module.REPO_ROOT not in module.DEFAULT_SHADOW_DB.parents
     assert module.REPO_ROOT not in module.DEFAULT_REPORT_ROOT.parents
 
+    other = tmp_path / "other"
+    monkeypatch.setenv("AIASK_RUNTIME_HOME", str(other))
+    args = module.build_parser().parse_args(["status"])
+    assert Path(args.shadow_db) == module.resolve_shadow_db() == other / "data/validation/trade_prediction_shadow.sqlite3"
+    assert Path(args.report_root) == other / "reports/ops/trade_prediction_shadow"
+    assert not other.exists()
+
 
 def test_shadow_copy_refuses_to_overwrite_source_db(tmp_path: Path) -> None:
     module = _load_module()

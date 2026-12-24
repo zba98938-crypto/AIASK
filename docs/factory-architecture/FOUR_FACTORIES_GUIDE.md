@@ -318,10 +318,10 @@ tail -f logs/three_factories/*.log
 ### 每日检查命令
 ```bash
 # 快速健康检查
-python scripts/factories/daily_check.py
+python scripts/diagnostics/factories/daily_check.py
 
 # 完整监控仪表板
-python scripts/factories/dashboard_full_monitor.py
+python scripts/diagnostics/factories/dashboard_full_monitor.py
 ```
 
 ---
@@ -336,7 +336,7 @@ python scripts/factories/dashboard_full_monitor.py
 ### 2-3 天
 - formal 策略加速转正
 - **预期**: formal_incubation > 50
-- 监控: `python scripts/factories/daily_check.py`
+- 监控: `python scripts/diagnostics/factories/daily_check.py`
 
 ### 5 天
 - formal 策略验证稳定

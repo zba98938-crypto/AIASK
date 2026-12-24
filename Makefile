@@ -1,4 +1,4 @@
-.PHONY: check bootstrap verify-prefix test smoke code-graph
+.PHONY: check bootstrap verify-prefix test test-root test-order smoke code-graph
 
 PY ?= /opt/miniconda3/envs/aiask/bin/python
 
@@ -30,6 +30,22 @@ test:
 	@set -e; for package in agent aiask-quant-core finance-mcp-servers strategy-factory akshare-mcp aiask-skills data-mcp reference-host; do \
 		(cd packages/$$package && "$(PY)" -B -m pytest -p no:cacheprovider -q tests); \
 	done
+
+test-root: check
+	"$(PY)" -B -m pytest -p no:cacheprovider --collect-only -q
+	$(MAKE) test-order
+	"$(PY)" -B -m pytest -p no:cacheprovider -q
+
+# Exercise both first-import orders in fresh interpreters: the sync helpers
+# must not cache or overwrite another caller's runtime or task-board path.
+test-order:
+	@set -eu; \
+	a='packages/akshare-mcp/tests/test_kline_serves_from_db.py::TestBoardLimits::test_the_limit_is_board_specific'; \
+	b='packages/akshare-mcp/tests/test_provider_local_files.py::test_sync_and_report_clients_share_the_explicit_configuration'; \
+	c='packages/aiask-quant-core/tests/test_readonly_diagnostics.py::test_readers_do_not_open_a_shortened_filename[_shadow_common]'; \
+	d='packages/akshare-mcp/tests/test_trade_prediction_shadow_validation_ops.py::test_shadow_defaults_use_external_runtime_home'; \
+	"$(PY)" -B -m pytest -p no:cacheprovider -q "$$a" "$$b" "$$c" "$$d"; \
+	"$(PY)" -B -m pytest -p no:cacheprovider -q "$$d" "$$c" "$$b" "$$a"
 
 smoke:
 	curl -fsS http://127.0.0.1:$${AIASK_AGENT_PORT:-8765}/health

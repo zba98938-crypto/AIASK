@@ -20,10 +20,10 @@ middle/small order split, so those columns stay empty and the report says so.
 
 Usage::
 
-    python scripts/sync_market_fundamentals.py                      # report only
-    python scripts/sync_market_fundamentals.py --apply
-    python scripts/sync_market_fundamentals.py --apply --what calendar,blocks
-    python scripts/sync_market_fundamentals.py --apply --financial-years 3
+    python scripts/data/sync/sync_market_fundamentals.py                      # report only
+    python scripts/data/sync/sync_market_fundamentals.py --apply
+    python scripts/data/sync/sync_market_fundamentals.py --apply --what calendar,blocks
+    python scripts/data/sync/sync_market_fundamentals.py --apply --financial-years 3
 """
 
 from __future__ import annotations
@@ -44,10 +44,7 @@ for _rel in ("packages/akshare-mcp/src", "packages/aiask-quant-core/src", "packa
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-if __package__:
-    from ._db_sync_common import DB_PATH
-else:
-    from _db_sync_common import DB_PATH
+from aiask_quant_core.runtime_paths import resolve_sqlite_path  # noqa: E402
 from akshare_mcp.data_source.eastmoney_datacenter import fetch_report  # noqa: E402
 
 from akshare_mcp.services.market_data_sync.kline_change_pct import (  # noqa: E402
@@ -877,7 +874,8 @@ def main(argv: list[str] | None = None) -> int:
     chosen = _selected(args.what)
     reports: list[dict[str, Any]] = []
 
-    with contextlib.closing(sqlite3.connect(str(DB_PATH))) as conn:
+    db_path = resolve_sqlite_path()
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
         if "calendar" in chosen:
             reports.append(sync_calendar(conn, apply=args.apply))
         if "kline_change_pct" in chosen:
@@ -901,7 +899,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"applied": bool(args.apply), "reports": reports}, ensure_ascii=False, indent=2, default=str))
         return 0
 
-    print(f"sqlite : {DB_PATH}")
+    print(f"sqlite : {db_path}")
     print(f"mode   : {'apply' if args.apply else 'report only'}")
     print()
     for item in reports:

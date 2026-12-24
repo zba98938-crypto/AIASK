@@ -25,6 +25,7 @@ build-backend = "hatchling.build"
 packages = ["src/strategy_factory"]
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
 pythonpath = [
     "src",

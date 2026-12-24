@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def load_script(name):
-    spec = importlib.util.spec_from_file_location(f"audit_{name}", ROOT / "scripts/factories" / f"{name}.py")
+    spec = importlib.util.spec_from_file_location(f"audit_{name}", ROOT / "scripts/monitoring" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)

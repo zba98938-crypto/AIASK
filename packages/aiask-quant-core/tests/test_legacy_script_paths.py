@@ -32,7 +32,7 @@ def project(tmp_path, monkeypatch):
         yield root
 
 
-@pytest.mark.parametrize("script", ["check_hitrate_evidence_gates.py", "check_prediction_outcome_backlog.py"])
+@pytest.mark.parametrize("script", ["diagnostics/check_hitrate_evidence_gates.py", "ops/maintenance/check_prediction_outcome_backlog.py"])
 def test_missing_database_diagnostics_report_project_default_without_creating_it(project, script):
     main = runpy.run_path(str(SCRIPTS / script))["main"]
     expected = project / "private/data/db/akshare_mcp.sqlite3"
@@ -43,13 +43,13 @@ def test_missing_database_diagnostics_report_project_default_without_creating_it
 
 
 def test_matrix_preview_respects_selected_runtime_without_an_override(project):
-    runpy.run_path(str(SCRIPTS / "run_matrix_planner_dryrun.py"))
+    runpy.run_path(str(SCRIPTS / "testing/scenarios/run_matrix_planner_dryrun.py"))
     assert resolve_sqlite_path() == project / "private/data/db/akshare_mcp.sqlite3"
 
 
 def test_replay_and_gate_audit_prefer_project_relative_primary_over_alias(project, monkeypatch):
-    replay = runpy.run_path(str(SCRIPTS / "strategy-incubation-history-replay.py"))
-    audit = runpy.run_path(str(SCRIPTS / "audit_gate3_statistical_metrics.py"))
+    replay = runpy.run_path(str(SCRIPTS / "testing/scenarios/strategy-incubation-history-replay.py"))
+    audit = runpy.run_path(str(SCRIPTS / "monitoring/audit_gate3_statistical_metrics.py"))
     assert replay["_resolve_default_source_db"](project) == project / "private/data/db/akshare_mcp.sqlite3"
     monkeypatch.setenv("AIASK_SQLITE_PATH", "primary.sqlite3")
     monkeypatch.setenv("AKSHARE_MCP_SQLITE_PATH", "alternate.sqlite3")
@@ -58,7 +58,7 @@ def test_replay_and_gate_audit_prefer_project_relative_primary_over_alias(projec
 
 
 def test_theme_seed_writes_only_the_selected_database(project, monkeypatch):
-    seed = runpy.run_path(str(SCRIPTS / "seed_strategy_factory_theme_graph.py"))["seed"]
+    seed = runpy.run_path(str(SCRIPTS / "ops/maintenance/seed_strategy_factory_theme_graph.py"))["seed"]
     monkeypatch.setenv("AIASK_SQLITE_PATH", "primary.sqlite3")
     monkeypatch.setenv("AKSHARE_MCP_SQLITE_PATH", "alternate.sqlite3")
     primary = project / "primary.sqlite3"
@@ -102,7 +102,7 @@ def test_legacy_scripts_select_project_db_before_starting_any_job(project, monke
     monkeypatch.setattr(sqlite3, "connect", stop_at_connect)
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: pytest.fail("spawn before path check"))
     with pytest.raises(DatabaseSelected) as reached:
-        namespace = runpy.run_path(str(SCRIPTS / "dev_v1_ops" / script))
+        namespace = runpy.run_path(str(SCRIPTS / "legacy/dev_v1_ops" / script))
         if "db_paper_snapshot" in namespace:
             namespace["db_paper_snapshot"]()
         else:
@@ -114,7 +114,7 @@ def test_legacy_scripts_select_project_db_before_starting_any_job(project, monke
 def test_replay_bootstrap_uses_moved_scenario_checkout_root(project, monkeypatch):
     from strategy_factory import runtime_bootstrap
 
-    replay = runpy.run_path(str(SCRIPTS / "strategy-incubation-history-replay.py"))
+    replay = runpy.run_path(str(SCRIPTS / "testing/scenarios/strategy-incubation-history-replay.py"))
     captured = {}
     monkeypatch.setattr(runtime_bootstrap, "ensure_factory_runtime", lambda **kwargs: captured.update(kwargs))
 

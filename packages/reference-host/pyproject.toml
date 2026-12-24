@@ -21,4 +21,5 @@ strategy-factory = { path = "../strategy-factory", editable = true }
 aiask-skills = { path = "../aiask-skills", editable = true }
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]
 pythonpath = ["src", "../strategy-factory/src", "../aiask-quant-core/src", "../aiask-skills/src"]

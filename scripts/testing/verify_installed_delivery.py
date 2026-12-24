@@ -294,6 +294,19 @@ def installed_inventory():
           for name in ("app_core", "ledger", "market", "vector")),
     ))
 
+    from importlib.resources import files
+    from aiask_quant_core.storage.sqlite.schema_app_core import migration_scripts
+    from aiask_quant_core.storage.sqlite.schema_audit import file_errors, load_manifest
+
+    manifest = load_manifest("app_core")
+    migrations = migration_scripts()
+    require(manifest and not file_errors(migrations, manifest), "installed migration files differ from the reviewed manifest")
+    legacy = files("akshare_mcp.storage.sqlite.app_core_migrations")
+    for key, sql in migrations.items():
+        resource = f"aiask_quant_core/storage/sqlite/app_core_migrations/{key}.sql"
+        require(legacy.joinpath(f"{key}.sql").read_text(encoding="utf-8") == sql, f"legacy migration mismatch: {key}")
+        resources[resource] = manifest[key]["sha256"]
+
     from aiask_reference_host.host import ReferenceHost
     from aiask_skills import bundle_path
 

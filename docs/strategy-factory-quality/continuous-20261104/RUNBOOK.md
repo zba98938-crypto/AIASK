@@ -9,7 +9,7 @@
 ## 运行起点与所有权
 
 - 实际四子进程启动：**2026-11-04 14:37:42 +08:00**。最早 24 小时时点为 **2026-11-05 14:37:42 +08:00**；若中间停机，必须记录缺口并重新核对连续覆盖，不按墙钟直接结项。
-- 主配置和 PID：[`session.json`](session.json)。以操作系统 PID、完整命令、PPID 与新心跳核实状态，不能只相信此文件。
+- 主配置和 PID：`session.json`（会话本地文件，未随仓库分发）。以操作系统 PID、完整命令、PPID 与新心跳核实状态，不能只相信此文件。
 - supervisor 当前由已授权工作区执行器启动为独立后台进程。它负责四个子进程退出后的 30 秒重启。主监督进程、SignalTracker、observer 的故障由本聊天每 15 分钟的 heartbeat 检查处理。
 - launchd 启动 Python 时停在解释器 `os_listdir/open` 初始化，尚未进入工厂代码。已撤下该两项 launchd job，停掉挂起 PID。目录中的 `.plist` 是尝试记录，**不是仍在运行的服务配置**。
 - 仅 `com.aiask.keep-awake.continuous-quality` launchd 服务保持运行，使用 `caffeinate -i -s` 保持本次持续任务所需的唤醒状态。目标完成或用户停止后应清理它。
@@ -30,10 +30,10 @@
 日志目录：`/Users/mac/.aiask/logs/four_runtime_supervisor`。observer 状态：`/Users/mac/.aiask/run/continuous-20261104-observer.state.json`。
 
 - [`CURRENT.md`](CURRENT.md)：逐轮质量审查，自动刷新。
-- [`candidates.json`](candidates.json)：本会话提交候选、实际策略参数和最新前向/执行证据。
+- `candidates.json`（会话本地文件，未随仓库分发）：本会话提交候选、实际策略参数和最新前向/执行证据。
 - `runs/`：逐轮持久化产物归档。
-- [`baseline.json`](baseline.json)：运行前基线，策略工厂 rowid=1485。
-- [`first-cycle-evidence.json`](first-cycle-evidence.json)：四工厂首轮实际业务证据。
+- `baseline.json`（会话本地文件，未随仓库分发）：运行前基线，策略工厂 rowid=1485。
+- `first-cycle-evidence.json`（会话本地文件，未随仓库分发）：四工厂首轮实际业务证据。
 - 运行前 SQLite 一致性备份：`/Users/mac/.aiask/backups/four-factory-continuous-20261104.sqlite3`。
 
 ## 首轮质量结论

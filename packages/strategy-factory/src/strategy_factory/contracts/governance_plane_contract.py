@@ -194,18 +194,6 @@ def _candidate_field_provenance_summary(candidate: dict[str, Any]) -> dict[str, 
     )
 
 
-def _candidate_family(candidate: dict[str, Any]) -> str:
-    payload = dict(candidate or {})
-    params = dict(payload.get("params") or {})
-    candidate_provenance = dict(payload.get("candidate_provenance") or params.get("candidate_provenance") or {})
-    return _normalized_text(
-        candidate_provenance.get("candidate_family")
-        or payload.get("candidate_family")
-        or params.get("candidate_family")
-        or payload.get("strategy_type")
-    )
-
-
 def _candidate_artifact_ids(candidate: dict[str, Any]) -> list[str]:
     payload = dict(candidate or {})
     params = dict(payload.get("params") or {})
@@ -393,6 +381,7 @@ def _committee_decision(item: dict[str, Any]) -> str:
 
 
 def _candidate_family(item: dict[str, Any]) -> str:
+    """Count recorded families as submitted, preserving case and top-level precedence."""
     payload = dict(item or {})
     candidate_provenance = dict(payload.get("candidate_provenance") or {})
     quality_summary = dict(payload.get("quality_summary") or {})

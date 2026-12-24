@@ -33,9 +33,9 @@
 
 Usage::
 
-    /opt/miniconda3/envs/aiask/bin/python scripts/backfill_hitrate_stuck_outcomes.py
-    /opt/miniconda3/envs/aiask/bin/python scripts/backfill_hitrate_stuck_outcomes.py --dry-run
-    /opt/miniconda3/envs/aiask/bin/python scripts/backfill_hitrate_stuck_outcomes.py --db path --limit 200
+    /opt/miniconda3/envs/aiask/bin/python scripts/data/backfill/backfill_hitrate_stuck_outcomes.py
+    /opt/miniconda3/envs/aiask/bin/python scripts/data/backfill/backfill_hitrate_stuck_outcomes.py --dry-run
+    /opt/miniconda3/envs/aiask/bin/python scripts/data/backfill/backfill_hitrate_stuck_outcomes.py --db path --limit 200
 """
 
 from __future__ import annotations

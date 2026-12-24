@@ -8,7 +8,8 @@ Latest dated measurement (2026-11-04): daily bars reach 2026-11-03 (5,574 codes;
 completeness still partial). Stored real-time quotes remain at 2026-10-18 and
 fund-flow completeness at 2026-10-16. See the
 [current capability review](reviews/项目能力与四工厂审查-当前结论-2026-11-04.md)
-and [read-only SQL evidence](strategy-factory-quality/continuous-20261104/evidence/current-capability-data.json).
+and the [quality archive](strategy-factory-quality/README.md). The private SQL
+snapshot `current-capability-data.json` is not part of this checkout.
 The 2026-10-29 section below is retained as a historical measurement.
 
 ## Runtime and paper-evidence state (measured 2026-10-29)
@@ -174,15 +175,15 @@ Reports already registered in code but not yet consumed are in
 
 ```bash
 # listing + market cap + industry (about 1 minute)
-python scripts/sync_market_universe.py --apply --with-industry
+python scripts/data/sync/sync_market_universe.py --apply --with-industry
 
 # daily klines, whole market
-python scripts/free_data_daily_sync.py --universe db --concurrency 4 \
+python scripts/data/sync/free_data_daily_sync.py --universe db --concurrency 4 \
   --skip-sector --skip-north --skip-ic --skip-factor-pool
 
 # calendar, financials, board membership, fund flow, dragon-tiger
-python scripts/sync_market_fundamentals.py --apply --what all
-python scripts/sync_market_fundamentals.py              # report only, writes nothing
+python scripts/data/sync/sync_market_fundamentals.py --apply --what all
+python scripts/data/sync/sync_market_fundamentals.py              # report only, writes nothing
 ```
 
 ## 5. Verified as *not* usable
@@ -247,12 +248,12 @@ PY
 
 ## 7. Channels: what is redundant, and how that was established
 
-`scripts/check_data_source_channels.py` probes every candidate for a category, then
+`scripts/data/probes/check_data_source_channels.py` probes every candidate for a category, then
 cross-checks them **against each other on a settled bar**. Re-run it after a
 provider change, and before trusting any new channel.
 
 ```
-$ python scripts/check_data_source_channels.py
+$ python scripts/data/probes/check_data_source_channels.py
 [kline_daily]        working=3  agreement=agree on 2026-10-15 (settled)
     sina 0.10s | eastmoney.push2his 0.11s | tencent 0.16s
 [kline_index_daily]  working=2  agreement=agree on 2026-10-15 (~0.004 apart, relative 1e-06)
@@ -269,11 +270,11 @@ like TLS. Fixing the hostname restored a fallback that had been dead for every c
 
 ### The history was checked against a second vendor, not just assumed
 
-`scripts/check_kline_history_agreement.py` samples symbols across all four markets
+`scripts/data/probes/check_kline_history_agreement.py` samples symbols across all four markets
 and compares stored bars against East money on the dates they share:
 
 ```
-$ python scripts/check_kline_history_agreement.py --sample 400
+$ python scripts/data/probes/check_kline_history_agreement.py --sample 400
   400 sampled, 0 unreachable
   bars compared            : 121,650
   close agreement          : 100.0000%
@@ -370,7 +371,7 @@ Checked that way, the stored column equals the report field exactly:
 series is monotone across the year, which is the shape of a cumulative figure, and
 `ROEJQTZ = -68.29%` reconciles with it: ``10.28 × (1 - 0.6829) = 3.26``.
 
-`scripts/check_financials_agreement.py` compares those stored values against Sina.
+`scripts/data/probes/check_financials_agreement.py` compares those stored values against Sina.
 Two bugs in that tool had produced an earlier, much worse verdict:
 
 * the stored-side query was pinned to ``>= '2025-01-01'``, so ``--year 2024``
@@ -498,16 +499,16 @@ same rules, because the previous versions did not:
    leaves the table populated and *still unreadable* — which is exactly what the
    first attempt at the margin sync produced: 38 rows written, and
    `get_margin_market_history()` returned zero. `_register_completeness()` in
-   `scripts/sync_market_fundamentals.py` now writes the registry alongside the
+   `scripts/data/sync/sync_market_fundamentals.py` now writes the registry alongside the
    data, with the limitations in `detail` where the reader passes them through.
 
 ## 9. Verification snapshot (2026-10-16)
 
 ```bash
-python scripts/aiask_readiness.py --strict                # ready: True, 0 critical
-python scripts/check_silent_exception_swallows.py         # 0 pass / 0 continue / 0 return-zeroish
-python scripts/sync_market_universe.py --with-industry    # coverage + source
-python scripts/sync_market_fundamentals.py                # per-category report
+python scripts/diagnostics/aiask_readiness.py --strict                # ready: True, 0 critical
+python scripts/testing/check_silent_exception_swallows.py         # 0 pass / 0 continue / 0 return-zeroish
+python scripts/data/sync/sync_market_universe.py --with-industry    # coverage + source
+python scripts/data/sync/sync_market_fundamentals.py                # per-category report
 ```
 
 | Table | Rows | Codes | Range |

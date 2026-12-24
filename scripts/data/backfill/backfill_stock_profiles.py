@@ -1,8 +1,8 @@
 """PR-S18 / PR-S22 全量回填脚本：把 stock_profile_embeddings 写满。
 
 用法：
-    python scripts/backfill_stock_profiles.py --limit 50 --dry-run    # 试跑
-    python scripts/backfill_stock_profiles.py --limit 6000           # 全量
+    python scripts/data/backfill/backfill_stock_profiles.py --limit 50 --dry-run    # 试跑
+    python scripts/data/backfill/backfill_stock_profiles.py --limit 6000           # 全量
 
 环境：使用 AIASK_SQLITE_PATH / AKSHARE_MCP_SQLITE_PATH，默认在 AIASK_RUNTIME_HOME/data/db/akshare_mcp.sqlite3。
 脚本会自动按 list_stock_universe 的过滤规则跳过北交所/B 股/老三板。
@@ -20,6 +20,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC_PATHS = [
+    ROOT / "scripts",
+    ROOT / "packages" / "aiask-quant-core" / "src",
     ROOT / "packages" / "akshare-mcp" / "src",
     ROOT / "packages" / "strategy-factory" / "src",
 ]

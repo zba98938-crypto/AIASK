@@ -30,6 +30,18 @@
 3. 因子、孵化、市场事件与 SignalTracker 的构造器可显式接收 `providers`。只登记本实例拥有的清理回调，退出时等待调度器关闭或依赖对象的 `aclose()`。旧宿主可通过兼容注册入口提供默认值，装配时读取快照。行为示例见[双宿主隔离测试](../../packages/strategy-factory/tests/test_runtime_dependency_isolation.py)。
 4. [默认引导](../../packages/strategy-factory/src/strategy_factory/runtime/default_bootstrap.py)支持环境变量 `AIASK_STRATEGY_FACTORY_RUNTIME_CONFIGURATOR`，格式为 `模块:函数`。显式指定无法加载的提供方应报错。独立模式可使用本地 SQLite，缺少行情、研究或执行能力时应保留失败、跳过或降级原因。看到 `standalone_no_data_provider` 时不能推断真实数据任务已完成，也不能据此认定数据库只读。
 
+## 实现入口和职责
+
+| 调用入口 | 内部实现与保留边界 |
+|---|---|
+| [回测筛选](../../packages/strategy-factory/src/strategy_factory/application/backtest_filter.py) | 同目录的 backtest_targets、backtest_trades、backtest_portfolio、backtest_events 和 backtest_report 分别负责目标、成交、组合、事件与展示。筛选器保持调用顺序与公开入口。 |
+| [预算反馈](../../packages/strategy-factory/src/strategy_factory/application/_budget_feedback.py) | [budget](../../packages/strategy-factory/src/strategy_factory/application/budget/) 处理输入、作用范围、评分、控制与解析；显式池、事件和标的池沿用原优先级。 |
+| [生命周期报告](../../packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/reporting.py) | 指标、质量面板、近轮诊断、孵化阻塞和轮次契约分别计算；报告保留原字段和缺失值语义。 |
+| [孵化](../../packages/akshare-mcp/src/akshare_mcp/services/incubation.py) | 信号、结算、指标、回放由同目录的 _incubation_* 模块实现。账户绑定、下单和强平继续通过原服务编排，结算使用调用者的账本。 |
+| [Agent HTTP](../../packages/agent/src/aiask_agent/app/composition.py) 与 [备用服务](../../packages/agent/src/aiask_agent/fallback_server.py) | 两者使用同一资源装配入口。备用服务按请求绑定运行时，响应、请求策略、目录及历史查询分别维护，写操作仍走原鉴权与审计。 |
+
+**研究复现**　策略工厂和量化核心的源码路径及内容参与样本外执行标识。即使固定样本的计算结果相同，旧登记也不能改用新标识重放。保留原版本环境和源码；新研究按新版本登记。没有历史运行数据时不能据此恢复旧观察期或证明策略收益。
+
 ## 四个运行体和伴随服务
 
 以下模块可通过所选解释器的 `-m` 入口调用。表内的单轮参数可能写入数据库、联网或使用付费模型。只需核对命令计划时，使用[快速开始](../../README.md)给出的 supervisor 预演。

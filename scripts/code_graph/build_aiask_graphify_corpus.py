@@ -2,6 +2,7 @@ import argparse
 import json
 import shutil
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 import logging
@@ -12,34 +13,27 @@ from _integration_paths import project_path
 logger = logging.getLogger(__name__)
 
 
-INCLUDE_PATHS = (
-    "AGENT.md",
-    "Makefile",
-    "pytest.ini",
-    "run_all_factories.py",
-    "run_strategy_factory.py",
-    "run_factor_mining_factory.py",
-    "run_incubation_factory.py",
-    "run_signal_tracker.py",
-    "packages/agent/pyproject.toml",
-    "packages/agent/src",
-    "packages/agent/tests",
-    "packages/akshare-mcp/pyproject.toml",
-    "packages/akshare-mcp/src/akshare_mcp",
-    "packages/akshare-mcp/tests",
-    "packages/strategy-factory/pyproject.toml",
-    "packages/strategy-factory/src",
-    "packages/strategy-factory/tests",
-    "packages/aiask-quant-core/pyproject.toml",
-    "packages/aiask-quant-core/src",
-    "docs/README.md",
-    "docs/architecture",
-    "docs/plans",
-    "docs/event-driven",
-    "docs/factor-mining",
-    "docs/incubation-factory",
-    "docs/strategy-factory",
-)
+def _include_paths(workspace: Path) -> list[str]:
+    """Follow the installation manifest, including commands outside package src/."""
+    paths = [
+        "CLAUDE.md", "README.md", "Makefile", "pyproject.toml", "pytest.ini", "conftest.py",
+        "scripts", "tools", "deploy", "docs/README.md", "docs/architecture", "docs/ops",
+        "docs/specs", "docs/factory-architecture", "docs/superpowers/plans",
+    ]
+    paths.extend(p.name for p in sorted(workspace.glob("*.sh")))
+    manifest = workspace / "pyproject.toml"
+    if manifest.is_file():
+        config = tomllib.loads(manifest.read_text(encoding="utf-8"))
+        for package in config.get("tool", {}).get("hermes-aiask", {}).get("package_order", []):
+            if Path(package).parent != Path("packages") or Path(package).name == "..":
+                raise ValueError(f"Invalid package path: {package}")
+            base = workspace / package
+            paths.extend(f"{package}/{item}" for item in ("pyproject.toml", "src", "tests"))
+            if (base / "scripts").is_dir():
+                paths.append(f"{package}/scripts")
+            paths.extend(p.relative_to(workspace).as_posix() for p in sorted(base.glob("*.py")))
+    return paths
+
 
 ALLOWED_SUFFIXES = {
     ".cfg",
@@ -52,6 +46,9 @@ ALLOWED_SUFFIXES = {
     ".md",
     ".mjs",
     ".py",
+    ".ps1",
+    ".sh",
+    ".sql",
     ".rs",
     ".toml",
     ".ts",
@@ -121,8 +118,10 @@ def _assert_safe_clean_target(target: Path, workspace: Path) -> None:
         raise ValueError(f"Refusing to clean unsafe output directory: {resolved}")
     if _is_inside(resolved, workspace):
         rel = resolved.relative_to(workspace)
-        if len(rel.parts) < 2 or rel.parts[0] != "reports":
-            raise ValueError(f"Refusing to clean workspace directory outside reports/*: {resolved}")
+        marker = resolved / "CORPUS_MANIFEST.json"
+        if (len(rel.parts) < 2 or rel.parts[0] != "reports" or not marker.is_file()
+                or marker.is_symlink() or json.loads(marker.read_text(encoding="utf-8")).get("corpus") != str(resolved)):
+            raise ValueError(f"Refusing to clean an unmanaged corpus: {resolved}")
         return
     raise ValueError(f"Refusing to clean output outside workspace reports: {resolved}")
 
@@ -130,11 +129,14 @@ def _assert_safe_clean_target(target: Path, workspace: Path) -> None:
 def _is_allowed_file(path: Path, workspace: Path) -> bool:
     if path.is_symlink() or not path.is_file():
         return False
-    if any(part in EXCLUDED_DIR_NAMES for part in path.relative_to(workspace).parts[:-1]):
+    parts = path.relative_to(workspace).parts
+    # scripts/data is source code, unlike generated data directories elsewhere.
+    dirs = parts[2:-1] if parts[:2] == ("scripts", "data") else parts[:-1]
+    if any(part in EXCLUDED_DIR_NAMES for part in dirs):
         return False
     if path.name.startswith(EXCLUDED_FILE_PREFIXES):
         return False
-    if path.suffix.lower() not in ALLOWED_SUFFIXES:
+    if path.name != "Makefile" and path.suffix.lower() not in ALLOWED_SUFFIXES:
         return False
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
@@ -170,14 +172,19 @@ def build_corpus(workspace: Path, out_dir: Path, *, clean: bool = False) -> dict
     seen: set[str] = set()
     total_bytes = 0
 
-    for item in INCLUDE_PATHS:
-        source = (workspace / item).resolve()
+    include_paths = _include_paths(workspace)
+    for item in include_paths:
+        source = workspace / item
+        if source.resolve() != source:
+            continue
         if not source.exists():
             skipped_missing.append(item)
             continue
-        if not _is_inside(source, workspace):
+        if not _is_inside(source, workspace) or source.is_relative_to(out_dir):
             continue
         for file_path in _iter_files(source, workspace):
+            if file_path.is_relative_to(out_dir):
+                continue
             rel = _relative(file_path, workspace)
             if rel in seen:
                 continue
@@ -194,7 +201,7 @@ def build_corpus(workspace: Path, out_dir: Path, *, clean: bool = False) -> dict
         "corpus": str(out_dir),
         "files": len(copied),
         "bytes": total_bytes,
-        "include_paths": list(INCLUDE_PATHS),
+        "include_paths": include_paths,
         "skipped_missing": skipped_missing,
         "copied": copied,
     }

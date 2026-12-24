@@ -30,6 +30,9 @@ node_modules/
 *.sqlite
 *.sqlite3
 *.db
+*.db3
+*.duckdb
+*-journal
 *-wal
 *-shm
 
@@ -46,6 +49,7 @@ tmp/
 
 # Private project-managed state, builds, caches and validation data.
 .aiask-local/
+/.worktrees/
 scripts_local_bootstrap/
 .learnings/
 

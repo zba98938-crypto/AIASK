@@ -35,7 +35,7 @@ for candidate in (SRC, QUANT_CORE_SRC):
     if candidate.exists() and str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-SCRIPTS_DIR = WORKSPACE_ROOT / "scripts"
+SCRIPTS_DIR = WORKSPACE_ROOT / "scripts/ops/maintenance"
 
 
 # ---------------------------------------------------------------------------

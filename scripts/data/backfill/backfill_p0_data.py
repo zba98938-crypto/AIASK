@@ -10,12 +10,12 @@
 6. db.stock_quotes 全市场 prewarm(P2-4.1.1)
 
 运维使用方式:
-    python scripts/backfill_p0_data.py --all                    # 全量回填
-    python scripts/backfill_p0_data.py --north-fund             # 仅北向
-    python scripts/backfill_p0_data.py --margin --dragon-tiger  # 仅融资融券+龙虎榜
-    python scripts/backfill_p0_data.py --vector --limit 200     # 仅向量索引
-    python scripts/backfill_p0_data.py --diagnose-sh000001      # sh000001 错位诊断(只读)
-    python scripts/backfill_p0_data.py --prewarm-quotes         # db.stock_quotes 全市场预热
+    python scripts/data/backfill/backfill_p0_data.py --all                    # 全量回填
+    python scripts/data/backfill/backfill_p0_data.py --north-fund             # 仅北向
+    python scripts/data/backfill/backfill_p0_data.py --margin --dragon-tiger  # 仅融资融券+龙虎榜
+    python scripts/data/backfill/backfill_p0_data.py --vector --limit 200     # 仅向量索引
+    python scripts/data/backfill/backfill_p0_data.py --diagnose-sh000001      # sh000001 错位诊断(只读)
+    python scripts/data/backfill/backfill_p0_data.py --prewarm-quotes         # db.stock_quotes 全市场预热
 
 每步骤会:
 - 先打印 db 当前状态(行数 / max_date / coverage_ratio)
@@ -32,7 +32,7 @@ import asyncio
 import json
 import sys
 import traceback
-from datetime import date, datetime, timezone, timedelta
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 import logging
@@ -122,7 +122,7 @@ async def _backfill_dragon_tiger(db) -> dict[str, Any]:
     """Unavailable here: the akshare dragon-tiger source was removed.
 
     The data itself is present in `dragon_tiger` (269,446 rows back to 2004),
-    written by `scripts/sync_market_fundamentals.py` from East money's datacenter
+    written by `scripts/data/sync/sync_market_fundamentals.py` from East money's datacenter
     report. This step wrote a separate `dragon_tiger_list` table and has nothing
     to call now.
     """
@@ -131,7 +131,7 @@ async def _backfill_dragon_tiger(db) -> dict[str, Any]:
     return {
         "step": "dragon_tiger",
         "result": "source_removed",
-        "reason": "akshare removed; use scripts/sync_market_fundamentals.py --what dragon",
+        "reason": "akshare removed; use scripts/data/sync/sync_market_fundamentals.py --what dragon",
         "before": before,
     }
 

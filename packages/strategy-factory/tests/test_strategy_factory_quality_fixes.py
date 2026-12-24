@@ -672,6 +672,42 @@ def test_scheduler_feedback_exploration_reset_skips_cycle_zero():
     assert update["control_counts"]["normal"] == 1
 
 
+def test_gate_family_counts_preserve_recorded_case_and_precedence():
+    from strategy_factory.contracts.governance_plane_contract import build_gate_a_artifact
+
+    gate = build_gate_a_artifact(candidates=[
+        {"params": {"candidate_family": "nested"}},
+        {"candidate_family": " Top ", "candidate_provenance": {"candidate_family": "other"}},
+        {"candidate_provenance": {"candidate_family": "Source"}, "quality_summary": {"candidate_family": "other"}},
+        {"quality_summary": {"candidate_family": "Quality"}, "strategy_type": "other"},
+        {"strategy_type": "fallback"},
+    ])
+    assert gate["family_outcome_summary"]["family_counts"] == {
+        "Top": 1, "Source": 1, "Quality": 1, "fallback": 1,
+    }
+
+
+@pytest.mark.parametrize("status,recommendation,blocks", [
+    ("watch", "", False), ("", "observe", False), ("rejected", "deprecate", True),
+])
+def test_promotion_review_score_budget_boundary(status, recommendation, blocks):
+    from strategy_factory.application._budget_feedback import _promotion_review_score_blocks_budget
+
+    assert _promotion_review_score_blocks_budget(status=status, recommendation=recommendation) is blocks
+
+
+def test_skill_scoring_without_history_uses_the_same_fallback_as_the_skill_proxy():
+    from strategy_factory.application._budget_feedback import (
+        compute_skill_budget_multiplier,
+        compute_skill_priority_adjustment,
+    )
+
+    for calculate in (compute_skill_budget_multiplier, compute_skill_priority_adjustment):
+        assert calculate({}) == calculate({"paper_skill_lcb": 0.0})
+        assert calculate({"paper_skill_lcb": None}) == calculate({})
+        assert calculate({"paper_skill_lcb": 0.1}) != calculate({"paper_skill_lcb": 0.1, "paper_recent_skill_lcb": 0.0})
+
+
 def test_budget_feedback_controls_gate3_failure_rate():
     from strategy_factory.application._budget_feedback import resolve_feedback_metrics
 

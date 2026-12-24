@@ -30,7 +30,10 @@ PY="$AIASK_FACTORY_PYTHON"
 `make check` runs the first two checks. For test work, use the root or package
 test configuration with the project's isolation hooks. A focused example is
 `"$PY" -B -m pytest -p no:cacheprovider -q packages/strategy-factory/tests/test_factory_runner_topology.py`.
-The root suite is selected by [pytest.ini](pytest.ini). The
+The root suite is selected by [pytest.ini](pytest.ini). Run `make test-root` for
+root collection, both import orders and full regression; `make test` runs the
+eight package suites separately. See the [test index](scripts/testing/README.md)
+for offline scenarios and non-editable install checks. The
 [CI definition](.github/workflows/tests.yml) describes the jobs scheduled on
 Linux. A local run only establishes results for the commands and environment
 that were actually used.
@@ -52,7 +55,8 @@ that were actually used.
   beside it. Agent state lives under `.aiask-local/agent/`. Linked checkouts
   under `.worktrees/` share their enclosing project's private state.
   See [project-local storage](docs/ops/project-local-state.md) before
-  setting overrides or copying a database.
+  setting overrides or copying a database. To create the market and factory
+  schema and task board, follow [empty startup](docs/ops/schema-audit.md).
 - To verify installed wheels, clear `PYTHONPATH` and avoid pointing
   `AIASK_PROJECT_ROOT` at a source checkout. A private prefix inside
   `.aiask-local/` can resolve its project directory. For an external
@@ -137,7 +141,7 @@ provide additional context.
   an industry. `stocks.industry` is East money `EM2016` level 1 (28 values) and
   `stocks.sector` is level 2 (104 values), both at 100% coverage, so the two
   columns are one taxonomy at two depths rather than two taxonomies that cannot
-  be compared. `scripts/sync_market_universe.py --with-industry` refreshes them.
+  be compared. `scripts/data/sync/sync_market_universe.py --with-industry` refreshes them.
 - **`stocks` still holds 5 index rows** (`sh000001`, `sh000300`, `sz399001`,
   `sz399006`, `sz399300`) alongside the companies. They are benchmarks, not
   companies, and their industry/sector are left NULL so a `GROUP BY industry`
@@ -148,7 +152,7 @@ provide additional context.
   died before the finaliser ran, and the finaliser had been calling the INSERT
   helper with an `id`, so it could never close its own row. The finaliser now
   updates, cycles reclaim stale rows as `timed_out`, and the historical 15 have
-  been reclaimed by `scripts/reclaim_stale_task_runs.py`; this historical count
+  been reclaimed by `scripts/ops/maintenance/reclaim_stale_task_runs.py`; this historical count
   was not re-measured on 2026-10-29. Paper-position counts and holding-period
   closure configuration in older reports likewise are historical and are not
   treated as a valid post-audit performance baseline.

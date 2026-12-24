@@ -10,6 +10,7 @@ from aiask_quant_core.storage.sqlite import (
     SQLiteAdapter,
     StorageContext,
     VectorRepository,
+    app_core_migrations,
     await_with_db_cleanup,
     close_db,
     drain_cleanup_callbacks,
@@ -21,6 +22,7 @@ from aiask_quant_core.storage.sqlite import (
 
 # Both names remain in use by tools/scripts. Avoid importing the entire
 # implementation tree or exposing its internal modules through the host.
+sys.modules[__name__ + ".app_core_migrations"] = app_core_migrations
 sys.modules[__name__ + ".schema_base"] = schema_base
 sys.modules[__name__ + ".vector_unified"] = vector_unified
 

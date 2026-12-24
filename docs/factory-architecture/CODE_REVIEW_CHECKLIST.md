@@ -202,7 +202,7 @@ uv run python scripts/factories/run_strategy_factory_quality_session.py --no-com
 
 1. **健康诊断验证**：
    ```bash
-   uv run python scripts/factories/diagnose_factory_health.py --verbose
+   uv run python scripts/monitoring/diagnose_factory_health.py --verbose
    ```
    确认修复后诊断状态明确改善。
 

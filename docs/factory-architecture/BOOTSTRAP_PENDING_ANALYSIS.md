@@ -163,7 +163,7 @@ grep -E "Phase 3f|Phase 1.5|bootstrap|formal|promoted" logs/three_factories/incu
 ### 第二天早上 - 验证结果
 ```bash
 # 运行快速检查
-python scripts/factories/daily_check.py
+python scripts/diagnostics/factories/daily_check.py
 
 # 预期看到：
 # formal_incubation: > 0
@@ -220,7 +220,7 @@ grep "backfill" logs/three_factories/incubation_factory.log
 
 3. **手动运行诊断**
 ```bash
-python scripts/factories/diagnose_formal_blockers.py
+python scripts/ops/factories/diagnose_formal_blockers.py
 ```
 
 4. **检查数据库**

@@ -26,7 +26,7 @@ def _load_sync():
     if str(scripts) not in sys.path:
         sys.path.insert(0, str(scripts))
     spec = importlib.util.spec_from_file_location(
-        "_sync_market_fundamentals_probe", scripts / "sync_market_fundamentals.py"
+        "_sync_market_fundamentals_probe", scripts / "data/sync/sync_market_fundamentals.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

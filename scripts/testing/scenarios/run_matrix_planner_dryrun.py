@@ -2,7 +2,7 @@
 验证 BULK 加载量与 task artifact 中 stock_profile_summary 是否到位。
 
 用法：
-    python scripts/run_matrix_planner_dryrun.py
+    python scripts/testing/scenarios/run_matrix_planner_dryrun.py
 """
 
 from __future__ import annotations

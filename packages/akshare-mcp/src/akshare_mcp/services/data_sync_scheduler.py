@@ -22,7 +22,7 @@ A股交易时间: 9:30—11:30, 13:00—15:00
    - 范围：sync_schedules 表中的到期任务 + run_runtime_data_warmup
    - 适用：手动补数据、审计脚本
 
-3. **scripts/db_sync.py**（统一同步脚本）
+3. **scripts/data/sync/db_sync.py**（统一同步脚本）
    - 角色：命令行统一入口，全量/增量/按类型同步
    - 数据源：Tushare Pro
    - 触发：手工运行

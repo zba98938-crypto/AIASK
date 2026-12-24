@@ -32,7 +32,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 @pytest.fixture(scope="module")
 def sync_module():
     spec = importlib.util.spec_from_file_location(
-        "sync_market_fundamentals_under_test", REPO_ROOT / "scripts" / "sync_market_fundamentals.py"
+        "sync_market_fundamentals_under_test", REPO_ROOT / "scripts" / "data/sync/sync_market_fundamentals.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

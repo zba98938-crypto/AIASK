@@ -35,7 +35,7 @@ def load(script):
 
 
 @pytest.mark.parametrize(("script", "copy_name"), [
-    ("strategy-incubation-history-replay", "_copy_sqlite_database"),
+    ("testing/scenarios/strategy-incubation-history-replay", "_copy_sqlite_database"),
     ("ops/_shadow_common", "copy_shadow_database"),
 ])
 def test_shadow_copy_reads_caller_input_but_only_replaces_a_project_db(project, script, copy_name):
@@ -70,10 +70,10 @@ def test_shadow_report_checks_final_filename_and_batch_id(project):
 
 
 def test_mutating_commands_refuse_escaped_overrides_before_opening_databases(project, monkeypatch):
-    seed = load("seed_strategy_factory_theme_graph")["seed"]
+    seed = load("ops/maintenance/seed_strategy_factory_theme_graph")["seed"]
     purge = load("ops/purge_weekend_snapshot_rows")["main"]
-    repair = load("factories/repair_incubation_warmup_pool")["main"]
-    backfill = load("backfill_hitrate_stuck_outcomes")["load_db"]
+    repair = load("ops/factories/repair_incubation_warmup_pool")["main"]
+    backfill = load("data/backfill/backfill_hitrate_stuck_outcomes")["load_db"]
     monkeypatch.setattr(sqlite3, "connect", lambda *a, **kw: pytest.fail("opened a database"))
     with pytest.raises(ValueError, match="project"):
         asyncio.run(seed("link/seed.db"))
@@ -110,7 +110,7 @@ def test_audit_checks_both_generated_files_before_writing(project):
                      "quality_gate, validation_report, backtest_metrics, created_at)")
         conn.execute("INSERT INTO strategy_factory_runs VALUES ('r1', '2026-01-01')")
         conn.commit()
-    audit = load("audit_gate3_statistical_metrics")["_audit"]
+    audit = load("monitoring/audit_gate3_statistical_metrics")["_audit"]
     args = SimpleNamespace(db="history.sqlite3", output="summary", format="both")
     outside = project.parent / "other.json"
     (project / "summary.json").symlink_to(outside)
@@ -122,7 +122,7 @@ def test_audit_checks_both_generated_files_before_writing(project):
 @pytest.mark.parametrize("sidecar", ["-wal", "-shm", "-journal"])
 def test_escaped_database_companions_block_explicit_writes(project, monkeypatch, sidecar):
     (project / ("one.db" + sidecar)).symlink_to(project.parent / "companion")
-    seed = load("seed_strategy_factory_theme_graph")["seed"]
+    seed = load("ops/maintenance/seed_strategy_factory_theme_graph")["seed"]
     monkeypatch.setattr(sqlite3, "connect", lambda *a, **kw: pytest.fail("opened a database"))
     with pytest.raises(ValueError, match="project"):
         asyncio.run(seed("one.db"))
@@ -130,7 +130,7 @@ def test_escaped_database_companions_block_explicit_writes(project, monkeypatch,
 
 @pytest.mark.parametrize(("script", "writer"), [
     ("ops/run_sidecars", "_write_json_atomic"),
-    ("factories/monitor_factory_quality", "_write_json"),
+    ("monitoring/monitor_factory_quality", "_write_json"),
 ])
 def test_supervisor_writes_state_in_project_and_checks_temporary_name(project, script, writer):
     write = load(script)[writer]
@@ -154,28 +154,23 @@ def test_monitor_checks_runtime_children_before_startup(project, script):
 
 def test_migration_backup_rejects_linked_directory(project, monkeypatch):
     monkeypatch.setenv("AIASK_SQLITE_PATH", "selected.sqlite3")
-    monkeypatch.syspath_prepend(str(SCRIPTS / "factories"))
-    monkeypatch.delitem(sys.modules, "_paths", raising=False)
     (project / "selected.sqlite3").write_bytes(b"original")
     (project / "backups").symlink_to(project.parent, target_is_directory=True)
-    try:
-        with pytest.raises(ValueError, match="project"):
-            load("factories/migrate_schema_status_to_incubating")["backup_database"]()
-        assert not list(project.parent.glob("*.before_schema_migration_*"))
-    finally:
-        sys.modules.pop("_paths", None)
+    with pytest.raises(ValueError, match="project"):
+        load("ops/factories/migrate_schema_status_to_incubating")["backup_database"]()
+    assert not list(project.parent.glob("*.before_schema_migration_*"))
 
 
-@pytest.mark.parametrize("script", ["backfill_p0_data", "install_advanced_calibration"])
+@pytest.mark.parametrize("script", ["data/backfill/backfill_p0_data", "dependencies/install_advanced_calibration"])
 def test_preflight_reports_before_bulk_or_installer_operations(project, monkeypatch, script):
     entry = load(script)["main"]
     monkeypatch.setattr(sys, "argv", [script, "--report-path", "link/bad.json"])
     with pytest.raises(ValueError, match="project"):
-        asyncio.run(entry()) if script == "backfill_p0_data" else entry()
+        asyncio.run(entry()) if script == "data/backfill/backfill_p0_data" else entry()
 
 
 def test_factory_observer_validates_detached_log_before_forking(project, monkeypatch):
-    entry = load("factories/monitor_factory_quality")["main"]
+    entry = load("monitoring/monitor_factory_quality")["main"]
     monkeypatch.setattr(sys, "argv", ["observe", "--daemon", "--log", "link/detached.log"])
     monkeypatch.setitem(entry.__globals__, "_daemonize", lambda *a: pytest.fail("started worker"))
     with pytest.raises(ValueError, match="project"):
@@ -221,7 +216,7 @@ def test_bootstrap_rejects_out_of_tree_target_before_spawning_a_command(project,
     import subprocess
 
     (project / "pyproject.toml").write_text("")
-    bootstrap = load("aiask_venv_bootstrap")["bootstrap"]
+    bootstrap = load("dependencies/aiask_venv_bootstrap")["bootstrap"]
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: pytest.fail("started interpreter"))
     with pytest.raises(ValueError, match="project"):
         bootstrap(aiask_root=project, venv_dir=Path("link/venv"), dry_run=True)
@@ -326,7 +321,7 @@ def test_prediction_backlog_supports_external_read_but_blocks_external_apply(pro
     outside = project.parent / "outside.sqlite3"
     with closing(sqlite3.connect(outside)) as db:
         db.execute("CREATE TABLE sample(n)")
-    connect = load("check_prediction_outcome_backlog")["_connect"]
+    connect = load("ops/maintenance/check_prediction_outcome_backlog")["_connect"]
     with closing(connect(outside, readonly=True)) as db:
         assert db.execute("SELECT count(*) FROM sample").fetchone()[0] == 0
     with pytest.raises(ValueError, match="project"):

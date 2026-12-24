@@ -1,6 +1,6 @@
 # 工厂健康诊断
 
-[diagnose_factory_health.py](diagnose_factory_health.py) 通过 SQLite 只读 URI 核查数据库，同时读取本机进程并访问 `http://127.0.0.1:8765/health`。它不会启动工厂或 Agent。只希望离线查库时，选用[只读持仓和信号监控](../diagnostics/README.md)或[结构审计](../../docs/ops/schema-audit.md)。
+[diagnose_factory_health.py](../monitoring/diagnose_factory_health.py) 通过 SQLite 只读 URI 核查数据库，同时读取本机进程并访问 `http://127.0.0.1:8765/health`。它不会启动工厂或 Agent。只希望离线查库时，选用[只读持仓和信号监控](../diagnostics/README.md)或[结构审计](../../docs/ops/schema-audit.md)。
 
 ## 使用已有副本
 
@@ -9,7 +9,7 @@
 ```bash
 PY=/opt/miniconda3/envs/aiask/bin/python
 DB="$PWD/.aiask-local/evidence/copy.sqlite3"
-"$PY" -B scripts/factories/diagnose_factory_health.py --db "$DB" --verbose
+"$PY" -B scripts/monitoring/diagnose_factory_health.py --db "$DB" --verbose
 ```
 
 数据库副本代表复制时刻，HTTP 和进程检查代表执行时刻。二者时间不同，应分别标注，尤其在本机未启动服务时。

@@ -23,6 +23,27 @@ def _load_module(path):
     return module
 
 
+def test_install_diagnostic_tracks_selected_stores_without_creating_them(tmp_path, monkeypatch):
+    script = _load_module(ROOT / "scripts/check_local_install.py")
+    monkeypatch.setenv("AIASK_RUNTIME_HOME", str(tmp_path))
+    for name in ("AIASK_SQLITE_PATH", "AKSHARE_MCP_SQLITE_PATH", "STRATEGY_FACTORY_TASK_BOARD_PATH"):
+        monkeypatch.delenv(name, raising=False)
+    board = tmp_path / "data/db/strategy_factory_task_board.sqlite3"
+    assert any(state == "missing" and str(board) in detail for _, state, detail in script.check_databases())
+    assert not board.exists()
+    for target in (board, tmp_path / "board #20%.db"):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(target)) as conn:
+            conn.execute("CREATE TABLE factory_tasks(id INTEGER)")
+        source = "AIASK_RUNTIME_HOME"
+        if target != board:
+            source = "STRATEGY_FACTORY_TASK_BOARD_PATH"
+            monkeypatch.setenv(source, str(target))
+        rows = script.check_databases()
+        assert any(state == "ok" and str(target) in detail and source in detail for _, state, detail in rows)
+    assert not (tmp_path / "data/db/akshare_mcp.sqlite3").exists()
+
+
 def test_read_only_connection_refuses_writes_and_closes_on_error(tmp_path, monkeypatch):
     readonly = _load_module(DIAGNOSTICS / "_readonly.py")
     path = tmp_path / ("空 白?#.sqlite" if os.name != "nt" else "空 白#.sqlite")
@@ -138,7 +159,7 @@ def test_readers_do_not_open_a_shortened_filename(tmp_path, monkeypatch, reader)
         """)
     before = db.read_bytes()
     if reader == "aiask_readiness":
-        module = _load_module(scripts / f"{reader}.py")
+        module = _load_module(DIAGNOSTICS / f"{reader}.py")
         assert module._sqlite_business_probe(db)["table_rows"]["stocks"] == 1
     elif reader == "_shadow_common":
         from _shadow_common import check_shadow_schema
@@ -149,10 +170,10 @@ def test_readers_do_not_open_a_shortened_filename(tmp_path, monkeypatch, reader)
 
         assert collect_local_snapshot(db)["status"] == "degraded"
     elif reader == "check_paper_evidence_independence":
-        module = _load_module(scripts / f"{reader}.py")
+        module = _load_module(DIAGNOSTICS / f"{reader}.py")
         assert module.diagnose(db)["position_code_counts"] == {"600009": 1}
     else:
-        module = _load_module(scripts / f"{reader}.py")
+        module = _load_module(DIAGNOSTICS / f"{reader}.py")
         # This fixture deliberately lacks the complete paper order schema.
         with pytest.raises(sqlite3.OperationalError, match="paper_orders"):
             module.audit(db)

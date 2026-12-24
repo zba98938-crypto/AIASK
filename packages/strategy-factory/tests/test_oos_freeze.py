@@ -212,7 +212,7 @@ def test_real_code_identity_hashes_working_sources():
 
 def test_cli_freeze_and_read_only_status(tmp_path, fixture_archive, capsys):
     _, reference = fixture_archive
-    script = Path(__file__).resolve().parents[3] / "scripts/factories/seal_strategy_holdout.py"
+    script = Path(__file__).resolve().parents[3] / "scripts/ops/factories/seal_strategy_holdout.py"
     spec = importlib.util.spec_from_file_location("seal_cli", script)
     cli = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cli)

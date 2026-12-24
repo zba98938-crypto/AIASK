@@ -9,7 +9,7 @@ import pytest
 
 @pytest.fixture
 def audit():
-    path = Path(__file__).resolve().parents[3] / 'scripts/factories/check_strategy_quality_batch.py'
+    path = Path(__file__).resolve().parents[3] / 'scripts/monitoring/check_strategy_quality_batch.py'
     spec = importlib.util.spec_from_file_location('batch_screen_test', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
