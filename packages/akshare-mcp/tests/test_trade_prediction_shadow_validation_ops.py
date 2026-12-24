@@ -98,8 +98,9 @@ def test_shadow_defaults_use_external_runtime_home(monkeypatch, tmp_path: Path) 
 
     assert module.DEFAULT_SHADOW_DB == runtime_home / "data" / "validation" / "trade_prediction_shadow.sqlite3"
     assert module.DEFAULT_REPORT_ROOT == runtime_home / "reports" / "ops" / "trade_prediction_shadow"
-    assert module.REPO_ROOT not in module.DEFAULT_SHADOW_DB.parents
-    assert module.REPO_ROOT not in module.DEFAULT_REPORT_ROOT.parents
+    # A standalone checkout keeps pytest's temporary runtime under .aiask-local/tmp.
+    # Resolving both configured paths must leave that runtime uninitialized.
+    assert not runtime_home.exists()
 
     other = tmp_path / "other"
     monkeypatch.setenv("AIASK_RUNTIME_HOME", str(other))
