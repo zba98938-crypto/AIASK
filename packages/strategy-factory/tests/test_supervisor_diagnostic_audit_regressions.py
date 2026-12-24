@@ -28,8 +28,10 @@ async def test_long_utf8_line_keeps_supervision_and_restart_alive(tmp_path, monk
     stop = asyncio.Event()
     state = module.FactoryState(name="synthetic")
     body = "量" * 70000
+    child = tmp_path / "utf8_output.py"
+    child.write_text(f"print({body!r})\n", encoding="utf-8")
     spec = module.FactorySpec(
-        name="synthetic", command=(sys.executable, "-c", f"print({body!r})"), log_name="synthetic.log",
+        name="synthetic", command=(sys.executable, str(child)), log_name="synthetic.log",
     )
 
     async def finish_after_restart(event, _seconds):
