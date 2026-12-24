@@ -6,7 +6,7 @@ import asyncio
 from datetime import date
 from typing import Any, List, Optional, Tuple
 
-from ...infrastructure.mcp_services import get_quant_manager_callable
+from ...contracts.factor_queries import FactorResearchQueries
 from ..runtime import _call_optional_async
 
 
@@ -72,34 +72,18 @@ async def load_governed_candidate_pool(
     builder_cls,
     snapshot: dict[str, Any],
     *,
-    quant_manager_provider=get_quant_manager_callable,
+    queries: FactorResearchQueries | None,
 ) -> dict[str, Any]:
-    quant_manager = None
-    try:
-        quant_manager = quant_manager_provider()
-    except Exception:
-        quant_manager = None
-    if quant_manager is None:
+    if queries is None:
         return {"available": False, "reason": "quant_manager_unavailable"}
 
     candidate_codes = builder_cls._normalize_codes(snapshot.get("candidate_codes"))
-    kwargs: dict[str, Any] = {"op": "active_pool", "limit": 80, "market_codes_only": True}
-    if candidate_codes:
-        kwargs["codes"] = candidate_codes
     try:
-        result = await quant_manager(action="factor_candidate_registry", kwargs=kwargs)
+        data = await queries.active_pool(codes=candidate_codes, limit=80)
     except Exception as exc:
         return {"available": False, "reason": f"factor_candidate_registry_failed:{exc}"}
-    if not isinstance(result, dict) or not result.get("success"):
-        return {
-            "available": False,
-            "reason": str(
-                (result or {}).get("error")
-                or (result or {}).get("message")
-                or "active_pool_unavailable"
-            ),
-        }
-    data = result.get("data") if isinstance(result.get("data"), dict) else {}
+    if not isinstance(data, dict):
+        return {"available": False, "reason": "active_pool_unavailable"}
     active_pool = data.get("active_pool") if isinstance(data.get("active_pool"), dict) else {}
     summary = data.get("summary") if isinstance(data.get("summary"), dict) else {}
     if not active_pool:
@@ -115,14 +99,9 @@ async def load_model_registry_lineage(
     builder_cls,
     candidates: List[dict[str, Any]],
     *,
-    quant_manager_provider=get_quant_manager_callable,
+    queries: FactorResearchQueries | None,
 ) -> dict[str, Any]:
-    quant_manager = None
-    try:
-        quant_manager = quant_manager_provider()
-    except Exception:
-        quant_manager = None
-    if quant_manager is None:
+    if queries is None:
         return {"available": False, "reason": "quant_manager_unavailable"}
 
     validation_ids = list(
@@ -147,29 +126,14 @@ async def load_model_registry_lineage(
         return {"available": False, "reason": "candidate_lineage_missing"}
 
     try:
-        result = await quant_manager(
-            action="model_registry",
-            kwargs={
-                "op": "lineage",
-                "validation_artifact_ids": validation_ids,
-                "generation_artifact_ids": generation_ids,
-                "limit": max(10, len(validation_ids) * 4, len(generation_ids) * 4),
-                "market_codes_only": True,
-            },
+        data = await queries.model_lineage(
+            validation_ids=validation_ids, generation_ids=generation_ids,
+            limit=max(10, len(validation_ids) * 4, len(generation_ids) * 4),
         )
     except Exception as exc:
         return {"available": False, "reason": f"model_registry_lineage_failed:{exc}"}
-
-    if not isinstance(result, dict) or not result.get("success"):
-        return {
-            "available": False,
-            "reason": str(
-                (result or {}).get("error")
-                or (result or {}).get("message")
-                or "model_registry_lineage_unavailable"
-            ),
-        }
-    data = result.get("data") if isinstance(result.get("data"), dict) else {}
+    if not isinstance(data, dict):
+        return {"available": False, "reason": "model_registry_lineage_unavailable"}
     items = [dict(item or {}) for item in list(data.get("items") or []) if isinstance(item, dict)]
     return {
         "available": True,

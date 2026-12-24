@@ -4,42 +4,32 @@ from typing import Any
 import json
 import uuid
 import logging
-from datetime import datetime, timezone
 from ...storage import get_db
 from ...utils import ok, fail
-from ...services.cost_model import build_cost_model
 from ..manager_protocol import normalize_manager_payload
-from . import _paper_trading_manager_support as _paper_trading_manager_support_mod
-
-from ._paper_trading_manager_support import (
-    _check_risk_before_buy,
-    _db_supports_acquire,
-    _ensure_account,
-    _ensure_positions_consistency,
-    _fill_order,
-    _get_fill_price,
-    _get_quote_snapshot,
-    _get_price,
-    _reconcile_account_state,
-    _get_sellable_quantity,
-    _normalize_kwargs,
-    _normalize_risk_pct,
-    _record_order_event,
-    _refresh_account_prices,
-    _serialize_order_event_row,
-    _summarize_order_events,
-    _validate_price_limit,
-    _validate_sell_request,
-)
+from ...services.execution import paper
 
 logger = logging.getLogger(__name__)
 
-# 默认风控规则
-DEFAULT_RISK_RULES = {
-    "max_position_pct": 30.0,   # 单股最大仓位占比 %
-    "max_drawdown_pct": 20.0,   # 最大回撤阈值 %
-    "stop_loss_pct": 10.0,      # 个股止损线 %
-}
+def _normalize_kwargs(kwargs: dict) -> dict:
+    """统一解析 kwargs 参数（兼容 JSON 字符串和 dict）"""
+    params = kwargs.get("params")
+    if isinstance(params, dict):
+        kwargs = {**kwargs, **params}
+    raw = kwargs.get("kwargs")
+    if isinstance(raw, dict):
+        kwargs = {**kwargs, **raw}
+    elif isinstance(raw, str):
+        try:
+            extra = json.loads(raw or "{}")
+            if isinstance(extra, dict):
+                kwargs = {**kwargs, **extra}
+        except Exception as _swallowed:
+            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/paper_trading_manager.py:40: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            pass
+    if "code" not in kwargs:
+        kwargs["code"] = kwargs.get("stock_code") or kwargs.get("symbol")
+    return kwargs
 
 
 def _as_bool(value, default: bool) -> bool:
@@ -54,13 +44,6 @@ def _as_bool(value, default: bool) -> bool:
         return False
     return default
 
-
-def _sync_paper_trading_support_overrides() -> None:
-    """Keep nested support helpers aligned with paper_trading_manager monkeypatches."""
-    _paper_trading_manager_support_mod._get_quote_snapshot = _get_quote_snapshot
-    _paper_trading_manager_support_mod._get_sellable_quantity = _get_sellable_quantity
-    _paper_trading_manager_support_mod._validate_sell_request = _validate_sell_request
-    _paper_trading_manager_support_mod._get_price = _get_price
 
 def register_paper_trading_manager(mcp):
     """注册模拟交易管理器工具"""
@@ -101,7 +84,6 @@ def register_paper_trading_manager(mcp):
                 },
             )
             kwargs = _normalize_kwargs(kwargs)
-            _sync_paper_trading_support_overrides()
             user_id = kwargs.get('user_id', 'default')
 
             SUPPORTED_ACTIONS = {
@@ -145,7 +127,7 @@ def register_paper_trading_manager(mcp):
             elif action == 'place_order':
                 account_id = kwargs.get('account_id')
                 if not account_id:
-                    account_id = await _ensure_account(user_id, db)
+                    account_id = await paper.ensure_account(user_id, db)
 
                 code = kwargs.get('code')
                 direction = kwargs.get('direction', 'buy')
@@ -193,14 +175,14 @@ def register_paper_trading_manager(mcp):
                         return fail('price/stop_price 必须是数字')
 
                     rule_price = price if order_type == 'limit' else stop_price
-                    price_limit_error = await _validate_price_limit(code, rule_price, db)
+                    price_limit_error = await paper.validate_price_limit(code, rule_price, db)
                     if price_limit_error:
                         return fail(price_limit_error)
 
                     order_id = str(uuid.uuid4())[:8]
                     async with db.acquire() as conn:
                         if trade_type == 'sell':
-                            reject = await _validate_sell_request(conn, account_id, code, shares)
+                            reject = await paper.validate_sell_request(conn, account_id, code, shares)
                             if reject:
                                 return fail(reject)
                         row = await conn.fetchrow(
@@ -214,7 +196,7 @@ def register_paper_trading_manager(mcp):
                             kwargs.get('signal_id'), kwargs.get('position_id')
                         )
                         db_order_id = row['id'] if row else order_id
-                        await _record_order_event(
+                        await paper.record_order_event(
                             conn,
                             str(db_order_id),
                             'created',
@@ -236,10 +218,10 @@ def register_paper_trading_manager(mcp):
 
                 # --- market 即时成交 ---
                 if price is None:
-                    # Only a fresh quote is a market price. _get_price also
+                    # Only a fresh quote is a market price. paper.get_price also
                     # falls back to the newest daily close, which could be
                     # weeks old; filling there silently was the 2026-10-21 bug.
-                    price, price_refusal = await _get_fill_price(code, db)
+                    price, price_refusal = await paper.get_fill_price(code, db)
                     if price is None:
                         return fail(
                             f'市价单没有新鲜行情（{price_refusal}），不按过期价格成交；请手动指定 price',
@@ -252,21 +234,21 @@ def register_paper_trading_manager(mcp):
                 if price <= 0:
                     return fail('price 必须大于 0')
 
-                price_limit_error = await _validate_price_limit(code, price, db)
+                price_limit_error = await paper.validate_price_limit(code, price, db)
                 if price_limit_error:
                     return fail(price_limit_error)
 
                 amount = price * shares
                 async with db.acquire() as conn:
                     if trade_type == 'sell':
-                        reject = await _validate_sell_request(conn, account_id, code, shares)
+                        reject = await paper.validate_sell_request(conn, account_id, code, shares)
                         if reject:
                             return fail(reject)
                     # 买入前风控检查
                     if trade_type == 'buy':
-                        reject = await _check_risk_before_buy(conn, account_id, code, amount)
+                        reject = await paper.check_risk_before_buy(conn, account_id, code, amount)
                         if reject:
-                            await _record_order_event(
+                            await paper.record_order_event(
                                 conn,
                                 f"risk-reject-{uuid.uuid4().hex[:8]}",
                                 'risk_rejected',
@@ -282,14 +264,14 @@ def register_paper_trading_manager(mcp):
                             )
                             return fail(f'风控拒绝: {reject}')
 
-                    trade_id, commission = await _fill_order(
+                    trade_id, commission = await paper.fill_order(
                         conn, account_id, code, trade_type, shares, price,
                         strategy_id=kwargs.get('strategy_id'),
                         source_order_id=kwargs.get('source_order_id'),
                         signal_id=kwargs.get('signal_id'),
                         position_id=kwargs.get('position_id'),
                     )
-                    await _record_order_event(
+                    await paper.record_order_event(
                         conn,
                         str(trade_id),
                         'filled',
@@ -358,7 +340,7 @@ def register_paper_trading_manager(mcp):
                         "UPDATE paper_orders SET status='cancelled', updated_at=CURRENT_TIMESTAMP WHERE id=$1",
                         int(order_id)
                     )
-                    await _record_order_event(
+                    await paper.record_order_event(
                         conn,
                         str(order_id),
                         'cancelled',
@@ -372,7 +354,7 @@ def register_paper_trading_manager(mcp):
             elif action == 'pending_orders':
                 account_id = kwargs.get('account_id')
                 if not account_id:
-                    account_id = await _ensure_account(user_id, db)
+                    account_id = await paper.ensure_account(user_id, db)
                 async with db.acquire() as conn:
                     rows = await conn.fetch(
                         "SELECT * FROM paper_orders WHERE account_id=$1 AND status='pending' ORDER BY created_at DESC",
@@ -384,8 +366,8 @@ def register_paper_trading_manager(mcp):
             elif action in ('get_positions', 'list', 'positions'):
                 account_id = kwargs.get('account_id')
                 if not account_id:
-                    account_id = await _ensure_account(user_id, db)
-                reconcile = await _reconcile_account_state(db, account_id, refresh_prices=False, force=False)
+                    account_id = await paper.ensure_account(user_id, db)
+                reconcile = await paper.reconcile_account_state(db, account_id, refresh_prices=False, force=False)
                 async with db.acquire() as conn:
                     rows = await conn.fetch(
                         "SELECT * FROM paper_positions WHERE account_id=$1", account_id
@@ -393,7 +375,7 @@ def register_paper_trading_manager(mcp):
                     positions = []
                     for row in rows:
                         item = dict(row)
-                        sellable = await _get_sellable_quantity(conn, account_id, item.get('stock_code'))
+                        sellable = await paper.get_sellable_quantity(conn, account_id, item.get('stock_code'))
                         quantity = int(item.get('quantity') or 0)
                         item['sellable'] = max(0, min(quantity, sellable))
                         positions.append(item)
@@ -408,7 +390,7 @@ def register_paper_trading_manager(mcp):
             elif action == 'orders':
                 account_id = kwargs.get('account_id')
                 if not account_id:
-                    account_id = await _ensure_account(user_id, db)
+                    account_id = await paper.ensure_account(user_id, db)
                 async with db.acquire() as conn:
                     rows = await conn.fetch(
                         "SELECT * FROM paper_trades WHERE account_id=$1 ORDER BY created_at DESC LIMIT 50",
@@ -421,7 +403,7 @@ def register_paper_trading_manager(mcp):
                 order_id = kwargs.get('order_id')
                 account_id = kwargs.get('account_id')
                 if not account_id:
-                    account_id = await _ensure_account(user_id, db)
+                    account_id = await paper.ensure_account(user_id, db)
 
                 try:
                     limit = int(kwargs.get('limit', 100))
@@ -440,12 +422,12 @@ def register_paper_trading_manager(mcp):
                             "SELECT * FROM order_events WHERE account_id=$1 ORDER BY created_at DESC LIMIT $2",
                             account_id, limit
                         )
-                events = [_serialize_order_event_row(row) for row in rows]
+                events = [paper.serialize_order_event_row(row) for row in rows]
                 return ok({
                     'order_id': str(order_id) if order_id else None,
                     'account_id': account_id,
                     'events': events,
-                    'summary': _summarize_order_events(events),
+                    'summary': paper.summarize_order_events(events),
                     'count': len(events),
                 })
 
@@ -453,8 +435,8 @@ def register_paper_trading_manager(mcp):
             elif action == 'summary':
                 account_id = kwargs.get('account_id')
                 if not account_id:
-                    account_id = await _ensure_account(user_id, db)
-                reconcile = await _reconcile_account_state(db, account_id, refresh_prices=False, force=False)
+                    account_id = await paper.ensure_account(user_id, db)
+                reconcile = await paper.reconcile_account_state(db, account_id, refresh_prices=False, force=False)
                 async with db.acquire() as conn:
                     account = await conn.fetchrow("SELECT * FROM paper_accounts WHERE id=$1", account_id)
                     if not account:
@@ -550,10 +532,10 @@ def register_paper_trading_manager(mcp):
             elif action == 'reconcile':
                 account_id = kwargs.get('account_id')
                 if not account_id:
-                    account_id = await _ensure_account(user_id, db)
+                    account_id = await paper.ensure_account(user_id, db)
                 refresh_prices = _as_bool(kwargs.get('refresh_prices'), True)
                 force = _as_bool(kwargs.get('force'), False)
-                result = await _reconcile_account_state(
+                result = await paper.reconcile_account_state(
                     db,
                     account_id,
                     refresh_prices=refresh_prices,
@@ -563,13 +545,13 @@ def register_paper_trading_manager(mcp):
 
             # --- update_prices ---
             elif action == 'update_prices':
-                if not _db_supports_acquire(db):
+                if not paper.db_supports_acquire(db):
                     return fail('update_prices 执行失败')
                 account_id = kwargs.get('account_id')
                 if not account_id:
-                    account_id = await _ensure_account(user_id, db)
-                await _ensure_positions_consistency(db, account_id)
-                positions = await _refresh_account_prices(db, account_id)
+                    account_id = await paper.ensure_account(user_id, db)
+                await paper.ensure_positions_consistency(db, account_id)
+                positions = await paper.refresh_account_prices(db, account_id)
                 # P3-5.15 fix: 计算 updated_count / unchanged_count(诊断报告 §5.15)
                 updated_count = sum(1 for p in positions if str(p.get('_refresh_status') or '') == 'updated')
                 unchanged_count = sum(1 for p in positions if str(p.get('_refresh_status') or '').startswith('unchanged'))
@@ -577,12 +559,12 @@ def register_paper_trading_manager(mcp):
                     enriched_positions = []
                     for row in positions:
                         item = dict(row)
-                        sellable = await _get_sellable_quantity(conn, account_id, item.get('stock_code'))
+                        sellable = await paper.get_sellable_quantity(conn, account_id, item.get('stock_code'))
                         quantity = int(item.get('quantity') or 0)
                         item['sellable'] = max(0, min(quantity, sellable))
                         enriched_positions.append(item)
                     account = await conn.fetchrow("SELECT * FROM paper_accounts WHERE id=$1", account_id)
-                reconcile = await _reconcile_account_state(db, account_id, refresh_prices=False, force=False)
+                reconcile = await paper.reconcile_account_state(db, account_id, refresh_prices=False, force=False)
                 return ok({
                     'account_id': account_id,
                     'positions': enriched_positions,
@@ -600,7 +582,7 @@ def register_paper_trading_manager(mcp):
             elif action == 'nav_history':
                 account_id = kwargs.get('account_id')
                 if not account_id:
-                    account_id = await _ensure_account(user_id, db)
+                    account_id = await paper.ensure_account(user_id, db)
                 limit = int(kwargs.get('limit', 90))
                 async with db.acquire() as conn:
                     rows = await conn.fetch(
@@ -627,17 +609,17 @@ def register_paper_trading_manager(mcp):
                 if not isinstance(raw_rules, dict):
                     raw_rules = {}
                 rules = {
-                    'max_position_pct': _normalize_risk_pct(
+                    'max_position_pct': paper.normalize_risk_pct(
                         raw_rules.get('max_position_pct', kwargs.get('max_position_pct')),
-                        DEFAULT_RISK_RULES['max_position_pct'],
+                        paper.DEFAULT_RISK_RULES['max_position_pct'],
                     ),
-                    'max_drawdown_pct': _normalize_risk_pct(
+                    'max_drawdown_pct': paper.normalize_risk_pct(
                         raw_rules.get('max_drawdown_pct', kwargs.get('max_drawdown_pct')),
-                        DEFAULT_RISK_RULES['max_drawdown_pct'],
+                        paper.DEFAULT_RISK_RULES['max_drawdown_pct'],
                     ),
-                    'stop_loss_pct': _normalize_risk_pct(
+                    'stop_loss_pct': paper.normalize_risk_pct(
                         raw_rules.get('stop_loss_pct', kwargs.get('stop_loss_pct')),
-                        DEFAULT_RISK_RULES['stop_loss_pct'],
+                        paper.DEFAULT_RISK_RULES['stop_loss_pct'],
                     ),
                 }
                 async with db.acquire() as conn:

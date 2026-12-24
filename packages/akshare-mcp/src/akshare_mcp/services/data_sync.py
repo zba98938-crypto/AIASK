@@ -8,7 +8,7 @@
 注：本模块提供 ``DataSyncService`` (底层数据访问 + 缓存)。
 自动定时同步由 ``DataSyncScheduler`` (services/data_sync_scheduler.py) 驱动。
 MCP 按需同步工具由 ``data_sync_manager`` (tools/managers/data_sync_manager.py) 提供。
-全量/增量同步请使用统一脚本 ``scripts/db_sync.py``。
+全量/增量同步请使用统一脚本 ``scripts/data/sync/db_sync.py``。
 """
 
 import asyncio
@@ -19,6 +19,8 @@ import time
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 from datetime import datetime
+
+from aiask_quant_core.runtime_paths import project_path
 
 from ..storage import get_db
 from ..cache import cache
@@ -73,7 +75,7 @@ class DataSyncService:
         # dead-letter 配置（持久化失败任务）
         cache_dir = getattr(cache, "cache_dir", ".mcp_cache")
         default_dlq_dir = Path(cache_dir) / "dead_letters"
-        self._dead_letter_dir = Path(dead_letter_dir) if dead_letter_dir else default_dlq_dir
+        self._dead_letter_dir = project_path(dead_letter_dir or default_dlq_dir, name="dead_letter_dir")
         self._dead_letter_file = self._dead_letter_dir / "kline_save_failures.jsonl"
 
         # 任务追踪指标
@@ -206,8 +208,9 @@ class DataSyncService:
         """追加 dead-letter 记录。"""
 
         try:
-            os.makedirs(self._dead_letter_dir, exist_ok=True)
-            with open(self._dead_letter_file, "a", encoding="utf-8") as f:
+            file = project_path(self._dead_letter_file, name="dead_letter_dir")
+            file.parent.mkdir(parents=True, exist_ok=True)
+            with open(file, "a", encoding="utf-8") as f:
                 f.write(json.dumps(record, ensure_ascii=False) + "\n")
             self._metrics["dead_letter"] += 1
         except Exception as dlq_err:
@@ -296,6 +299,7 @@ class DataSyncService:
         """清空 dead-letter 文件。"""
         removed = 0
         try:
+            project_path(self._dead_letter_file, name="dead_letter_dir")
             if self._dead_letter_file.exists():
                 self._dead_letter_file.unlink()
                 removed = 1
@@ -537,7 +541,7 @@ class DataSyncService:
             is_current_year = (year == current_year)
             note = ""
             if is_current_year and len(dates) < 200:
-                note = f"当前年份数据截至今日，后续交易日将随时间推移自动更新"
+                note = "当前年份数据截至今日，后续交易日将随时间推移自动更新"
             elif year > current_year:
                 note = f"{year}年为未来年份，交易日历可能尚未完全发布"
             

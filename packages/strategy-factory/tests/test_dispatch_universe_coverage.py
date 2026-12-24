@@ -8,12 +8,7 @@ import pytest
 
 @pytest.mark.parametrize('requested_shard_size', [None, 20, 200])
 def test_two_hundred_codes_all_reach_scheduler(requested_shard_size):
-    scripts = str(Path(__file__).resolve().parents[3] / 'scripts/factories')
-    sys.path.insert(0, scripts)
-    try:
-        from run_strategy_factory import StrategyFactoryRunner
-    finally:
-        sys.path.remove(scripts)
+    from strategy_factory.cli.run_strategy_factory import StrategyFactoryRunner
     from strategy_factory.domain.targets import _normalize_target_codes
 
     class Scheduler:
@@ -35,12 +30,7 @@ def test_two_hundred_codes_all_reach_scheduler(requested_shard_size):
 
 
 def test_dispatch_waits_for_each_shard_and_stops_on_failed_shard():
-    scripts = str(Path(__file__).resolve().parents[3] / 'scripts/factories')
-    sys.path.insert(0, scripts)
-    try:
-        from run_strategy_factory import StrategyFactoryRunner
-    finally:
-        sys.path.remove(scripts)
+    from strategy_factory.cli.run_strategy_factory import StrategyFactoryRunner
 
     class Scheduler:
         def __init__(self):
@@ -67,12 +57,7 @@ def test_dispatch_waits_for_each_shard_and_stops_on_failed_shard():
 
 
 def test_unknown_pending_status_never_enqueues_new_generation():
-    scripts = str(Path(__file__).resolve().parents[3] / 'scripts/factories')
-    sys.path.insert(0, scripts)
-    try:
-        from run_strategy_factory import StrategyFactoryRunner
-    finally:
-        sys.path.remove(scripts)
+    from strategy_factory.cli.run_strategy_factory import StrategyFactoryRunner
 
     class Scheduler:
         async def dispatch_run(self, *args, **kwargs):

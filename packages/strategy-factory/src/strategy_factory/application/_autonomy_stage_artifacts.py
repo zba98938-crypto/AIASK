@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from .candidate_contract import apply_resolved_candidate_envelope
+from ..contracts.candidate_contract import apply_resolved_candidate_envelope
 
 
 def attach_autonomy_stage_artifacts(

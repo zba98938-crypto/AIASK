@@ -31,7 +31,7 @@ def _load_bootstrap():
         sys.path.insert(0, str(scripts_dir))
     spec = importlib.util.spec_from_file_location(
         "aiask_venv_bootstrap_under_test",
-        scripts_dir / "aiask_venv_bootstrap.py",
+        scripts_dir / "dependencies/aiask_venv_bootstrap.py",
     )
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None

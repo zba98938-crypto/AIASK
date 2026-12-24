@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .todo import FinancialTodoStore
+from .sessions.todo import FinancialTodoStore
 
 
 @dataclass

@@ -216,7 +216,7 @@ def test_outer_cancellation_joins_worker_before_propagating():
 
 
 def test_engine_outcomes_are_in_the_persisted_quality_summary():
-    from strategy_factory.application.factor_mining.quality_summary import build_quality_summary
+    from strategy_factory.api.factor_mining import build_quality_summary
     context = SimpleNamespace(engine_runs={
         "gp_classic": {"status": "partial", "elapsed_seconds": 120.1, "candidate_count": 2},
         "rl_alphagen": {"status": "timed_out", "candidate_count": 0},

@@ -6,10 +6,12 @@ Replaces ``/v1/desktop/factor-factory/*``, ``/v1/desktop/stock-radar/*`` and
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from typing import Any
 
 from fastapi import APIRouter, Query, Request
+
+from ..app.factory import FactoryControl
+from ..route_auth import Auth
 
 
 def _split_csv(raw: str | None) -> list[str]:
@@ -18,14 +20,13 @@ def _split_csv(raw: str | None) -> list[str]:
 
 def create_research_router(
     *,
-    require_api: Callable[[Request], None],
-    factor_factory_status: Callable[..., Awaitable[dict[str, Any]]],
-    audited_tool_call: Callable[..., Awaitable[dict[str, Any]]],
+    auth: Auth,
+    factory: FactoryControl,
 ) -> APIRouter:
     router = APIRouter()
 
     async def _call(request: Request, tool: str, arguments: dict[str, Any], surface: str) -> dict[str, Any]:
-        return await audited_tool_call(
+        return await factory.audited_domain_tool_call(
             tool,
             arguments,
             request=request,
@@ -34,8 +35,8 @@ def create_research_router(
 
     @router.get("/v1/research/factor-factory/status")
     async def factor_factory(request: Request, limit: int = Query(50, ge=1, le=1000)) -> dict[str, Any]:
-        require_api(request)
-        return await factor_factory_status(limit=limit)
+        auth.require_api(request)
+        return await factory.factor_factory_status(limit=limit)
 
     # ── trade predictions ─────────────────────────────────────────────────────
 
@@ -46,7 +47,7 @@ def create_research_router(
         stock_code: str | None = None,
         limit: int = Query(1000, ge=1, le=5000),
     ) -> dict[str, Any]:
-        require_api(request)
+        auth.require_api(request)
         return await _call(
             request,
             "agent_trade_prediction_status",
@@ -67,7 +68,7 @@ def create_research_router(
         actual_trading_date_gte: str | None = None,
         limit: int = Query(100, ge=1, le=5000),
     ) -> dict[str, Any]:
-        require_api(request)
+        auth.require_api(request)
         return await _call(
             request,
             "agent_trade_prediction_outcomes",
@@ -94,7 +95,7 @@ def create_research_router(
         dimensions: str = "",
         limit: int = Query(1000, ge=1, le=5000),
     ) -> dict[str, Any]:
-        require_api(request)
+        auth.require_api(request)
         return await _call(
             request,
             "agent_trade_prediction_matrix",
@@ -116,7 +117,7 @@ def create_research_router(
         run_id: str | None = None,
         limit: int = Query(20, ge=1, le=1000),
     ) -> dict[str, Any]:
-        require_api(request)
+        auth.require_api(request)
         return await _call(
             request,
             "agent_stock_radar_status",
@@ -133,7 +134,7 @@ def create_research_router(
         min_score: float | None = None,
         limit: int = Query(100, ge=1, le=1000),
     ) -> dict[str, Any]:
-        require_api(request)
+        auth.require_api(request)
         return await _call(
             request,
             "agent_stock_radar_candidates",
@@ -154,7 +155,7 @@ def create_research_router(
         limit: int = Query(20, ge=1, le=1000),
         channels: str = "wecom,telegram",
     ) -> dict[str, Any]:
-        require_api(request)
+        auth.require_api(request)
         return await _call(
             request,
             "agent_stock_radar_digest",

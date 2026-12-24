@@ -88,7 +88,7 @@ production:               1 个
 ### 明天（24小时后）
 - 运行第二轮检查
 - 预期：formal_incubation 10-50 个
-- 命令：`python scripts/factories/daily_check.py`
+- 命令：`python scripts/diagnostics/factories/daily_check.py`
 
 ### 2-3天后
 - formal 策略加速转正
@@ -113,7 +113,7 @@ grep -E "phase 1.5|formal|promoted|transition" logs/three_factories/incubation_f
 
 ### 每天早上检查
 ```bash
-python scripts/factories/daily_check.py
+python scripts/diagnostics/factories/daily_check.py
 ```
 
 ### 查看四工厂健康状态

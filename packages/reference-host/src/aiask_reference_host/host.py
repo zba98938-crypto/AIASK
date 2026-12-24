@@ -25,7 +25,11 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+
+from aiask_quant_core.runtime_paths import project_path, runtime_path
 from typing import Any
+
+from aiask_skills import bundle_path
 
 from strategy_factory.api.runtime import (
     HOST_ADAPTER_PROTOCOL_VERSION,
@@ -71,12 +75,13 @@ class ReferenceHost:
         self.project_root = (
             Path(explicit_root).expanduser().resolve()
             if explicit_root
-            else Path(__file__).resolve().parents[4]
+            else None
         )
-        self.state_dir = Path(
-            state_dir or (Path.home() / ".aiask" / "reference-host")
-        ).expanduser()
-        self.skills_dir = Path(skills_dir) if skills_dir else self.project_root / "skills" / "finance"
+        self.state_dir = (
+            project_path(state_dir, name="state_dir") if state_dir
+            else runtime_path("reference-host")
+        )
+        self.skills_dir = Path(skills_dir).expanduser() if skills_dir else bundle_path()
         self.python = python or sys.executable
 
     # --- state ----------------------------------------------------------------
@@ -100,6 +105,7 @@ class ReferenceHost:
         return payload if isinstance(payload, dict) else {}
 
     def _write_json(self, path: Path, payload: dict[str, Any]) -> None:
+        path = project_path(path, name="reference host state")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True),
@@ -185,7 +191,7 @@ class ReferenceHost:
         try:
             completed = subprocess.run(
                 command,
-                cwd=str(self.project_root),
+                cwd=str(self.project_root) if self.project_root is not None else None,
                 capture_output=True,
                 text=True,
                 timeout=timeout,
@@ -250,7 +256,8 @@ class ReferenceHost:
     def _child_env(self) -> dict[str, str]:
         env = dict(os.environ)
         env["LIVE_TRADING_ENABLED"] = "0"
-        env.setdefault("AIASK_PROJECT_ROOT", str(self.project_root))
+        if self.project_root is not None:
+            env.setdefault("AIASK_PROJECT_ROOT", str(self.project_root))
         env.setdefault("PYTHONIOENCODING", "utf-8")
         return env
 
@@ -277,13 +284,12 @@ class ReferenceHost:
 
     def default_mcp_manifest(self) -> McpManifest:
         """The read-only factory ledger MCP."""
-        launcher = self.project_root / "scripts" / "run_mcp_stdio.py"
         return McpManifest(
             name="aiask-factories",
-            command=(self.python, str(launcher), "strategy_factory.mcp_server"),
+            command=(self.python, "-m", "strategy_factory.mcp_server"),
             description="Read-only AIASK four-factory run ledger and status.",
             read_only=True,
-            env={"AIASK_PROJECT_ROOT": str(self.project_root)},
+            env={"AIASK_PROJECT_ROOT": str(self.project_root)} if self.project_root is not None else {},
         )
 
 

@@ -49,7 +49,7 @@ def _passing_inputs() -> dict:
 
 def test_manager_path_delegates_to_factory_implementation() -> None:
     from strategy_factory.api.quality_reporting import maybe_grant_provisional_incubation
-    from akshare_mcp.tools.managers.strategy_mgr_helpers import (
+    from akshare_mcp.services.strategy_lifecycle_shared.reporting import (
         maybe_grant_provisional_incubation as manager_impl,
     )
 
@@ -62,7 +62,7 @@ def test_manager_path_delegates_to_factory_implementation() -> None:
 
 
 def test_missing_backtest_metrics_are_denied_not_zero_filled() -> None:
-    from akshare_mcp.tools.managers.strategy_mgr_helpers import (
+    from akshare_mcp.services.strategy_lifecycle_shared.reporting import (
         maybe_grant_provisional_incubation,
     )
 
@@ -76,7 +76,7 @@ def test_missing_backtest_metrics_are_denied_not_zero_filled() -> None:
 
 
 def test_missing_risk_metrics_are_denied_not_zero_filled() -> None:
-    from akshare_mcp.tools.managers.strategy_mgr_helpers import (
+    from akshare_mcp.services.strategy_lifecycle_shared.reporting import (
         maybe_grant_provisional_incubation,
     )
 

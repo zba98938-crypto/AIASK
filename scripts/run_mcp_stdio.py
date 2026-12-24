@@ -13,12 +13,15 @@ import os
 import sys
 from pathlib import Path
 
-from _integration_paths import (
-    default_sqlite_path,
-    ensure_runtime_dirs,
-    resolve_python_interpreter,
-    runtime_home,
-)
+if __package__:
+    from . import _integration_paths as _paths
+else:
+    import _integration_paths as _paths
+
+default_sqlite_path = _paths.default_sqlite_path
+ensure_runtime_dirs = _paths.ensure_runtime_dirs
+resolve_python_interpreter = _paths.resolve_python_interpreter
+runtime_home = _paths.runtime_home
 
 
 MIN_PYTHON = (3, 12)
@@ -63,16 +66,19 @@ def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("usage: run_mcp_stdio.py <module> [args...]")
 
-    root = _integration_root()
+    root = _integration_root() if os.getenv("AIASK_PROJECT_ROOT") or _allow_current_python() else None
     module = sys.argv[1]
     module_args = sys.argv[2:]
 
-    os.environ.setdefault("AIASK_PROJECT_ROOT", str(root))
-    os.environ.setdefault("AIASK_RUNTIME_HOME", str(runtime_home()))
+    if root is not None:
+        os.environ["AIASK_PROJECT_ROOT"] = str(root)
+    os.environ["AIASK_RUNTIME_HOME"] = str(runtime_home())
     ensure_runtime_dirs()
     sqlite_path = default_sqlite_path()
-    os.environ.setdefault("AIASK_SQLITE_PATH", str(sqlite_path))
-    os.environ.setdefault("AKSHARE_MCP_SQLITE_PATH", os.environ["AIASK_SQLITE_PATH"])
+    os.environ["AIASK_SQLITE_PATH"] = str(sqlite_path)
+    os.environ["AKSHARE_MCP_SQLITE_PATH"] = str(sqlite_path)
+    for name in ("TMPDIR", "TEMP", "TMP"):
+        os.environ[name] = str(_paths.runtime_temp_dir())
 
     venv_python, source = resolve_python_interpreter()
     # Do not resolve either path: venv entrypoints commonly symlink to the base
@@ -81,7 +87,9 @@ def main() -> None:
     current = Path(os.path.abspath(sys.executable))
     expected = Path(os.path.abspath(str(venv_python)))
     if venv_python.exists() and current != expected:
-        os.execv(str(venv_python), [str(venv_python), "-m", module, *module_args])
+        # Re-enter this launcher so source selection is identical before and
+        # after interpreter handoff. Running the module here skips path setup.
+        os.execv(str(venv_python), [str(venv_python), str(Path(__file__).resolve()), module, *module_args])
     if not venv_python.exists() and not _allow_current_python():
         raise SystemExit(
             f"{source} not found: {venv_python}. "
@@ -91,18 +99,8 @@ def main() -> None:
         )
     _require_supported_python()
 
-    # Explicit development mode: run in the current supported interpreter with
-    # source paths added. Heavy dependencies must already be installed.
-    for rel in (
-        "packages/aiask-quant-core/src",
-        "packages/strategy-factory/src",
-        "packages/akshare-mcp/src",
-        "packages/finance-mcp-servers/src",
-        "packages/agent/src",
-    ):
-        path = str(root / rel)
-        if path not in sys.path:
-            sys.path.insert(0, path)
+    if root is not None:
+        _paths.inject_source_paths(root)
 
     sys.argv = [module, *module_args]
     import runpy

@@ -9,8 +9,10 @@ import pytest
 
 from strategy_factory.application import _panels_evaluation as panels
 from strategy_factory.application.submitter import StrategySubmitter
-from strategy_factory.application.submission_gate import runner
+from strategy_factory.application.submission_gate import admission, review
 
+
+from strategy_factory.application.submission.identity import CandidateIdentity
 
 def contract(codes, weights):
     return {
@@ -42,7 +44,7 @@ def test_report_params_carry_actual_allocation_and_costs():
     candidate={'strategy_type':'ma_cross','params':{},'target_symbols':['000001','000002'],
         'backtest_outcome':{'primary_layer':'target','layers':{'target':{'metrics':{'allocation_weights':{'000001':.8,'000002':.2}}}},
             'backtest_assumptions':{'initial_capital':123456.,'commission_rate':.0012,'slippage_bps':7.,'execution_price_policy':'next_close_legacy','market_ruleset':'cn_equity','sell_tax_rate':.001,'min_trade_lot':100,'t_plus_one':True}}}
-    binding=StrategySubmitter._candidate_report_params(candidate)['target_risk_contract']
+    binding=CandidateIdentity._candidate_report_params(candidate)['target_risk_contract']
     assert binding['allocation_weights']=={'000001':.8,'000002':.2}
     assert binding['execution_kwargs']['commission']==.0012
     assert binding['execution_kwargs']['slippage']==.0007
@@ -53,7 +55,7 @@ def test_metrics_only_shared_cash_backtest_is_not_replayed_as_sleeves():
     candidate={'strategy_type':'ma_cross','params':{},'target_symbols':['000001','000002'],
                'backtest_metrics':{'primary_validation_layer':'target','portfolio_engine_used':True,
                                    'allocation_weights':{'000001':.5,'000002':.5}}}
-    assert StrategySubmitter._candidate_report_params(candidate)['target_risk_contract']['portfolio_engine_used'] is True
+    assert CandidateIdentity._candidate_report_params(candidate)['target_risk_contract']['portfolio_engine_used'] is True
 
 
 @pytest.mark.asyncio
@@ -127,32 +129,33 @@ async def test_partial_target_sensitivity_is_missing_not_partial_loss(monkeypatc
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('failure',[None,RuntimeError('risk failed')])
-async def test_real_submitter_risk_gateway_failure_keeps_binding(monkeypatch,failure):
-    subject=StrategySubmitter()
+async def test_real_submitter_risk_gateway_failure_keeps_binding(failure):
     risk=AsyncMock(side_effect=failure) if failure else AsyncMock(return_value=None)
-    monkeypatch.setattr(subject,'_get_risk_gateway',lambda:SimpleNamespace(run_risk_report=risk))
-    monkeypatch.setattr(subject,'_get_validation_gateway',lambda:SimpleNamespace(run_validation_report=AsyncMock(return_value=None)))
+    subject = StrategySubmitter(
+        risk_gateway=SimpleNamespace(run_risk_report=risk),
+        validation_gateway=SimpleNamespace(run_validation_report=AsyncMock(return_value=None)),
+    )
     candidate={'strategy_type':'ma_cross','target_symbols':['000001'],'params':{}}
-    _,report=await subject._evaluate_reports(candidate,None)
+    _,report=await subject.quality.evaluate_reports(candidate,None)
     assert report is not None and report['stress_loss_percent'] is None
     assert report['target_risk_binding']['reason']==('target_risk_report_failed' if failure else 'target_risk_report_missing')
-    assert 'missing_stress_loss_percent' in runner._target_risk_binding_reasons(candidate,report)
+    assert 'missing_stress_loss_percent' in review._target_risk_binding_reasons(candidate,report)
 
 
 @pytest.mark.parametrize('profile',['trade_rule_validation','factor_rank_validation'])
 def test_target_risk_missing_blocks_both_admission_profiles(monkeypatch,profile):
-    monkeypatch.setattr(runner,'_evaluate_trade_profile_for_admission',lambda *a,**kw:{'passed':True,'reasons':[]})
-    monkeypatch.setattr(runner,'_evaluate_statistical_admission',lambda *a,**kw:{'passed':True,'reasons':[]})
-    monkeypatch.setattr(runner,'_review_stage_blockers',lambda *a,**kw:([],{}))
+    monkeypatch.setattr(admission,'_evaluate_trade_profile_for_admission',lambda *a,**kw:{'passed':True,'reasons':[]})
+    monkeypatch.setattr(admission,'_evaluate_statistical_admission',lambda *a,**kw:{'passed':True,'reasons':[]})
+    monkeypatch.setattr(admission,'_review_stage_blockers',lambda *a,**kw:([],{}))
     strategy={'strategy_type':'ma_cross','target_symbols':['000001'],'params':{}}
     risk={'stress_loss_percent':None,'var_percent':None,'target_risk_binding':{'status':'measured','scope':'actual_target_portfolio','target_codes':['000001'],'used_target_codes':['000001'],'allocation_weights':{'000001':1.}}}
-    result=runner._attach_admission_evaluations(strategy,{'profile':profile},{'passed':True},risk_report=risk)
+    result=admission._attach_admission_evaluations(strategy,{'profile':profile},{'passed':True},risk_report=risk)
     for stage in ['incubation','live']:
         evaluation=result['admission_evaluations'][stage]
         assert evaluation['passed'] is False
         assert 'missing_stress_loss_percent' in evaluation['reasons']
         assert 'missing_var_percent' in evaluation['reasons']
-    assert runner._target_risk_binding_reasons(strategy,{'stress_loss_percent':-2.})==[]
+    assert review._target_risk_binding_reasons(strategy,{'stress_loss_percent':-2.})==[]
 
 
 @pytest.mark.parametrize('field,value,reason',[
@@ -167,18 +170,18 @@ def test_measured_risk_cannot_be_reused_for_a_different_object(field,value,reaso
     strategy={'tested_object_hash':'object-one','target_symbols':['000001','000002'],'backtest_outcome':{'primary_layer':'target','layers':{'target':{'metrics':{'allocation_weights':{'000001':.8,'000002':.2}}}},'backtest_assumptions':assumptions}}
     binding={'contract_version':'target_risk.v1','status':'measured','scope':'actual_target_portfolio','target_codes':['000001','000002'],'used_target_codes':['000001','000002'],'allocation_weights':{'000001':.8,'000002':.2},'tested_object_hash':'object-one','execution_kwargs':{**assumptions,'commission':.001,'slippage':.0007}}
     risk={'stress_loss_percent':-2.,'var_percent':1.,'stress_measurable':True,'var_measurable':True,'target_risk_binding':binding}
-    assert runner._target_risk_binding_reasons(strategy,risk)==[]
+    assert review._target_risk_binding_reasons(strategy,risk)==[]
     if field=='execution_policy':binding['execution_kwargs']['execution_price_policy']=value
     elif field in ['commission','market_impact_bps']:binding['execution_kwargs'][field]=value
     else:binding[field]=value
-    assert reason in runner._target_risk_binding_reasons(strategy,risk)
+    assert reason in review._target_risk_binding_reasons(strategy,risk)
 
 
 @pytest.mark.parametrize('profile',['trade_rule_validation','factor_rank_validation'])
 def test_submitter_data_shape_uses_explicit_backtest_metrics_for_binding(monkeypatch,profile):
-    monkeypatch.setattr(runner,'_evaluate_trade_profile_for_admission',lambda *a,**kw:{'passed':True,'reasons':[]})
-    monkeypatch.setattr(runner,'_evaluate_statistical_admission',lambda *a,**kw:{'passed':True,'reasons':[]})
-    monkeypatch.setattr(runner,'_review_stage_blockers',lambda *a,**kw:([],{}))
+    monkeypatch.setattr(admission,'_evaluate_trade_profile_for_admission',lambda *a,**kw:{'passed':True,'reasons':[]})
+    monkeypatch.setattr(admission,'_evaluate_statistical_admission',lambda *a,**kw:{'passed':True,'reasons':[]})
+    monkeypatch.setattr(admission,'_review_stage_blockers',lambda *a,**kw:([],{}))
     assumptions={'initial_capital':100000.,'commission_rate':.001,'slippage_bps':7.,'execution_price_policy':'next_open','market_ruleset':'cn_equity','sell_tax_rate':.001,'min_trade_lot':100,'t_plus_one':True}
     metrics={'primary_validation_layer':'target','allocation_weights':{'000001':.8,'000002':.2},'backtest_assumptions':assumptions}
     # This is the production submission shape: metrics are a separate argument,
@@ -186,7 +189,7 @@ def test_submitter_data_shape_uses_explicit_backtest_metrics_for_binding(monkeyp
     data={'strategy_type':'ma_cross','params':{'target_symbols':['000001','000002'],'tested_object_hash':'object-one'}}
     binding={'contract_version':'target_risk.v1','status':'measured','scope':'actual_target_portfolio','target_codes':['000001','000002'],'used_target_codes':['000001','000002'],'allocation_weights':{'000001':.8,'000002':.2},'tested_object_hash':'object-one','execution_kwargs':{**assumptions,'commission':.001,'slippage':.0007}}
     risk={'stress_loss_percent':-2.,'var_percent':1.,'stress_measurable':True,'var_measurable':True,'target_risk_binding':binding}
-    assert runner._target_risk_binding_reasons(data,risk,metrics)==[]
-    result=runner._attach_admission_evaluations(data,{'profile':profile},{'passed':True},risk_report=risk,backtest_metrics=metrics)
+    assert review._target_risk_binding_reasons(data,risk,metrics)==[]
+    result=admission._attach_admission_evaluations(data,{'profile':profile},{'passed':True},risk_report=risk,backtest_metrics=metrics)
     for stage in ['incubation','live']:
         assert not any('target_risk' in reason for reason in result['admission_evaluations'][stage]['reasons'])

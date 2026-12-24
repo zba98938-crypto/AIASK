@@ -7,7 +7,7 @@ import pytest
 
 from strategy_factory.application import backtest_filter as module
 from strategy_factory.application.backtest_filter import BacktestFilter
-from strategy_factory.application.submission_gate import runner
+from strategy_factory.application.submission_gate import normalize, trade
 
 
 @pytest.mark.parametrize('pnl,expected,reason', [
@@ -28,9 +28,9 @@ def test_round_trip_profit_factor_preserves_missing_and_real_zero_through_admiss
     })
     assert profile['profit_factor'] == expected
     assert contract['profit_factor'] == expected
-    materialized = runner._materialize_backtest_metrics_contract({**metrics, 'backtest_metrics_contract':contract})
+    materialized = normalize._materialize_backtest_metrics_contract({**metrics, 'backtest_metrics_contract':contract})
     assert materialized['profit_factor'] == expected
-    gate = runner._evaluate_trade_profile(candidate, {'profile':'trade_rule_validation'}, materialized, {}, admission_level='incubation')
+    gate = trade._evaluate_trade_profile(candidate, {'profile':'trade_rule_validation'}, materialized, {}, admission_level='incubation')
     assert gate['profit_factor'] == expected
     pf_reasons = [item for item in gate['reasons'] if 'profit_factor' in item]
     assert pf_reasons == ([reason] if reason else [])

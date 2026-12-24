@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import logging
 import sqlite3
 from argparse import Namespace
@@ -11,11 +10,7 @@ from pathlib import Path
 import pytest
 
 
-SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "audit_sync_factor_context_data.py"
-SPEC = importlib.util.spec_from_file_location("audit_sync_factor_context_data", SCRIPT)
-assert SPEC is not None and SPEC.loader is not None
-module = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(module)
+from akshare_mcp.services.market_data_sync import factor_context as module
 
 
 class _SQLiteConnection:
@@ -195,4 +190,4 @@ def test_main_returns_failure_when_factory_targets_cannot_be_read(monkeypatch) -
         item_limit=1,
     )
 
-    assert asyncio.run(module._main(args)) == 1
+    assert asyncio.run(module.run(args)) == 1

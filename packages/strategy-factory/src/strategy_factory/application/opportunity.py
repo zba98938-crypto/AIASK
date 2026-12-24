@@ -9,7 +9,7 @@ from ._stock_universe_loader import filter_stock_universe_rows_by_codes, load_st
 from ._opportunity_event import _MarketOpportunityScannerEventMixin
 from ._opportunity_snapshot import _MarketOpportunityScannerSnapshotMixin
 from ._opportunity_utils import _MarketOpportunityScannerUtilityMixin
-from .research_plane_contract import build_task_artifact
+from ..contracts.research_plane_contract import build_task_artifact
 
 
 class MarketOpportunityScanner(

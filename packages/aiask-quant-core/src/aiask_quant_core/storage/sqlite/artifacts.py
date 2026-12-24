@@ -4,27 +4,13 @@ import json
 import logging
 from copy import deepcopy
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 
 class ArtifactMixin:
     """策略工件 CRUD（strategy_artifacts 表）"""
-
-    @staticmethod
-    def _coerce_timestamp(value: Any) -> Optional[datetime]:
-        if value is None or isinstance(value, datetime):
-            return value
-        raw = str(value or '').strip()
-        if not raw:
-            return None
-        normalized = raw[:-1] + '+00:00' if raw.endswith('Z') else raw
-        try:
-            return datetime.fromisoformat(normalized)
-        except Exception as _swallowed:
-            logger.warning("packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/artifacts.py:26: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-            return None
 
     async def save_artifact(self, artifact: dict) -> dict:
         """写入或更新策略工件。"""

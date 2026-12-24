@@ -35,9 +35,12 @@ if sys.platform == "win32":
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS_ROOT = ROOT / "tdx_quant_docs"
-OUT_DIR = Path(__file__).resolve().parent
-RESULT_PATH = OUT_DIR / "docs_full_result.json"
-REPORT_PATH = OUT_DIR / "docs_full_report.md"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _integration_paths import aiask_root, project_path
+
+OUT_DIR = project_path(aiask_root() / "scripts/tdx_probe")
+RESULT_PATH = project_path(OUT_DIR / "docs_full_result.json")
+REPORT_PATH = project_path(OUT_DIR / "docs_full_report.md")
 SDK_PATH = Path(os.environ.get("TDX_TQCENTER_PATH", r"C:\new_tdx_test\PYPlugins\sys\tqcenter.py"))
 TDX_PYPLUGINS = str(SDK_PATH.parent)
 

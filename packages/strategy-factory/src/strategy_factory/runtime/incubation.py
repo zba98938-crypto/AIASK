@@ -12,6 +12,8 @@ from datetime import datetime, time as dt_time, timedelta
 from typing import Any
 
 from ..application.incubation import IncubationOrchestrator
+from ..application.incubation.provider import IncubationRuntimeSupport
+from ..contracts.dependencies import RuntimeProviders, require_provider
 from ..infrastructure.runtime_services import get_incubation_runtime_support_factory
 from .provider_adapters import LegacyIncubationProvider
 
@@ -24,6 +26,16 @@ logger = logging.getLogger(__name__)
 DEFAULT_ERROR_BACKOFF_SEC = 300
 
 DEFAULT_DAEMON_RUN_TIME = dt_time(18, 30)
+
+
+def resolve_incubation_support(support: Any) -> IncubationRuntimeSupport:
+    """Normalize legacy hosts once, leaving a direct protocol implementation intact."""
+    if callable(getattr(support, "scan_and_accept_strategies", None)):
+        return support
+    factory = getattr(support, "as_incubation_support", None)
+    if callable(factory):
+        return factory()
+    return LegacyIncubationProvider(support)
 
 
 class IncubationRuntime:
@@ -41,9 +53,7 @@ class IncubationRuntime:
         dry_run: bool | None = None,
     ):
         self._support = support
-        provider = support
-        if support is not None and not callable(getattr(support, "scan_and_accept_strategies", None)):
-            provider = LegacyIncubationProvider(support)
+        provider = resolve_incubation_support(support) if support is not None else None
         self._provider = provider
         self._orchestrator = IncubationOrchestrator(provider) if provider else None
         # Prefer an explicit run_time, then whatever the support object was
@@ -74,7 +84,9 @@ class IncubationRuntime:
         """Start paper runtime engines (MatchingEngine + NavEngine)."""
         if self._dry_run:
             return
-        start_method = getattr(self._support, "_start_paper_trading_daemons", None)
+        start_method = getattr(self._provider, "start_paper_runtime", None)
+        if not callable(start_method):
+            start_method = getattr(self._support, "_start_paper_trading_daemons", None)
         if callable(start_method):
             await start_method()
 
@@ -82,7 +94,9 @@ class IncubationRuntime:
         """Stop paper runtime engines."""
         if self._dry_run:
             return
-        stop_method = getattr(self._support, "_stop_paper_trading_daemons", None)
+        stop_method = getattr(self._provider, "stop_paper_runtime", None)
+        if not callable(stop_method):
+            stop_method = getattr(self._support, "_stop_paper_trading_daemons", None)
         if callable(stop_method):
             await stop_method()
 
@@ -107,23 +121,12 @@ class IncubationRuntime:
             trigger=trigger,
             dry_run=self._dry_run or bool(dry_run),
         )
-        # Preserve the established facade keys for alternate orchestrators and
-        # include settlement details collected by legacy provider adapters.
+        # Settlement details are owned by each cycle, never cached on the provider.
         result.setdefault("pipeline", {})
         result.setdefault("execution_audit_acceptance", {})
-        settlements = getattr(self._provider, "settlements", None)
-        if isinstance(settlements, dict):
-            items = list(settlements.values())
-            result.setdefault(
-                "settlement",
-                {
-                    "evaluated": len(items),
-                    "filled": sum(int(item.get("filled_count") or 0) for item in items),
-                    "rejected": sum(int(item.get("rejected_count") or 0) for item in items),
-                    "errors": 0,
-                    "items": items[:50],
-                },
-            )
+        completed = getattr(self._provider, "record_cycle_result", None)
+        if callable(completed):
+            completed(result)
         return result
 
     def _seconds_until_next_run(self, *, now: datetime | None = None) -> float:
@@ -163,8 +166,8 @@ class IncubationRuntime:
 
         cycles = 0
         failures = 0
-        await self.start()
         try:
+            await self.start()
             while max_cycles is None or cycles < max_cycles:
                 if interval_seconds > 0:
                     if cycles > 0:
@@ -209,9 +212,15 @@ def build_incubation_runtime(
     auto_apply_review: bool = True,
     owns_paper_trading: bool | None = None,
     support: Any | None = None,
+    providers: RuntimeProviders | None = None,
 ) -> IncubationRuntime:
     if support is None:
-        factory = get_incubation_runtime_support_factory()
+        if providers is not None:
+            factory = require_provider(
+                providers.incubation_runtime_support_factory, "incubation_runtime_support_factory"
+            )
+        else:
+            factory = get_incubation_runtime_support_factory()
         kwargs = {
             "run_time": run_time,
             "dry_run": dry_run,
@@ -219,6 +228,8 @@ def build_incubation_runtime(
             "owns_paper_trading": owns_paper_trading,
         }
         signature = inspect.signature(factory)
+        if providers is not None and providers.db_provider is not None and "db_provider" in signature.parameters:
+            kwargs["db_provider"] = providers.db_provider
         accepts_kwargs = any(
             parameter.kind is inspect.Parameter.VAR_KEYWORD
             for parameter in signature.parameters.values()
@@ -226,8 +237,7 @@ def build_incubation_runtime(
         if not accepts_kwargs:
             kwargs = {key: value for key, value in kwargs.items() if key in signature.parameters}
         support = factory(**kwargs)
-    resolved_support = support
-    return IncubationRuntime(resolved_support, run_time=run_time, dry_run=dry_run)
+    return IncubationRuntime(support, run_time=run_time, dry_run=dry_run)
 
 
 def get_incubation_runtime() -> IncubationRuntime:
@@ -240,6 +250,9 @@ def get_incubation_factory() -> IncubationRuntime:
 
 __all__ = [
     "IncubationRuntime",
+    "IncubationRuntimeSupport",
+    "LegacyIncubationProvider",
+    "resolve_incubation_support",
     "build_incubation_runtime",
     "get_incubation_factory",
     "get_incubation_runtime",

@@ -1,4 +1,3 @@
-import importlib.util
 import json
 import sqlite3
 import subprocess
@@ -9,17 +8,10 @@ from pathlib import Path
 import pytest
 
 
-def _sync_module():
-    path = Path(__file__).resolve().parents[3] / "scripts/factories/run_daily_market_sync.py"
-    spec = importlib.util.spec_from_file_location("_daily_market_sync_test", path)
-    module = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
-    spec.loader.exec_module(module)
-    return module
+from akshare_mcp.cli import run_daily_market_sync as sync
 
 
 def test_completeness_without_universe_is_partial_even_above_legacy_threshold(tmp_path, monkeypatch):
-    sync = _sync_module()
 
     runtime = tmp_path / "runtime"
     db_path = runtime / "data/db/akshare_mcp.sqlite3"
@@ -58,7 +50,6 @@ def test_completeness_without_universe_is_partial_even_above_legacy_threshold(tm
 
 
 def test_failed_sync_cannot_stamp_completeness_ok(tmp_path, monkeypatch):
-    sync = _sync_module()
 
     runtime = tmp_path / "runtime"
     db_path = runtime / "data/db/akshare_mcp.sqlite3"
@@ -74,7 +65,6 @@ def test_failed_sync_cannot_stamp_completeness_ok(tmp_path, monkeypatch):
 
 
 def test_completeness_uses_active_universe_and_reports_missing_codes(tmp_path, monkeypatch):
-    sync = _sync_module()
     db_path = tmp_path / "akshare_mcp.sqlite3"
     monkeypatch.setenv("AIASK_SQLITE_PATH", str(db_path))
     con = sqlite3.connect(db_path)
@@ -112,7 +102,6 @@ def test_completeness_uses_active_universe_and_reports_missing_codes(tmp_path, m
 
 
 def test_completeness_excludes_delisted_symbols_with_history(tmp_path, monkeypatch):
-    sync = _sync_module()
     db_path = tmp_path / "akshare_mcp.sqlite3"
     monkeypatch.setenv("AIASK_SQLITE_PATH", str(db_path))
     con = sqlite3.connect(db_path)
@@ -143,7 +132,6 @@ def test_completeness_excludes_delisted_symbols_with_history(tmp_path, monkeypat
 
 @pytest.mark.parametrize("exit_code", [0, 7])
 def test_real_child_logs_heartbeat_and_terminal_evidence(tmp_path, monkeypatch, exit_code):
-    sync = _sync_module()
     monkeypatch.setattr(sync, "RUNTIME_HOME", tmp_path)
     monkeypatch.setattr(sync, "STATUS", tmp_path / "status.json")
     monkeypatch.setattr(sync, "_trading_day", lambda day: True)
@@ -151,6 +139,8 @@ def test_real_child_logs_heartbeat_and_terminal_evidence(tmp_path, monkeypatch, 
     real_popen = subprocess.Popen
     def child(command, **kwargs):
         assert kwargs["env"]["BROKER_ALLOW_WRITE"] == "0"
+        assert command[:4] == [sys.executable, "-u", "-m", "akshare_mcp.cli.free_data_daily_sync"]
+        assert "cwd" not in kwargs
         assert "--append-only" in command
         assert "--skip-ic" in command
         return real_popen([sys.executable, "-c", f"import sys; print('x'*10000); print('diagnostic',file=sys.stderr);sys.exit({exit_code})"], **kwargs)
@@ -173,7 +163,6 @@ def test_real_child_logs_heartbeat_and_terminal_evidence(tmp_path, monkeypatch, 
 
 def test_timeout_reaps_real_child_and_preserves_failure_evidence(tmp_path, monkeypatch):
     import os
-    sync = _sync_module()
     monkeypatch.setattr(sync, "RUNTIME_HOME", tmp_path)
     monkeypatch.setattr(sync, "STATUS", tmp_path / "status.json")
     monkeypatch.setattr(sync, "_trading_day", lambda day: True)
@@ -190,7 +179,6 @@ def test_timeout_reaps_real_child_and_preserves_failure_evidence(tmp_path, monke
 
 def test_once_refuses_existing_daemon_lock(tmp_path, monkeypatch):
     import fcntl
-    sync = _sync_module()
     monkeypatch.setattr(sync, "PID_PATH", tmp_path / "sync.pid")
     monkeypatch.setattr(sys, "argv", ["run_daily_market_sync.py", "--once"])
     with (tmp_path / "sync.lock").open("a") as owner:
@@ -200,11 +188,10 @@ def test_once_refuses_existing_daemon_lock(tmp_path, monkeypatch):
 
 
 def test_nonnull_legacy_amount_requires_provenance(tmp_path, monkeypatch):
-    sync = _sync_module()
     database = tmp_path / "market.sqlite3"
     monkeypatch.setenv("AIASK_SQLITE_PATH", str(database))
-    import _daily_kline_ingest
-    monkeypatch.setattr(_daily_kline_ingest, "closed_date", lambda: date(2026,11,5))
+    from akshare_mcp.services.market_data_sync import daily_kline_ingest
+    monkeypatch.setattr(daily_kline_ingest, "closed_date", lambda: date(2026,11,5))
     with sqlite3.connect(database) as connection:
         connection.execute("CREATE TABLE kline_1d(time TEXT,code TEXT,amount REAL)")
         connection.execute("CREATE TABLE stocks(stock_code TEXT,list_status TEXT)")
@@ -213,5 +200,5 @@ def test_nonnull_legacy_amount_requires_provenance(tmp_path, monkeypatch):
         connection.execute("INSERT INTO kline_1d VALUES('2026-11-05','000001',12345)")
     assert sync._record_completeness(sync_ok=True)["status"] == "partial"
     assert sync._record_completeness(sync_ok=True, verified_amounts={"2026-11-05": {"000001"}})["status"] == "ok"
-    monkeypatch.setattr(_daily_kline_ingest, "closed_date", lambda: date(2026,11,6))
+    monkeypatch.setattr(daily_kline_ingest, "closed_date", lambda: date(2026,11,6))
     assert sync._record_completeness(sync_ok=True, verified_amounts={"2026-11-05": {"000001"}})["status"] == "partial"

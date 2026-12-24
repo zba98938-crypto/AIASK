@@ -10,27 +10,19 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+from aiask_quant_core.runtime_paths import configured_path, project_path, runtime_path
+
+
 def _default_cache_dir() -> str:
-    override = os.getenv("AKSHARE_MCP_CACHE_DIR") or os.getenv("AIASK_CACHE_DIR")
-    if override:
-        return os.path.abspath(os.path.expanduser(override))
-    runtime_home = os.getenv("AIASK_RUNTIME_HOME")
-    if runtime_home:
-        return os.path.abspath(os.path.join(os.path.expanduser(runtime_home), "cache", "mcp_cache"))
-    localapp = os.getenv("LOCALAPPDATA")
-    if localapp:
-        return os.path.abspath(os.path.join(localapp, "hermes-aiask", "cache", "mcp_cache"))
-    xdg_state = os.getenv("XDG_STATE_HOME")
-    if xdg_state:
-        return os.path.abspath(os.path.join(os.path.expanduser(xdg_state), "hermes-aiask", "cache", "mcp_cache"))
-    return os.path.abspath(os.path.join(os.path.expanduser("~"), ".aiask", "cache", "mcp_cache"))
+    key = "AKSHARE_MCP_CACHE_DIR" if os.getenv("AKSHARE_MCP_CACHE_DIR") else "AIASK_CACHE_DIR"
+    return str(configured_path(key, runtime_path("cache", "mcp_cache")))
 
 
 class SimpleCache:
     """两层缓存：内存LRU + 文件缓存（原子写）"""
 
     def __init__(self, cache_dir: str | None = None, memory_maxsize: int = 512):
-        self.cache_dir = cache_dir or _default_cache_dir()
+        self.cache_dir = str(project_path(cache_dir, name="cache_dir")) if cache_dir else _default_cache_dir()
         self.memory_maxsize = max(1, int(memory_maxsize))
         self._lock = threading.RLock()
         self._memory_cache: "OrderedDict[str, Tuple[float, Any]]" = OrderedDict()
@@ -46,12 +38,7 @@ class SimpleCache:
             "evictions": 0,
         }
 
-        if not os.path.exists(self.cache_dir):
-            try:
-                os.makedirs(self.cache_dir, exist_ok=True)
-            except Exception:
-                self.cache_dir = os.path.join(tempfile.gettempdir(), "mcp_cache")
-                os.makedirs(self.cache_dir, exist_ok=True)
+        os.makedirs(self.cache_dir, mode=0o700, exist_ok=True)
 
     def _get_path(self, key: str) -> str:
         safe_key = "".join(c if c.isalnum() else "_" for c in key)
@@ -127,7 +114,8 @@ class SimpleCache:
 
         temp_path = ""
         try:
-            fd, temp_path = tempfile.mkstemp(prefix=".cache_", suffix=".tmp", dir=self.cache_dir)
+            cache_dir = project_path(self.cache_dir, name="cache_dir")
+            fd, temp_path = tempfile.mkstemp(prefix=".cache_", suffix=".tmp", dir=cache_dir)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump({"ts": ts, "payload": value}, f, ensure_ascii=False)
                 f.flush()
@@ -146,13 +134,14 @@ class SimpleCache:
                     pass
 
     def clear(self) -> int:
+        cache_dir = project_path(self.cache_dir, name="cache_dir")
         with self._lock:
             self._memory_cache.clear()
         count = 0
-        if os.path.exists(self.cache_dir):
-            for filename in os.listdir(self.cache_dir):
+        if os.path.exists(cache_dir):
+            for filename in os.listdir(cache_dir):
                 if filename.endswith(".json"):
-                    path = os.path.join(self.cache_dir, filename)
+                    path = os.path.join(cache_dir, filename)
                     try:
                         os.remove(path)
                         count += 1

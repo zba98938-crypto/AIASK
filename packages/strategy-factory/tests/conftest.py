@@ -67,3 +67,15 @@ def _clear_deployment_switches(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     yield
 
+
+
+@pytest.fixture
+def maintained_holdout_clock(monkeypatch):
+    """Keep prospective fixtures within the maintained calendar on any test date."""
+    from strategy_factory.application import oos_freeze
+    from strategy_factory.infrastructure import holdout_seals
+
+    instant = "2026-11-04T07:00:00.000Z"
+    monkeypatch.setattr(oos_freeze, "database_utc_now", lambda connection: instant)
+    monkeypatch.setattr(holdout_seals, "database_utc_now", lambda connection: instant)
+    return instant

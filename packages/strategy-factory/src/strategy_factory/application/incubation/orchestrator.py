@@ -1,18 +1,7 @@
-"""Incubation orchestration logic owned by Strategy Factory.
+"""Run one incubation cycle in dependency order.
 
-This orchestrator coordinates the complete incubation cycle:
-1. Intake new strategies
-2. Generate signals
-3. Verify forward returns
-4. Record metrics
-5. Generate reports
-6. Write feedback
-7. Handle paper trading settlements
-8. Run accelerator and remediation
-
-The actual implementation of each phase is delegated to the IncubationRuntimeSupport
-provider, allowing Strategy Factory to own the orchestration while host provides
-the concrete services.
+Host providers own storage and execution. Only strategies with successful
+signals, settlement and metrics enter promotion or acceleration.
 """
 
 from __future__ import annotations
@@ -28,6 +17,7 @@ from .contracts import (
     IncubationRunSummary,
 )
 from .provider import IncubationRuntimeSupport
+from .progress import SettlementProgress, WriteCount, failed, normalize_settlement, select_cohorts
 from ..hitrate_toggles import (
     calibration_enabled,
     daily_prediction_writing_enabled,
@@ -40,6 +30,24 @@ logger = logging.getLogger(__name__)
 # Timeout constants
 STRATEGY_TIMEOUT_SEC = 30
 BATCH_TIMEOUT_SEC = 600
+
+
+def require_success(phase: str, result: Any) -> None:
+    if not isinstance(result, dict):
+        raise RuntimeError(f"{phase}: result_missing")
+    if failed(result) or (phase == "signal_generation" and result.get("errors")):
+        reason = result.get("error") or result.get("reason") or result.get("errors") or result.get("status")
+        raise RuntimeError(f"{phase}: {reason}")
+    # Older hosts may signal an unconfirmed write with an explicit null and
+    # no status. Absent optional fields remain compatible with previous hosts.
+    required_counts = {
+        "settlement": ("filled_count", "rejected_count"),
+        "metrics": ("metrics_recorded",),
+        "signal_generation": ("orders_created",),
+    }
+    for key in required_counts.get(phase, ()):
+        if key in result and result[key] is None:
+            raise RuntimeError(f"{phase}: {result.get(key + '_reason') or key + '_unconfirmed'}")
 
 
 class IncubationOrchestrator:
@@ -89,17 +97,19 @@ class IncubationOrchestrator:
                 phases.append(IncubationPhaseResult(name, True, 0, 0.0, metadata=result))
                 return result
             try:
-                result = await asyncio.wait_for(coro_factory(), timeout=timeout) or {}
+                result = await asyncio.wait_for(coro_factory(), timeout=timeout)
+                if result is None:
+                    raise RuntimeError(f"{name}_result_missing")
                 phase_end = datetime.now(timezone.utc)
                 duration = (phase_end - phase_start).total_seconds()
-                if isinstance(result, dict) and (result.get("success") is False or str(result.get("status") or "").lower() in ({"failed", "partial", "error"} | (failure_statuses or set()))):
+                if failed(result, failure_statuses):
                     error = str(result.get("error") or result.get("reason") or result.get("status"))
                     phase_failures.append({"phase": name, "error": error})
                     phases.append(
                         IncubationPhaseResult(
                             phase_name=name,
                             success=False,
-                            strategies_processed=int(result.get("strategies_processed") or 0),
+                            strategies_processed=result.get("strategies_processed"),
                             duration_sec=duration,
                             error=error,
                             metadata=result,
@@ -110,7 +120,7 @@ class IncubationOrchestrator:
                     IncubationPhaseResult(
                         phase_name=name,
                         success=True,
-                        strategies_processed=result.get("strategies_processed", 0),
+                        strategies_processed=result.get("strategies_processed"),
                         duration_sec=duration,
                         metadata=result,
                     )
@@ -132,7 +142,7 @@ class IncubationOrchestrator:
                     IncubationPhaseResult(
                         phase_name=name,
                         success=False,
-                        strategies_processed=0,
+                        strategies_processed=None if writes else 0,
                         duration_sec=duration,
                         error="timeout",
                     )
@@ -154,7 +164,7 @@ class IncubationOrchestrator:
                     IncubationPhaseResult(
                         phase_name=name,
                         success=False,
-                        strategies_processed=0,
+                        strategies_processed=None if writes else 0,
                         duration_sec=duration,
                         error=str(exc),
                     )
@@ -163,30 +173,37 @@ class IncubationOrchestrator:
 
         # Get DB connection (assumed to be provided by support)
         db = await self._get_db(dry_run=dry_run)
-        session_label: dict[str, Any]
+        intake = WriteCount()
+        promotions = WriteCount()
+        settlements = SettlementProgress()
+        metrics = WriteCount()
+        predictions = WriteCount()
+        signals = WriteCount()
+        verifications: dict[str, dict[str, Any]] = {}
         try:
-            from aiask_quant_core.market_session import resolve_session_date
+            session_label: dict[str, Any]
+            try:
+                from aiask_quant_core.market_session import resolve_session_date
 
-            session_label = await resolve_session_date(db)
-        except Exception as exc:
-            session_label = {
-                "date": None,
-                "source": "session_resolution_failed",
-                "error": f"{type(exc).__name__}: {exc}",
-            }
-        session_warnings = []
-        if session_label.get("source") != "kline_1d_synced_session":
-            session_warnings.append("session_not_synced")
+                session_label = await resolve_session_date(db)
+            except Exception as exc:
+                session_label = {
+                    "date": None,
+                    "source": "session_resolution_failed",
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            session_warnings = []
+            if session_label.get("source") != "kline_1d_synced_session":
+                session_warnings.append("session_not_synced")
 
-        # These are deliberately captured once per cycle.  A supervisor may
-        # change environment variables between runs, but a single cycle must
-        # not observe a half-switched set of gates.
-        write_predictions_enabled = daily_prediction_writing_enabled()
-        score_horizon_enabled = horizon_scoring_enabled()
-        run_calibration_enabled = calibration_enabled()
-        run_selective_gate_enabled = selective_gate_enabled()
+            # These are deliberately captured once per cycle.  A supervisor may
+            # change environment variables between runs, but a single cycle must
+            # not observe a half-switched set of gates.
+            write_predictions_enabled = daily_prediction_writing_enabled()
+            score_horizon_enabled = horizon_scoring_enabled()
+            run_calibration_enabled = calibration_enabled()
+            run_selective_gate_enabled = selective_gate_enabled()
 
-        try:
             # Phase 1: Intake
             logger.info("IncubationOrchestrator [%s] Phase 1: Intake", run_id)
             intake_result = (
@@ -195,8 +212,9 @@ class IncubationOrchestrator:
                     lambda: self._support.scan_and_accept_strategies(db),
                     timeout=BATCH_TIMEOUT_SEC,
                 )
-                or {}
             )
+            intake.add(intake_result, "accepted_count", "intake", fallback="accepted")
+            intake_result = intake_result or {}
 
             # Phase 1.5: Recompile remediation
             logger.info("IncubationOrchestrator [%s] Phase 1.5: Recompile Remediation", run_id)
@@ -234,14 +252,9 @@ class IncubationOrchestrator:
             paper_observation = await self._support.list_paper_observation_strategies(db)
             diagnostic_observation = await self._support.list_diagnostic_observation_strategies(db)
 
-            # Mark stages
-            for s in incubating:
-                s.setdefault("_intake_stage", "incubating")
-            for s in paper_observation:
-                s.setdefault("_intake_stage", "paper")
-            for s in diagnostic_observation:
-                s.setdefault("_intake_stage", "diagnostic")
-
+            incubating, paper_observation, diagnostic_observation = select_cohorts(
+                incubating, paper_observation, diagnostic_observation,
+            )
             all_strategies = list(incubating) + list(paper_observation) + list(diagnostic_observation)
             logger.info(
                 "IncubationOrchestrator [%s] Loaded %d incubating + %d paper + %d diagnostic",
@@ -253,13 +266,8 @@ class IncubationOrchestrator:
 
             # Phase 3: Signal generation, verification, and metrics
             logger.info("IncubationOrchestrator [%s] Phase 3: Verification Cycle", run_id)
-            verifications: dict[str, dict[str, Any]] = {}
             processed_ids: set[str] = set()
             strategy_failure_ids: set[str] = set()
-            metrics_recorded = 0
-            signals_generated_total = 0
-            orders_filled_total = 0
-            orders_rejected_total = 0
             prediction_target_dates: set[date] = set()
             effective_signal_dates: set[date] = set()
             daily_prediction_summary: dict[str, Any] = {
@@ -275,26 +283,20 @@ class IncubationOrchestrator:
                 if not sid:
                     continue
 
-                def require_success(phase: str, result: Any) -> None:
-                    if isinstance(result, dict) and (
-                        result.get("success") is False
-                        or result.get("status") in {"failed", "error", "partial"}
-                        or result.get("error")
-                    ):
-                        raise RuntimeError(f"{phase}: {result.get('error') or result.get('reason') or result.get('status')}")
-
                 try:
                     # Generate signals
                     signal_result = {"status": "skipped_dry_run", "signals_generated": 0}
                     if not dry_run:
-                        signal_result = await asyncio.wait_for(
-                            self._support.generate_signals(db, strategy),
-                            timeout=STRATEGY_TIMEOUT_SEC,
-                        )
+                        try:
+                            signal_result = await asyncio.wait_for(
+                                self._support.generate_signals(db, strategy),
+                                timeout=STRATEGY_TIMEOUT_SEC,
+                            )
+                        except Exception:
+                            signals.unknown("signal_generation_partial_writes_unknown")
+                            raise
+                        signals.add(signal_result, "signals_generated", "signal_generation", default=None)
                         require_success("signal_generation", signal_result)
-                    signals_generated_total += int(
-                        signal_result.get("signals_generated") or 0
-                    )
 
                     # Keep the effective signal date from the signal generator
                     # itself.  It is the closed-bar date used by the ledger and
@@ -330,10 +332,8 @@ class IncubationOrchestrator:
                                 timeout=STRATEGY_TIMEOUT_SEC,
                                 failure_statuses={"degraded", "failed"},
                             )
+                            predictions.add(prediction_result, "written", "daily_prediction_writing")
                             if prediction_result:
-                                daily_prediction_summary["written"] += int(
-                                    prediction_result.get("written") or 0
-                                )
                                 target = prediction_result.get("target_trading_date")
                                 targets = prediction_result.get("target_dates") or []
                                 # Legacy providers return one result per
@@ -387,6 +387,7 @@ class IncubationOrchestrator:
                         and str(strategy.get("_intake_stage") or "")
                         in {"incubating", "paper"}
                     ):
+                        settlement = None
                         try:
                             settlement = await asyncio.wait_for(
                                 self._support.settle_strategy_orders(
@@ -394,22 +395,24 @@ class IncubationOrchestrator:
                                 ),
                                 timeout=STRATEGY_TIMEOUT_SEC,
                             )
+                            settlement = normalize_settlement(settlement)
                             require_success("settlement", settlement)
-                            orders_filled_total += int(
-                                settlement.get("filled_count") or 0
-                            )
-                            orders_rejected_total += int(
-                                settlement.get("rejected_count") or 0
-                            )
                         except Exception as exc:
+                            settlements.errors += 1
                             strategy_failure_ids.add(sid)
-                            phase_failures.append({"phase": "settlement", "strategy_id": sid, "error": str(exc), "error_type": type(exc).__name__})
+                            phase_failures.append({
+                                "phase": "settlement", "strategy_id": sid,
+                                "error": "timeout" if isinstance(exc, TimeoutError) else str(exc),
+                                "error_type": type(exc).__name__,
+                            })
                             logger.warning(
                                 "IncubationOrchestrator [%s]: order settlement failed for %s: %s",
                                 run_id,
                                 sid,
                                 exc,
                             )
+                        finally:
+                            settlements.record(settlement)
 
                     # Verify forward returns
                     verification = await asyncio.wait_for(
@@ -421,14 +424,27 @@ class IncubationOrchestrator:
 
                     # Record metrics
                     if not dry_run:
-                        metric_result = await asyncio.wait_for(
-                            self._support.record_metrics(db, strategy, verification),
-                            timeout=STRATEGY_TIMEOUT_SEC,
-                        )
+                        try:
+                            metric_result = await asyncio.wait_for(
+                                self._support.record_metrics(db, strategy, verification),
+                                timeout=STRATEGY_TIMEOUT_SEC,
+                            )
+                        except Exception as exc:
+                            if getattr(exc, "metrics_recorded", None) != 0:
+                                metrics.unknown("metrics_partial_writes_unknown")
+                            raise
                         if metric_result is None:
+                            metrics.unknown("metrics_partial_writes_unknown")
                             raise RuntimeError("incubation_metric_write_failed: no saved record")
+                        # A rejected write has a known zero. A partial result
+                        # needs its own acknowledgement or remains unknown.
+                        if (
+                            not failed(metric_result)
+                            or metric_result.get("status") == "partial"
+                            or "metrics_recorded" in metric_result
+                        ):
+                            metrics.add(metric_result, "metrics_recorded", "metrics", default=1)
                         require_success("metrics", metric_result)
-                        metrics_recorded += 1
                     if sid not in strategy_failure_ids:
                         processed_ids.add(sid)
 
@@ -559,6 +575,7 @@ class IncubationOrchestrator:
                     phase_failures.append({"phase": "selective_gate", "error": reason})
                     phases.append(IncubationPhaseResult("selective_gate", False, 0, 0.0, error=reason))
 
+            daily_prediction_summary.update(predictions.fields("written"))
             daily_prediction_summary["target_dates"] = sorted(
                 item.isoformat() for item in prediction_target_dates
             )
@@ -591,7 +608,9 @@ class IncubationOrchestrator:
             pipeline_result = await _run_phase(
                 "pipeline", lambda: self._support.run_pipeline(db, execution_cohort),
                 timeout=BATCH_TIMEOUT_SEC,
-            ) or {}
+            )
+            promotions.add(pipeline_result, "auto_promoted", "pipeline")
+            pipeline_result = pipeline_result or {}
             raw_session_date = session_label.get("date")
             report_date = date.fromisoformat(str(raw_session_date)[:10]) if raw_session_date else None
             report_result = await _run_phase(
@@ -601,10 +620,10 @@ class IncubationOrchestrator:
                     trade_prediction_result=trade_pred_result, report_date=report_date,
                     persist=not dry_run,
                 ),
-                timeout=BATCH_TIMEOUT_SEC, writes=False,
+                timeout=BATCH_TIMEOUT_SEC, writes=not dry_run,
             )
             feedback_result = {}
-            if report_result is not None and report_result.get("status") not in {"failed", "error"}:
+            if report_result is not None and not failed(report_result):
                 feedback_result = await _run_phase(
                     "feedback_write", lambda: self._support.write_feedback(db, report_result),
                     timeout=BATCH_TIMEOUT_SEC,
@@ -620,8 +639,9 @@ class IncubationOrchestrator:
                     ),
                     timeout=BATCH_TIMEOUT_SEC,
                 )
-                or {}
             )
+            promotions.add(accelerator_result, "promoted_count", "accelerator")
+            accelerator_result = accelerator_result or {}
 
             # Phase 6: Alert monitoring
             logger.info("IncubationOrchestrator [%s] Phase 6: Alert Monitoring", run_id)
@@ -653,22 +673,22 @@ class IncubationOrchestrator:
                 duration_sec=duration_sec,
                 status=status,
                 phases=phases,
-                strategies_intake=intake_result.get("accepted_count", 0),
+                strategies_intake=intake.value,
                 strategies_verified=len(verifications),
-                strategies_promoted=int(accelerator_result.get("promoted_count") or 0) + int(pipeline_result.get("auto_promoted") or 0),
-                paper_orders_filled=orders_filled_total,
-                paper_orders_rejected=orders_rejected_total,
+                strategies_promoted=promotions.value,
+                paper_orders_filled=settlements.filled.value,
+                paper_orders_rejected=settlements.rejected.value,
                 phase_failures=phase_failures,
                 error=None,
             )
 
             logger.info(
-                "IncubationOrchestrator [%s]: completed in %.1fs (status=%s, verified=%d, promoted=%d)",
+                "IncubationOrchestrator [%s]: completed in %.1fs (status=%s, verified=%d, promoted=%s)",
                 run_id,
                 duration_sec,
                 status,
                 len(verifications),
-                accelerator_result.get("promoted_count", 0),
+                promotions.value,
             )
 
             summary_dict = self._summary_to_dict(summary)
@@ -679,7 +699,19 @@ class IncubationOrchestrator:
                 {
                     "dry_run": dry_run,
                     "intake": intake_result,
-                    "verification": {"verified": len(verifications), "metrics_recorded": metrics_recorded, "errors": len(strategy_failure_ids)},
+                    "verification": {
+                        "total": len(all_strategies),
+                        "incubating_count": len(incubating),
+                        "paper_count": len(paper_observation),
+                        "diagnostic_count": len(diagnostic_observation),
+                        "verified": len(verifications),
+                        **metrics.fields("metrics_recorded"),
+                        "errors": len(strategy_failure_ids),
+                    },
+                    "recompile_remediation": remediation_result,
+                    "rejected_strategy_position_cleanup": rejected_cleanup_result,
+                    "stale_paper_position_closure": stale_cleanup_result,
+                    "alerts": alert_result,
                     "pipeline": pipeline_result,
                     "report": report_result or {},
                     "feedback": feedback_result,
@@ -695,6 +727,7 @@ class IncubationOrchestrator:
                     "trade_prediction_verification": trade_pred_result,
                 }
             )
+            summary_dict.update(self._counts(intake, promotions, signals, settlements))
             return summary_dict
 
         except Exception as exc:
@@ -712,21 +745,43 @@ class IncubationOrchestrator:
                 duration_sec=duration_sec,
                 status="failed",
                 phases=phases,
-                strategies_intake=0,
-                strategies_verified=0,
-                strategies_promoted=0,
-                paper_orders_filled=0,
-                paper_orders_rejected=0,
+                strategies_intake=intake.value,
+                strategies_verified=len(verifications),
+                strategies_promoted=promotions.value,
+                paper_orders_filled=settlements.filled.value,
+                paper_orders_rejected=settlements.rejected.value,
                 phase_failures=phase_failures,
                 error=str(exc),
             )
 
-            return self._summary_to_dict(summary)
+            return {
+                **self._summary_to_dict(summary),
+                **self._counts(intake, promotions, signals, settlements),
+                "dry_run": dry_run,
+                "verification": {"verified": len(verifications), **metrics.fields("metrics_recorded")},
+                "daily_predictions": predictions.fields("written"),
+            }
         finally:
             if dry_run:
                 closer = getattr(db, "close", None)
                 if callable(closer):
                     await closer()
+
+    @staticmethod
+    def _counts(
+        intake: WriteCount,
+        promotions: WriteCount,
+        signals: WriteCount,
+        settlements: SettlementProgress,
+    ) -> dict[str, Any]:
+        return {
+            **intake.fields("strategies_intake"),
+            **promotions.fields("strategies_promoted"),
+            **signals.fields("signals_generated"),
+            **settlements.filled.fields("paper_orders_filled"),
+            **settlements.rejected.fields("paper_orders_rejected"),
+            "settlement": settlements.summary(),
+        }
 
     async def _get_db(self, *, dry_run: bool = False) -> Any:
         """Resolve the database connection through the provider protocol.

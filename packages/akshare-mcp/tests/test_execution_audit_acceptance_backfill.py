@@ -2,16 +2,12 @@ from __future__ import annotations
 
 import asyncio
 
-import pytest
-
-from aiask_quant_core.storage.sqlite import SQLiteAdapter
-from aiask_quant_core.storage import runtime_hooks
-
-from akshare_mcp.storage.sqlite.strategy_incubation import StrategyIncubationMixin
+from aiask_quant_core.storage import StorageContext
+from akshare_mcp.storage import SQLiteAdapter
+from strategy_factory.api.runtime import SQLiteFactoryRepository
 
 
-@pytest.fixture(autouse=True)
-def _install_stable_storage_runtime_hooks(monkeypatch):
+def _storage_context():
     """Keep these domain behavior tests independent of import/test order."""
     from akshare_mcp.services.strategy_lifecycle_shared.execution_audit_snapshot import (
         build_execution_audit_snapshot_payload,
@@ -19,21 +15,17 @@ def _install_stable_storage_runtime_hooks(monkeypatch):
     )
     from strategy_factory.api.semantic_contract import build_signal_evidence_records
 
-    monkeypatch.setattr(runtime_hooks, "_signal_evidence_builder", build_signal_evidence_records)
-    monkeypatch.setattr(
-        runtime_hooks,
-        "_execution_audit_snapshot_builder",
-        build_execution_audit_snapshot_payload,
-    )
-    monkeypatch.setattr(
-        runtime_hooks,
-        "_execution_audit_snapshot_metadata",
-        with_execution_audit_snapshot_metadata,
+    return StorageContext(
+        signal_evidence_builder=build_signal_evidence_records,
+        execution_audit_snapshot_builder=build_execution_audit_snapshot_payload,
+        execution_audit_snapshot_metadata=with_execution_audit_snapshot_metadata,
     )
 
 
-class _SignalEvidenceBackfillDb(StrategyIncubationMixin):
+class _SignalEvidenceBackfillDb(SQLiteFactoryRepository):
     def __init__(self, *, strategy: dict, orders: list[dict], trades: list[dict], existing=None):
+        self.storage_context = _storage_context()
+        self.paper_ledger = self
         self._strategy = dict(strategy)
         self._orders = [dict(item) for item in list(orders or [])]
         self._trades = [dict(item) for item in list(trades or [])]
@@ -66,8 +58,9 @@ class _SignalEvidenceBackfillDb(StrategyIncubationMixin):
         return payload
 
 
-class _AcceptanceHarness(StrategyIncubationMixin):
+class _AcceptanceHarness(SQLiteFactoryRepository):
     def __init__(self, *, verification: dict, backfill_result: dict):
+        self.storage_context = _storage_context()
         self._verification = dict(verification)
         self._backfill_result = dict(backfill_result)
         self.snapshot_payload = None
@@ -93,7 +86,7 @@ class _AcceptanceHarness(StrategyIncubationMixin):
 
 def test_trade_audit_summary_supports_schema_without_optional_exclusion_table(initialized_db):
     async def _run():
-        adapter = SQLiteAdapter(path=initialized_db)
+        adapter = SQLiteAdapter(path=initialized_db, storage_context=_storage_context())
         try:
             await adapter.initialize()
             await adapter.save_strategy(
@@ -347,7 +340,7 @@ def test_run_execution_audit_acceptance_emits_gap_categories_and_actionable_todo
 
 
 def test_normalize_trade_audit_summary_counts_excludes_open_positions_from_incomplete_gate():
-    normalized = StrategyIncubationMixin()._normalize_trade_audit_summary_counts(
+    normalized = _AcceptanceHarness(verification={}, backfill_result={})._normalize_trade_audit_summary_counts(
         {
             "mapped_position_count": 3,
             "realized_trade_count": 1,
@@ -363,7 +356,7 @@ def test_normalize_trade_audit_summary_counts_excludes_open_positions_from_incom
 
 def test_backfill_trade_position_links_expires_unfilled_order_only_intent(initialized_db):
     async def _run():
-        adapter = SQLiteAdapter(path=initialized_db)
+        adapter = SQLiteAdapter(path=initialized_db, storage_context=_storage_context())
         await adapter.initialize()
         try:
             order = await adapter.save_paper_order(
@@ -411,7 +404,7 @@ def test_backfill_trade_position_links_expires_unfilled_order_only_intent(initia
 
 def test_backfill_trade_position_links_pairs_legacy_buy_with_orphan_exit(initialized_db):
     async def _run():
-        adapter = SQLiteAdapter(path=initialized_db)
+        adapter = SQLiteAdapter(path=initialized_db, storage_context=_storage_context())
         await adapter.initialize()
         try:
             strategy_id = "strategy-legacy-orphan-entry"
@@ -563,7 +556,7 @@ def test_backfill_trade_position_links_pairs_legacy_buy_with_orphan_exit(initial
 
 def test_backfill_trade_position_links_does_not_overclose_open_entry(initialized_db):
     async def _run():
-        adapter = SQLiteAdapter(path=initialized_db)
+        adapter = SQLiteAdapter(path=initialized_db, storage_context=_storage_context())
         await adapter.initialize()
         try:
             strategy_id = "strategy-legacy-overexit"
@@ -666,7 +659,7 @@ def test_backfill_trade_position_links_does_not_overclose_open_entry(initialized
 
 def test_trade_audit_summary_excludes_backtest_bootstrap_from_production_hard_gate(initialized_db):
     async def _run():
-        adapter = SQLiteAdapter(path=initialized_db)
+        adapter = SQLiteAdapter(path=initialized_db, storage_context=_storage_context())
         await adapter.initialize()
         try:
             strategy_id = "strategy-bootstrap-exclusion"
@@ -805,7 +798,7 @@ def test_trade_audit_summary_excludes_backtest_bootstrap_from_production_hard_ga
 
 def test_archived_account_fills_are_preserved_but_excluded_from_trade_audit(initialized_db):
     async def _run():
-        adapter = SQLiteAdapter(path=initialized_db)
+        adapter = SQLiteAdapter(path=initialized_db, storage_context=_storage_context())
         await adapter.initialize()
         try:
             strategy_id = "strategy-archived-evidence"
@@ -874,7 +867,7 @@ def test_archived_account_fills_are_preserved_but_excluded_from_trade_audit(init
 
 def test_refresh_trade_position_clears_stale_exit_fields(initialized_db):
     async def _run():
-        adapter = SQLiteAdapter(path=initialized_db)
+        adapter = SQLiteAdapter(path=initialized_db, storage_context=_storage_context())
         await adapter.initialize()
         try:
             await adapter.save_strategy_trade_position(

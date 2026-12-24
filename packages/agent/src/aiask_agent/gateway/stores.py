@@ -1,34 +1,27 @@
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import hmac
 import json
-import mimetypes
 import os
-import re
-import shutil
-import smtplib
 import sqlite3
-import subprocess
-import sys
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
-from email.message import EmailMessage
 from contextlib import closing
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from ..paths import aiask_agent_home, default_state_db_path
-from ..session_store import now_iso
-from ..session_store_utils import sanitize_public_response
+from aiask_quant_core.runtime_paths import project_path
 
-from .models import *  # noqa: F401,F403
-from .models import _CONTROL_SLASH_COMMANDS, _MEDIA_EXTENSIONS, _MEDIA_RE, _PHONE_PLATFORMS, _configured_from_env, _executable_command, _safe_json
+from ..paths import aiask_agent_home, connect_agent_db, default_state_db_path, explicit_store_path
+from ..sessions.store import now_iso
+from ..sessions.utils import sanitize_public_response
+from .models import (
+    DOMESTIC_PRIORITY_PLATFORMS,
+    HERMES_PLATFORM_MATRIX,
+    PLATFORM_ENV_KEYS,
+    GatewayPlatformStatus,
+    _configured_from_env,
+    _safe_json,
+    normalize_platform,
+)
 
 
 def _safe_gateway_metadata(value: Any) -> Any:
@@ -37,7 +30,7 @@ def _safe_gateway_metadata(value: Any) -> Any:
 
 class GatewayConfigStore:
     def __init__(self, path: Path | None = None) -> None:
-        self.path = path or aiask_agent_home() / "gateway_config.json"
+        self.path = explicit_store_path(path) if path else aiask_agent_home() / "gateway_config.json"
 
     def load(self) -> dict[str, Any]:
         if not self.path.exists():
@@ -57,8 +50,9 @@ class GatewayConfigStore:
         current.update(allowed)
         platforms[name] = current
         data["platforms"] = platforms
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
+        path = project_path(self.path, name="Gateway configuration")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
         return self.platform_status(name).to_dict()
 
     def platform_status(self, platform: str) -> GatewayPlatformStatus:
@@ -98,8 +92,7 @@ class GatewayChannelDirectoryStore:
         self.path = path or default_state_db_path()
 
     def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.path), timeout=30)
+        conn = connect_agent_db(self.path)
         conn.row_factory = sqlite3.Row
         conn.execute(
             """
@@ -253,8 +246,7 @@ class GatewayMessageStore:
         self.path = path or default_state_db_path()
 
     def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.path), timeout=30)
+        conn = connect_agent_db(self.path)
         conn.row_factory = sqlite3.Row
         conn.execute(
             """

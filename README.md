@@ -1,118 +1,109 @@
 # AIASK
 
-A-share quantitative research backend, delivered as **MCP servers + skills**.
-There is no frontend and no user-facing application in this tree: clients talk to
-the Agent HTTP API or connect to the MCP servers over stdio.
+AIASK is an A-share research backend. Clients use the Agent HTTP API or MCP
+over stdio. This checkout ships eight Python packages and a finance skills
+bundle. It does not include a desktop application.
 
-Current capability and operational evidence (2026-11-04): see the
-[updated project/four-factory review](docs/reviews/项目能力与四工厂审查-当前结论-2026-11-04.md),
-[confirmed-fix acceptance](docs/reviews/四工厂确认问题修复验收-2026-11-04.md), and
-[continuous factory quality record](docs/strategy-factory-quality/continuous-20261104/CURRENT.md).
-Older dated measurements below remain historical snapshots.
+Start with the [documentation index](docs/README.md). The
+[package and runtime guide](docs/architecture/runtime.md) maps all eight
+packages, their direct dependencies, eleven console commands, factory roles
+and storage ownership.
 
-## What is here
+## Check a source checkout
 
-| Package | What it is |
-|---|---|
-| `packages/akshare-mcp/` | The main MCP server: **179** registered tools in the default `full` profile, **144** in `tool-only` (which the reference manifest uses), plus 3 resources and 7 prompts. Market/finance data, valuation, research, quant and strategy services, data sync, freshness/readiness checks. |
-| `packages/strategy-factory/` | Strategy / factor / incubation factory domain package, plus its own MCP server (`strategy_factory.mcp_server`) and the factory control plane (`strategy_factory.mcp_control`). |
-| `packages/aiask-quant-core/` | Quant primitives: backtest engines, factor calculators, validation (walk-forward, purged k-fold, bootstrap), risk model, SQLite storage. |
-| `packages/agent/` | FastAPI Agent runtime and the `agent_*` tool facades. |
-| `packages/finance-mcp-servers/` | Tongdaxin, Tonghuashun, Eastmoney and QMT MCP servers. |
-| `packages/data-mcp/` | Neutral data-provider facade. |
-| `packages/aiask-skills/` | Packaged skill bundle. |
-| `packages/reference-host/` | Minimal reference `HostAdapter` implementation. |
-| `skills/finance/` | 19 in-repo skills. |
-| `scripts/` | Data sync, backfill, readiness, factory runners, monitoring and ops. Diagnostic checks are named `check_*.py`. |
-
-The operational environment is Python 3.13. Package manifests currently target
-`>=3.12,<3.14`, except `finance-mcp-servers`, whose manifest remains compatible
-with Python `>=3.10`.
-
-## Setup
-
-Development uses one conda environment, `aiask` (Python 3.13). See `CLAUDE.md`
-for the rule and the reason. Install the local packages editable in dependency
-order:
+Run from the checkout root. The development interpreter below is read-only.
+The first two checks use local files. The supervisor preview prints child
+commands without launching services or running a factory cycle. Sourcing the
+helper prepares project-local temporary storage.
 
 ```bash
-/opt/miniconda3/envs/aiask/bin/python -m pip install \
-  -e packages/aiask-quant-core \
-  -e packages/strategy-factory \
-  -e packages/akshare-mcp \
-  -e packages/data-mcp \
-  -e packages/finance-mcp-servers \
-  -e packages/aiask-skills \
-  -e packages/reference-host \
-  -e packages/agent
-```
-
-For a standalone deployment, install in the order above (`aiask-quant-core`
-first, it is the base dependency) into any Python 3.12/3.13 environment — a
-conda env is the supported form — and optionally set:
-
-```bash
-export AIASK_CONDA_ENV=aiask                       # conda env name to look for
-# export AIASK_VENV_PYTHON=/path/to/python         # or name it outright
 export AIASK_PROJECT_ROOT="$PWD"
-export AIASK_SQLITE_PATH="$HOME/.aiask/data/db/akshare_mcp.sqlite3"
-export AKSHARE_MCP_SQLITE_PATH="$HOME/.aiask/data/db/akshare_mcp.sqlite3"
+export AIASK_FACTORY_PYTHON=/opt/miniconda3/envs/aiask/bin/python
+export AIASK_LOAD_PROJECT_ENV=0 AIASK_AGENT_LOAD_PROJECT_ENV=0
+. ./scripts/project_runtime.sh
+PY="$AIASK_FACTORY_PYTHON"
+"$PY" -B scripts/dependencies/profiles.py check
+"$PY" -B scripts/diagnostics/check_script_inventory.py
+"$PY" -B -m strategy_factory.cli.supervisor --dry-run
 ```
 
-`scripts/run_mcp_stdio.py` resolves the AIASK interpreter in this order:
-`AIASK_VENV_PYTHON`, then an isolated venv at `$AIASK_RUNTIME_HOME/venv`, then
-the conda env named by `AIASK_CONDA_ENV`. If none is found it fails closed
-instead of running under an arbitrary Python. The `.claude/mcp-servers-recommended.json`
-manifest launches every shipped server this way.
+`make check` runs the first two checks. For test work, use the root or package
+test configuration with the project's isolation hooks. A focused example is
+`"$PY" -B -m pytest -p no:cacheprovider -q packages/strategy-factory/tests/test_factory_runner_topology.py`.
+The root suite is selected by [pytest.ini](pytest.ini). Run `make test-root` for
+root collection, both import orders and full regression; `make test` runs the
+eight package suites separately. See the [test index](scripts/testing/README.md)
+for offline scenarios and non-editable install checks. The
+[CI definition](.github/workflows/tests.yml) describes the jobs scheduled on
+Linux. A local run only establishes results for the commands and environment
+that were actually used.
 
-All configuration variables are documented in `env.example`. Do not put real
-secrets in this repository.
+## Installation and state
 
-## Data sources
+- Follow the [pinned installation guide](docs/ops/dependencies.md). The published
+  profiles cover macOS 14+ on Apple Silicon with Python 3.13 and Linux x86_64
+  with glibc 2.35+ and Python 3.12 or 3.13. Each package declares its direct
+  dependencies. The root manifest records installation order.
+- Use a dedicated Conda prefix inside `.aiask-local/envs/` for installations.
+  For an existing private prefix with pip and packaging,
+  `make bootstrap PY=/absolute/path/to/private/prefix/bin/python` installs the build,
+  runtime, local and test profiles and checks versions. This can access the
+  package index. No installation is needed for the checks above when the
+  development interpreter already contains the required dependencies.
+- The market database defaults to
+  `.aiask-local/runtime/data/db/akshare_mcp.sqlite3`. The task board lives
+  beside it. Agent state lives under `.aiask-local/agent/`. Linked checkouts
+  under `.worktrees/` share their enclosing project's private state.
+  See [project-local storage](docs/ops/project-local-state.md) before
+  setting overrides or copying a database. To create the market and factory
+  schema and task board, follow [empty startup](docs/ops/schema-audit.md).
+- To verify installed wheels, clear `PYTHONPATH` and avoid pointing
+  `AIASK_PROJECT_ROOT` at a source checkout. A private prefix inside
+  `.aiask-local/` can resolve its project directory. For an external
+  installation, set an explicit project path. Use [env.example](env.example)
+  as a configuration reference and keep credentials out of version control.
 
-What the project reads, from where, and what was measured as reachable on this
-host, is in **`docs/DATA_SOURCES.md`**. Read it before adding a provider: this
-machine's proxy answers `datacenter-web.eastmoney.com` while blocking
-`push2.eastmoney.com`, which is the opposite of the usual assumption, and Tushare
-is a declared dependency with no token configured.
+## Operations and access
 
-## Tests
+The supervisor manages strategy research, factor mining, incubation and
+market event ingestion. SignalTracker is a separate process. The
+[sidecar supervisor](scripts/ops/run_sidecars.py) also manages the factor
+scheduler, daily market sync and Agent HTTP. The `aiask-factories` command
+serves the factory MCP interface. Running a quality session may create
+evidence and change factory state.
 
-Per-package, from that package's directory (each `pytest.ini` / `pyproject.toml`
-uses relative `pythonpath`):
+Before invoking a script, review its [DB, file, network and process
+effects](docs/ops/scripts.md). The [launchd](deploy/launchd/README.md) and
+[monitoring](deploy/monitoring/README.md) files are deployment templates.
+Review the rendered paths, existing processes and credentials separately
+before activating any services.
 
-```bash
-cd packages/akshare-mcp && /opt/miniconda3/envs/aiask/bin/python -m pytest -q
-```
+The [stdio example](.claude/mcp-servers-recommended.json) uses
+`scripts/run_mcp_stdio.py`. It checks `AIASK_VENV_PYTHON`, the runtime's
+isolated environment and then the Conda name in `AIASK_CONDA_ENV`. Set the
+interpreter explicitly for reproducibility. Factory children instead use
+`--python`, `AIASK_FACTORY_PYTHON` or `AIASK_VENV_PYTHON` in that order.
+The supervisor requires an explicit selection.
 
-Or the whole repository from the root — `pytest.ini` lists every package's suite:
+- Expose Agent tools through `agent_*` facades. Keep raw manager actions
+  inside the provider boundary. External packages use `strategy_factory.api`
+  and `strategy_factory.runtime` to reach the factory.
+- Keep live trading off by default. Order paths, external delivery, plugin
+  mutation and file, terminal or browser writes need the applicable controls.
+  Enforce the formula whitelist and reject candidates marked `valid=False`.
+- Treat unmeasurable metrics as missing, with a reason. Distinguish research,
+  observation, incubation and trading eligibility. Check [data-source
+  definitions](docs/DATA_SOURCES.md) and current freshness before using a
+  quote or interpreting performance. See [development rules](CLAUDE.md) for
+  single-user scope and test isolation.
 
-```bash
-/opt/miniconda3/envs/aiask/bin/python -m pytest -q
-```
+## Historical observations
 
-CI (`.github/workflows/tests.yml`) gates on every package. The exact local test
-count is intentionally not recorded here because the suites evolve; run the
-root command above for the current result.
-
-## Safety boundaries
-
-- External clients use the Agent HTTP API or MCP; nothing else is a public surface.
-- Model-visible Agent tools stay behind `agent_*` facades.
-- AKShare managers are internal/provider-facing. Do not expose raw manager names
-  as model tools.
-- `akshare_mcp.services` may import `strategy_factory` only through
-  `strategy_factory.api` and `strategy_factory.runtime`. A test enforces this
-  (`packages/akshare-mcp/tests/test_services_runtime_public_api_only.py`).
-- Live trading is off by default. Tonghuashun/QMT order paths stay token- and
-  confirmation-guarded. Strategy, factor, incubation, execution, gateway
-  delivery, plugin mutation and file/terminal/browser writes require explicit
-  guardrails.
-- Formula execution goes through `pandas_formula_guard` / the factor compiler AST
-  whitelist; `evaluate_compiled_factor` refuses candidates marked `valid=False`
-  at execution time rather than trusting call sites.
-
-## Known state, honestly
+The following records describe earlier measurements. Treat their paths,
+operating status, provider results and sample sizes as dated evidence. The
+[November review](docs/reviews/项目能力与四工厂审查-当前结论-2026-11-04.md) and
+[December structural assessment](docs/reviews/项目结构深度解析与重构评估-2026-12-22.md)
+provide additional context.
 
 - **Runtime state (measured 2026-10-29):** no supervisor or sidecar process was
   alive during this check. Historical status files and old architecture notes
@@ -150,7 +141,7 @@ root command above for the current result.
   an industry. `stocks.industry` is East money `EM2016` level 1 (28 values) and
   `stocks.sector` is level 2 (104 values), both at 100% coverage, so the two
   columns are one taxonomy at two depths rather than two taxonomies that cannot
-  be compared. `scripts/sync_market_universe.py --with-industry` refreshes them.
+  be compared. `scripts/data/sync/sync_market_universe.py --with-industry` refreshes them.
 - **`stocks` still holds 5 index rows** (`sh000001`, `sh000300`, `sz399001`,
   `sz399006`, `sz399300`) alongside the companies. They are benchmarks, not
   companies, and their industry/sector are left NULL so a `GROUP BY industry`
@@ -161,14 +152,7 @@ root command above for the current result.
   died before the finaliser ran, and the finaliser had been calling the INSERT
   helper with an `id`, so it could never close its own row. The finaliser now
   updates, cycles reclaim stale rows as `timed_out`, and the historical 15 have
-  been reclaimed by `scripts/reclaim_stale_task_runs.py`; this historical count
+  been reclaimed by `scripts/ops/maintenance/reclaim_stale_task_runs.py`; this historical count
   was not re-measured on 2026-10-29. Paper-position counts and holding-period
   closure configuration in older reports likewise are historical and are not
   treated as a valid post-audit performance baseline.
-- Single-machine, single-user. See the user-system ruling in `CLAUDE.md` before
-  touching anything `user_id`-shaped.
-- `docs/` contains historical reports whose "100% complete" claims predate this
-  tree. `docs/CURRENT_PRODUCT_TRUTH.md` is the current-state pointer; prefer the
-  tree over both.
-- `docs/archive/frontend/` is historical only. It is not executable and not a
-  readiness claim.

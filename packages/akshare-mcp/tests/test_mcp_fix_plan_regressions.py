@@ -29,7 +29,7 @@ import pytest
     ],
 )
 def test_fix3_rsi_alias_resolves_to_supported_canonical(name, expected_canonical):
-    from akshare_mcp.tools.factor_naming import check_factor_supported
+    from akshare_mcp.services.factors.naming import check_factor_supported
 
     canonical, supported, err = check_factor_supported(name)
     assert supported is True, f"{name} 应被支持，实际 err={err}"
@@ -40,7 +40,7 @@ def test_fix3_rsi_alias_resolves_to_supported_canonical(name, expected_canonical
 
 @pytest.mark.parametrize("factor", ["turnover_20d", "volume_ratio"])
 def test_fix7_volume_factors_no_indexerror_at_window_boundary(factor):
-    from akshare_mcp.tools.quant_engine import _calculate_factor_value
+    from akshare_mcp.services.factors.engine import _calculate_factor_value
 
     closes20 = list(np.linspace(10.0, 12.0, 20))
     closes21 = list(np.linspace(10.0, 12.0, 21))
@@ -52,15 +52,15 @@ def test_fix7_volume_factors_no_indexerror_at_window_boundary(factor):
 
 
 def test_fix7_min_history_reserves_extra_bar():
-    from akshare_mcp.tools.quant_engine import _minimum_factor_history
+    from akshare_mcp.services.factors.engine import _minimum_factor_history
 
     assert _minimum_factor_history("turnover_20d") >= 21
     assert _minimum_factor_history("volume_ratio") >= 21
 
 
 def test_quant_safe_float_rejects_non_finite_values():
-    from akshare_mcp.tools.quant_definitions import _safe_float
-    from akshare_mcp.tools.quant_engine import _calculate_factor_value
+    from akshare_mcp.services.factors.definitions import _safe_float
+    from akshare_mcp.services.factors.engine import _calculate_factor_value
 
     assert _safe_float("nan", 7.0) == 7.0
     assert _safe_float(float("inf"), 7.0) == 7.0
@@ -172,7 +172,7 @@ def _fake_klines(n=27):
 
 
 def test_fix4_stop_levels_rejects_nonpositive_entry():
-    from akshare_mcp.tools.stop_levels import compute_stop_levels
+    from akshare_mcp.services.analysis.stop_levels import compute_stop_levels
 
     r0 = asyncio.run(compute_stop_levels("600519", 0, klines=_fake_klines()))
     assert r0.get("success") is False
@@ -181,7 +181,7 @@ def test_fix4_stop_levels_rejects_nonpositive_entry():
 
 
 def test_fix4_stop_levels_rejects_out_of_range_risk():
-    from akshare_mcp.tools.stop_levels import compute_stop_levels
+    from akshare_mcp.services.analysis.stop_levels import compute_stop_levels
 
     r = asyncio.run(
         compute_stop_levels("600519", 10.0, capital=1_000_000, risk_per_trade=5, klines=_fake_klines())
@@ -190,7 +190,7 @@ def test_fix4_stop_levels_rejects_out_of_range_risk():
 
 
 def test_fix4_stop_levels_accepts_valid_input():
-    from akshare_mcp.tools.stop_levels import compute_stop_levels
+    from akshare_mcp.services.analysis.stop_levels import compute_stop_levels
 
     r = asyncio.run(
         compute_stop_levels("600519", 10.0, capital=1_000_000, risk_per_trade=0.02, klines=_fake_klines())

@@ -42,7 +42,7 @@ def test_factory_run_once_queues_dispatch_by_default(monkeypatch) -> None:
     def _boom(_db):
         raise AssertionError("scheduler must not be constructed by default")
 
-    monkeypatch.setattr(lifecycle, "_get_strategy_factory_scheduler_with_runtime", _boom)
+    monkeypatch.setattr(lifecycle._lifecycle_support, "_get_strategy_factory_scheduler_with_runtime", _boom)
     db = _DispatchDb()
 
     result = asyncio.run(
@@ -66,7 +66,7 @@ def test_factory_dispatch_status_reads_storage_without_scheduler(monkeypatch) ->
     def _boom(_db):
         raise AssertionError("scheduler must not be constructed for dispatch status")
 
-    monkeypatch.setattr(lifecycle, "_get_strategy_factory_scheduler_with_runtime", _boom)
+    monkeypatch.setattr(lifecycle._lifecycle_support, "_get_strategy_factory_scheduler_with_runtime", _boom)
     db = _DispatchDb()
     db.dispatches["dispatch_1"] = {"dispatch_id": "dispatch_1", "status": "queued", "metadata": {}}
 
@@ -127,7 +127,7 @@ def test_factory_status_reads_persisted_runs_without_scheduler(monkeypatch) -> N
     def _boom(_db):
         raise AssertionError("scheduler must not be constructed for factory_status")
 
-    monkeypatch.setattr(lifecycle, "_get_strategy_factory_scheduler_with_runtime", _boom)
+    monkeypatch.setattr(lifecycle._lifecycle_support, "_get_strategy_factory_scheduler_with_runtime", _boom)
 
     result = asyncio.run(lifecycle.handle_factory_status(_StatusDb(), {"recent_run_limit": 1}))
 
@@ -138,7 +138,7 @@ def test_factory_status_reads_persisted_runs_without_scheduler(monkeypatch) -> N
 
 
 def test_recent_factory_status_surfaces_strict_incubation_blockers(monkeypatch) -> None:
-    from akshare_mcp.tools.managers.strategy_mgr_helpers import (
+    from akshare_mcp.services.strategy_lifecycle_shared.reporting import (
         build_strict_incubation_blocker_summary,
     )
 

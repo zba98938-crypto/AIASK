@@ -36,8 +36,7 @@ from _shadow_common import (
     DATA_GAP_STATUSES,
     DEFAULT_AGENT_BASE_URL,
     DEFAULT_BATCH_ID,
-    DEFAULT_REPORT_ROOT,
-    DEFAULT_SHADOW_DB,
+    default_report_root,
     PARTIAL_STATUSES,
     REPO_ROOT,
     REQUIRED_TABLES,
@@ -54,6 +53,7 @@ from _shadow_common import (
     copy_shadow_database,
     json_default,
     manifest_path,
+    project_path,
     read_json,
     resolve_shadow_db,
     resolve_source_db,
@@ -74,6 +74,15 @@ from _shadow_snapshots import (
 def _npm_command(command: str, *args: str) -> tuple[str, ...]:
     exe = "npm.cmd" if os.name == "nt" else "npm"
     return (exe, command, *args)
+
+
+def __getattr__(name: str) -> Path:
+    """Resolve the two historical module attributes against the active project."""
+    if name == "DEFAULT_SHADOW_DB":
+        return resolve_shadow_db()
+    if name == "DEFAULT_REPORT_ROOT":
+        return default_report_root()
+    raise AttributeError(name)
 
 
 def regression_commands(py: str = sys.executable) -> list[CommandSpec]:
@@ -146,7 +155,7 @@ def preflight_commands(py: str = sys.executable, universe_size: int = 300) -> li
     return [
         CommandSpec(
             "tdx_sync_preflight",
-            (py, "scripts/run_tdx_sync.py", "--universe-size", str(universe_size)),
+            (py, "scripts/data/sync/run_tdx_sync.py", "--universe-size", str(universe_size)),
             timeout_seconds=3600,
         ),
         CommandSpec(
@@ -175,7 +184,7 @@ def incubation_command(py: str = sys.executable, *, dry_run: bool) -> CommandSpe
 def sync_command(py: str = sys.executable, universe_size: int = 300) -> CommandSpec:
     return CommandSpec(
         "daily_tdx_sync",
-        (py, "scripts/run_tdx_sync.py", "--universe-size", str(universe_size)),
+        (py, "scripts/data/sync/run_tdx_sync.py", "--universe-size", str(universe_size)),
         timeout_seconds=3600,
     )
 
@@ -717,7 +726,7 @@ def cmd_final(args: argparse.Namespace) -> int:
     }
     write_json(report_dir / "final_report.json", payload)
     markdown = render_markdown_report(args.batch_id, manifest, summary)
-    (report_dir / "final_report.md").write_text(markdown, encoding="utf-8")
+    project_path(report_dir / "final_report.md").write_text(markdown, encoding="utf-8")
     update_manifest(report_dir, final_report={"json": str(report_dir / "final_report.json"), "markdown": str(report_dir / "final_report.md")})
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0 if summary.get("conclusion") in {"ready_for_production_gray", "daily_loop_ok_intraday_v2_unverified", "not_ready_continue_soak"} else 1
@@ -745,8 +754,8 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 def add_common_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--batch-id", default=DEFAULT_BATCH_ID)
-    parser.add_argument("--shadow-db", default=str(DEFAULT_SHADOW_DB))
-    parser.add_argument("--report-root", default=str(DEFAULT_REPORT_ROOT))
+    parser.add_argument("--shadow-db", default=str(resolve_shadow_db()))
+    parser.add_argument("--report-root", default=str(default_report_root()))
     parser.add_argument("--validation-days", type=int, default=20)
     parser.add_argument("--python", default=sys.executable)
 

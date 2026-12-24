@@ -2,7 +2,9 @@
 
 import logging
 from datetime import date
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List
+
+from .repository import storage_keywords
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +104,7 @@ class FactorStorageMixin:
                 factor_name, period, ic_date, ic_value, rank_ic, stock_count,
             )
 
+    @storage_keywords(horizon="period")
     async def get_factor_ic_history(self, factor_name: str, period: str = "20", limit: int = 60) -> List[dict]:
         async with self.acquire() as conn:
             rows = await conn.fetch(

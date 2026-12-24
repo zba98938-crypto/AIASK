@@ -27,7 +27,7 @@ Prefer:
 - `reports/code-graph/full-2026-05-29/curated/endpoint-map.json`
 - `reports/code-graph/full-2026-05-29/curated/cross-package-edges.json`
 
-These artifacts predate several June changes, so verify against current worktree for Desktop agent pages, financial manager, factory events, Quant Core, and recent Strategy/AKShare updates.
+These are historical reports, not a queryable graph. Verify them against the current eight packages. For Agent graph queries select a generated run containing `curated/core.graph.json`; see the [AIASK workflow](references/aiask-graphify-workflow.md).
 
 ## Useful Current Entrypoints
 

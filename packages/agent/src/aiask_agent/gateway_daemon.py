@@ -39,7 +39,7 @@ from .gateway import (
     normalize_platform,
 )
 from .numeric import bounded_float, bounded_int
-from .session_store import AgentSessionStore, now_iso
+from .sessions.store import AgentSessionStore, now_iso
 
 
 InboundCallback = Callable[[dict[str, Any]], Awaitable[None]]

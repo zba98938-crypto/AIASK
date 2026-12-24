@@ -26,7 +26,7 @@ async def step1_check_freshness():
     print("="*60)
 
     try:
-        from akshare_mcp.tools.db_freshness import check_freshness
+        from akshare_mcp.services.market.freshness import check_freshness
         from akshare_mcp.storage import get_db
 
         # 获取数据库中所有股票代码
@@ -78,7 +78,7 @@ async def step2_sync_stale_data(stale_stocks):
         return True
 
     try:
-        from akshare_mcp.tools.db_freshness import sync_stale
+        from akshare_mcp.services.market.freshness import sync_stale
 
         codes = [s['code'] for s in stale_stocks]
         print(f"\n准备同步 {len(codes)} 只股票的数据...")

@@ -23,7 +23,7 @@ import pytest
 
 AIASK_ROOT = Path(__file__).resolve().parents[3]
 FACTORIES = AIASK_ROOT / "scripts" / "factories"
-BOOTSTRAP = FACTORIES / "_runner_bootstrap.py"
+BOOTSTRAP = AIASK_ROOT / "packages/strategy-factory/src/strategy_factory/cli/_bootstrap.py"
 
 #: The five runners the supervisors and the CLI launch.
 RUNNERS = (
@@ -54,20 +54,36 @@ def test_the_shared_bootstrap_exists() -> None:
     )
 
 
-def test_the_bootstrap_names_no_single_provider_as_required() -> None:
+def test_the_bootstrap_names_no_single_provider_as_required(monkeypatch) -> None:
     """It may *know* provider names; it must not depend on one being present."""
-    source = BOOTSTRAP.read_text(encoding="utf-8-sig")
+    from strategy_factory.cli import _bootstrap
 
-    assert "_PROVIDER_PACKAGES" in source
-    # More than one candidate, so no single provider is structural.
-    assert source.count('("akshare-mcp"') + source.count('("data-mcp"') >= 2
+    calls = []
+
+    def import_fake(path):
+        calls.append(path)
+        if path == "akshare_mcp.env_loader":
+            raise ImportError(path)
+        from types import SimpleNamespace
+        return SimpleNamespace(load_env=lambda **kwargs: calls.append(kwargs))
+
+    monkeypatch.setattr(_bootstrap, "import_module", import_fake)
+    result = _bootstrap.load_provider_env(override=True)
+    assert result["loaded"] is True
+    assert result["provider"] == "data-mcp"
+    assert calls == ["akshare_mcp.env_loader", "aiask_data_mcp.env_loader", {"override": True}]
 
 
-def test_the_bootstrap_reports_when_no_provider_is_installed() -> None:
-    source = BOOTSTRAP.read_text(encoding="utf-8-sig")
-    assert "no_data_provider_installed" in source, (
-        "a missing provider must be reported, not silently treated as loaded"
-    )
+def test_the_bootstrap_reports_when_no_provider_is_installed(monkeypatch):
+    from strategy_factory.cli import _bootstrap
+
+    def absent(name):
+        raise ImportError(name)
+
+    monkeypatch.setattr(_bootstrap, "import_module", absent)
+    assert _bootstrap.load_provider_env() == {
+        "loaded": False, "provider": None, "reason": "no_data_provider_installed"
+    }
 
 
 # --- no hardcoded provider paths ----------------------------------------------
@@ -144,8 +160,11 @@ def test_bootstrap_degrades_when_every_provider_is_absent() -> None:
         "        return None\n"
         "sys.meta_path.insert(0, B())\n"
         f"sys.path.insert(0, {str(FACTORIES)!r})\n"
-        "from _runner_bootstrap import load_provider_env, bootstrap_paths\n"
-        f"paths = bootstrap_paths(__import__('pathlib').Path({str(AIASK_ROOT)!r}))\n"
+        "from _runner_bootstrap import prepare_source\n"
+        "prepare_source()\n"
+        "from strategy_factory.cli._bootstrap import load_provider_env\n"
+        "import os, pathlib\n"
+        "paths = {'injected':[pathlib.Path(p).parent.name for p in os.environ['PYTHONPATH'].split(os.pathsep)]}\n"
         "env = load_provider_env()\n"
         "print(json.dumps({'env': env, 'injected': paths['injected']}))\n"
     )
@@ -176,7 +195,7 @@ def test_bootstrap_prefers_a_present_provider() -> None:
             f"sys.path.insert(0, {str(AIASK_ROOT / 'packages' / package / 'src')!r})\n"
             for package in ("aiask-quant-core", "strategy-factory", "akshare-mcp")
         )
-        + "from _runner_bootstrap import load_provider_env\n"
+        + "from strategy_factory.cli._bootstrap import load_provider_env\n"
         "print(json.dumps(load_provider_env()))\n"
     )
     completed = subprocess.run(

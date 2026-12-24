@@ -3,11 +3,11 @@ import inspect
 from typing import get_args
 
 import akshare_mcp.services.data_sync as data_sync_module
-from akshare_mcp.tools import _decision_common as decision_common_module
+from akshare_mcp.services.analysis import decision_common as decision_common_module
 from akshare_mcp.tools import portfolio as portfolio_module
 from akshare_mcp.tools import sentiment as sentiment_module
 from akshare_mcp.tools import valuation_peer as valuation_peer_module
-from akshare_mcp.tools.market import kline as kline_module
+from akshare_mcp.services.market import kline as kline_module
 
 
 def test_resolve_security_code_is_exposed_to_failed_tool_modules():

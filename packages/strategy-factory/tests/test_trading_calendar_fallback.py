@@ -9,7 +9,7 @@ factory run on `is_trading_day`. A wrong answer is not cosmetic: the list had
 
 Every expectation below is anchored to evidence the project already stores: a bar
 exists only on a day the market traded, and the exchange published margin figures
-for the dates quoted. `scripts/check_trading_calendar_agreement.py` re-derives the
+for the dates quoted. `scripts/diagnostics/check_trading_calendar_agreement.py` re-derives the
 whole comparison.
 """
 
@@ -80,12 +80,12 @@ class TestNextTradingDay:
         assert calendar.next_trading_day(datetime.date(2026, 10, 9)) == datetime.date(2026, 10, 12)
 
 
-@pytest.mark.skip(reason="the cross-check lives in scripts/check_trading_calendar_agreement.py")
+@pytest.mark.skip(reason="the cross-check lives in scripts/diagnostics/check_trading_calendar_agreement.py")
 def test_cross_check_is_a_script_not_a_unit_test() -> None:
     """Deliberately not asserted here.
 
     Comparing the calendar against `kline_1d` needs the real database and is what
-    `scripts/check_trading_calendar_agreement.py` does, with the arguments to run it
+    `scripts/diagnostics/check_trading_calendar_agreement.py` does, with the arguments to run it
     on demand. A unit test that silently returns True on an empty database would be
     the "operational check disguised as a test" this project renamed eight files to
     avoid.

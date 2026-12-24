@@ -1,25 +1,14 @@
-"""Registry for domain schema initializers.
+"""Explicit schema ownership registration for optional application packages.
 
-Phase 2 of the extraction plan. ``schema_base._init_tables`` used to hardcode
-``from .schema_strategy import init_strategy_tables``, which made quant-core the
-structural owner of the 51 factory-domain tables. Ownership belongs to Strategy
-Factory.
-
-Rather than move 1641 lines of DDL and its 4070 lines of repository mixins in one
-irreversible step, this inverts the *lookup*: a domain can register its own
-initializer, and quant-core falls back to its bundled copy when nothing is
-registered. That makes the move incremental and reversible — the DDL can relocate
-without quant-core changing again, and a standalone Strategy Factory can supply
-its own schema with no host present.
-
-Registration is process-global and idempotent by namespace, matching how the
-runtime provider registry already works.
+A standalone data provider may initialize its core tables without any host.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import Any, Awaitable, Callable, Protocol
+from typing import Any, Awaitable, Protocol
+
+from .repository import clear_repository_provider
 
 logger = logging.getLogger(__name__)
 
@@ -51,9 +40,8 @@ def register_schema_initializer(
 ) -> None:
     """Register the initializer that owns ``namespace``.
 
-    Later registrations replace earlier ones so a host can override a bundled
-    default. The replacement is logged rather than silent, because two packages
-    claiming the same schema is worth noticing.
+    Later registrations replace earlier ones. Log ownership changes so a
+    second package claiming the same namespace is visible.
     """
     if namespace not in KNOWN_SCHEMA_NAMESPACES:
         raise ValueError(
@@ -92,6 +80,7 @@ def clear_schema_initializers() -> None:
     """Reset the registry. For tests and for host teardown."""
     _registry.clear()
     _sources.clear()
+    clear_repository_provider()
 
 
 async def init_domain_schema(

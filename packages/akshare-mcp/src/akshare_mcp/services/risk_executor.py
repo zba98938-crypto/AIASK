@@ -220,9 +220,9 @@ class RiskExecutor:
             return None
         price = fresh_price
         try:
-            from ..tools.managers.paper_trading_manager import _fill_order, _record_order_event
-            trade_id, commission = await _fill_order(conn, account_id, code, "sell", qty, price)
-            await _record_order_event(
+            from .execution import paper
+            trade_id, commission = await paper.fill_order(conn, account_id, code, "sell", qty, price)
+            await paper.record_order_event(
                 conn,
                 f"risk_{action_type}_{code}",
                 action_type,

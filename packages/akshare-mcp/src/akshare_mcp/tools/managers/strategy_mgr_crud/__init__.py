@@ -1,16 +1,10 @@
-"""strategy_mgr_crud package facade — re-exports handle_* (split from single module)."""
+"""Strategy catalog and personal account handlers."""
 
-from . import _support as _support
-from . import _personal_support as _personal_support
-
-# Preserve the original single-module surface: re-export every public + private
-# helper name so existing `from ...strategy_mgr_crud import _helper` imports keep working.
-for _mod in (_support, _personal_support):
-    globals().update(
-        {name: getattr(_mod, name) for name in dir(_mod) if not name.startswith("__")}
-    )
-
+from ._support import (
+    _build_strategy_incubation_surface as _build_strategy_incubation_surface,
+)
 from .handlers_catalog import (
+    apply_metric_noise,
     handle_archive,
     handle_create,
     handle_detail,
@@ -45,6 +39,7 @@ from .handlers_personal import (
 )
 
 __all__ = [
+    "apply_metric_noise",
     "handle_ai_optimize_personal_strategy",
     "handle_archive",
     "handle_capabilities",

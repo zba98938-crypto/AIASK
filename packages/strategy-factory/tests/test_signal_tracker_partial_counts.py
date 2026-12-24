@@ -118,10 +118,7 @@ async def test_partial_commits_do_not_become_zero_counts(tmp_path, monkeypatch, 
     assert result["projection_snapshots"] == 5
     assert provider.saved_task["status"] == ("completed" if outcome == "completed" else "partial")
 
-    path = Path(__file__).resolve().parents[3] / "scripts/factories/run_signal_tracker.py"
-    spec = importlib.util.spec_from_file_location("partial_count_runner", path)
-    runner = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(runner)
+    from strategy_factory.cli import run_signal_tracker as runner
     status_path = tmp_path / "status.json"
     monkeypatch.setenv("AIASK_SIGNAL_TRACKER_STATUS_PATH", str(status_path))
 

@@ -6,9 +6,10 @@ resolves fine under a test ``pythonpath`` and then fails after ``pip install``.
 That is not hypothetical — this suite is what caught
 ``strategy_factory.contracts`` missing its ``__init__.py``.
 
-The heavy test builds a throwaway virtualenv, installs quant-core and
-strategy-factory into it, and runs a real four-runtime cycle with no host
-package present. It is opt-in because it downloads and compiles dependencies:
+The opt-in test installs non-editable wheels into a disposable project-local
+environment and exercises four runtimes without a host package. Set
+AIASK_TEST_WHEELHOUSE to a directory of dependencies (including the build
+backend) for an offline run. Without one pip uses the configured index:
 
     AIASK_RUN_CLEAN_INSTALL_E2E=1 pytest tests/test_clean_install_e2e.py
 
@@ -106,12 +107,18 @@ CLEAN_INSTALL_ENABLED = os.getenv("AIASK_RUN_CLEAN_INSTALL_E2E", "").strip().low
 
 #: Executed inside the fresh environment. Must not assume any host package.
 _PROBE = """
-import asyncio, importlib.util, json, logging, os, tempfile
+import asyncio, importlib.util, json, logging, os, sysconfig
+from pathlib import Path
 
 logging.disable(logging.ERROR)
-os.environ["AIASK_SQLITE_PATH"] = tempfile.mktemp(suffix=".sqlite3")
+os.environ["AIASK_SQLITE_PATH"] = str(Path.cwd() / "standalone.sqlite3")
 
 report = {"host_importable": importlib.util.find_spec("akshare_mcp") is not None}
+site = Path(sysconfig.get_path("purelib")).resolve()
+report["installed_in_site"] = {
+    package: Path(importlib.util.find_spec(package).origin).resolve().is_relative_to(site)
+    for package in ("aiask_quant_core", "strategy_factory")
+}
 
 from strategy_factory.runtime.standalone_providers import (
     configure_standalone_runtime_services,
@@ -162,34 +169,48 @@ print("PROBE_JSON:" + json.dumps(report))
 )
 def test_clean_install_runs_a_real_cycle_without_any_host(tmp_path) -> None:
     """Install into a fresh venv and complete a four-runtime cycle."""
+    from aiask_quant_core.runtime_paths import project_path
+
+    project_path(tmp_path, name="standalone install")
     environment = tmp_path / "venv"
-    venv.create(environment, with_pip=True, clear=True)
+    venv.create(environment, with_pip=True)
     python = environment / ("Scripts" if sys.platform == "win32" else "bin") / "python"
 
-    for distribution in ("aiask-quant-core", "strategy-factory"):
-        completed = subprocess.run(
-            [str(python), "-m", "pip", "install", "-q", "-e", str(PACKAGES_ROOT / distribution)],
-            capture_output=True,
-            text=True,
-            timeout=1800,
-        )
-        assert completed.returncode == 0, f"installing {distribution} failed:\n{completed.stderr}"
+    env = os.environ.copy()
+    for key in ("PYTHONPATH", "PYTHONHOME", "AIASK_PROJECT_ROOT", "AIASK_SQLITE_PATH",
+                "AKSHARE_MCP_SQLITE_PATH", "AIASK_STRATEGY_FACTORY_RUNTIME_CONFIGURATOR"):
+        env.pop(key, None)
+    env.update(
+        AIASK_RUNTIME_HOME=str(tmp_path / "runtime"), AIASK_AGENT_HOME=str(tmp_path / "agent"),
+        AIASK_LOAD_PROJECT_ENV="0", AIASK_AGENT_LOAD_PROJECT_ENV="0",
+        PIP_DISABLE_PIP_VERSION_CHECK="1", PIP_NO_CACHE_DIR="1",
+    )
+    if wheelhouse := env.get("AIASK_TEST_WHEELHOUSE"):
+        links = project_path(wheelhouse, name="AIASK_TEST_WHEELHOUSE")
+        assert links.is_dir(), f"wheelhouse directory not found: {links}"
+        env.update(PIP_NO_INDEX="1", PIP_FIND_LINKS=links.as_uri(), PIP_CONFIG_FILE=os.devnull)
 
+    # Install both together so pip satisfies the factory's core dependency
+    # from this checkout, even when a wheelhouse also contains an older build.
     completed = subprocess.run(
-        [str(python), "-c", _PROBE],
-        cwd=str(tmp_path),
-        capture_output=True,
-        text=True,
-        timeout=900,
+        [str(python), "-IB", "-m", "pip", "install", "-q", "--no-compile",
+         str(PACKAGES_ROOT / "aiask-quant-core"), str(SF_ROOT)],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=1800,
+    )
+    assert completed.returncode == 0, f"building and installing local wheels failed:\n{completed.stderr}"
+    completed = subprocess.run(
+        [str(python), "-IB", "-c", _PROBE],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=900,
     )
     assert completed.returncode == 0, completed.stderr
 
     line = next(
-        (l for l in completed.stdout.splitlines() if l.startswith("PROBE_JSON:")), None
+        (row for row in completed.stdout.splitlines() if row.startswith("PROBE_JSON:")), None
     )
     assert line, f"probe produced no report:\n{completed.stdout}"
     report = json.loads(line[len("PROBE_JSON:") :])
 
+    assert report["installed_in_site"] == {"aiask_quant_core": True, "strategy_factory": True}
     assert report["host_importable"] is False, (
         "the clean environment must not have a host package installed"
     )
@@ -198,6 +219,9 @@ def test_clean_install_runs_a_real_cycle_without_any_host(tmp_path) -> None:
     )
     assert report["contracts_importable"] is True
 
+    assert set(report["cycles"]) == {
+        "factor_mining", "incubation", "signal_tracker", "market_event_ingest",
+    }
     for name, entry in report["cycles"].items():
         assert entry["preflight"] is True, f"{name}: preflight returned nothing"
         assert entry["status"] is True, f"{name}: status returned nothing"

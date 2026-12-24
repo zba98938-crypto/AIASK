@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import inspect
+import re
 from pathlib import Path
 
 from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
 
 from aiask_agent.intents import ActionIntentStore, IntentExecutor
 from aiask_agent.model_client import MockModelClient
@@ -92,40 +93,6 @@ MUTATING_ROUTE_GUARDRAILS: dict[tuple[str, str], str] = {
     ("POST", "/v1/webhooks/{webhook_id}/trigger"): "full_mode_action_intent",
 }
 
-CATEGORY_SOURCE_MARKERS: dict[str, tuple[tuple[str, ...], ...]] = {
-    "api_audit_or_feedback": (("require_api(",), ("record_activity_events", "record_feedback")),
-    "api_conversation_write": (("require_api(",), ("selected.run(",)),
-    "api_diagnostic": (("require_api(",), ("ai_smoke_payload",)),
-    "api_finance_audited_run": (("require_api(",), ("audited_tool_call",)),
-    "api_finance_read_only_query": (("require_api(",), ("financial_query_payload",)),
-    "api_preview_plan": (("require_api(",), ("data_sync_plan_payload",)),
-    # Must return the structured removal payload and nothing else.
-    "removed_route_404": (("removed_route_payload(",), ("404",)),
-    "api_read_only_tool_allowlist": (
-        ("require_api(",),
-        ("metadata_allows_read_only_call",),
-        ("is_read_only_tool",),
-        ("read_only_result_guard",),
-    ),
-    "control_token_required": (("require_control(", "control_authorized(", "require_control_token("),),
-    "control_token_required_delegate": (("return await run_cancel(",),),
-    "external_inbound_webhook": (("require_api(",), ("handle_inbound",), ("record_inbound",)),
-    "full_mode_action_intent": (("require_full(",), ("create_external_action_intent_payload",)),
-    "full_mode_action_intent_delegate": (("_asset_intent(",), ("desktop_asset.",)),
-    "full_mode_plugin_test_delegate": (
-        ("require_full(",),
-        ("_wrapped_plugin_name(",),
-        ("build_full_runtime(",),
-        ("tool_registry.call_tool",),
-    ),
-    "full_mode_tool_policy_delegate": (
-        ("require_full(",),
-        ("audited_tool_call(",),
-        ("hermes.admin_tool",),
-    ),
-    "full_mode_required": (("require_full(", "full_tool_call("),),
-}
-
 LOW_PRIVILEGE_API_CLASSES = {
     "api_audit_or_feedback",
     "api_conversation_write",
@@ -170,51 +137,52 @@ DANGEROUS_PATH_TOKENS = (
 )
 
 
-def _mutating_route_sources(tmp_path: Path, monkeypatch) -> dict[tuple[str, str], str]:
+FULL_MODE_CLASSES = {
+    "full_mode_action_intent",
+    "full_mode_plugin_test_delegate",
+    "full_mode_tool_policy_delegate",
+    "full_mode_required",
+}
+CONTROL_CLASSES = {"control_token_required", "control_token_required_delegate"}
+
+
+def _application(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("AIASK_AGENT_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("AIASK_AGENT_LOAD_PROJECT_ENV", "0")
     monkeypatch.delenv("AIASK_AGENT_MCP_CONFIG", raising=False)
     monkeypatch.delenv("MCP_PORT", raising=False)
-
     runtime = AgentRuntime(
         model_client=MockModelClient(),
         session_store=AgentSessionStore(tmp_path / "state.sqlite3"),
         max_iterations=1,
     )
-    try:
-        app = create_app(
-            runtime=runtime,
-            intent_executor=IntentExecutor(ActionIntentStore(tmp_path / "intents.sqlite3")),
-        )
-        routes: dict[tuple[str, str], str] = {}
-        for route in app.routes:
-            if not isinstance(route, APIRoute):
-                continue
-            for method in sorted((route.methods or set()) & MUTATING_METHODS):
-                routes[(method, route.path)] = inspect.getsource(route.endpoint)
-        return routes
-    finally:
-        runtime.close()
+    intents = ActionIntentStore(tmp_path / "intents.sqlite3")
+    return create_app(runtime=runtime, intent_executor=IntentExecutor(intents)), intents
+
+
+def _request_path(path: str) -> str:
+    return re.sub(r"\{[^}]+\}", "local", path)
 
 
 def _format_routes(routes: set[tuple[str, str]]) -> str:
     return "\n".join(f"{method} {path}" for method, path in sorted(routes))
 
 
-def _source_matches_category(source: str, category: str) -> bool:
-    marker_groups = CATEGORY_SOURCE_MARKERS[category]
-    return all(any(marker in source for marker in group) for group in marker_groups)
-
-
 def test_every_mutating_route_has_guardrail_classification(tmp_path, monkeypatch) -> None:
-    current_routes = set(_mutating_route_sources(tmp_path, monkeypatch))
+    app, _ = _application(tmp_path, monkeypatch)
+    with TestClient(app):
+        current_routes = {
+            (method, route.path)
+            for route in app.routes if isinstance(route, APIRoute)
+            for method in (route.methods or set()) & MUTATING_METHODS
+        }
     classified_routes = set(MUTATING_ROUTE_GUARDRAILS)
-
     missing = current_routes - classified_routes
     stale = classified_routes - current_routes
-    invalid_categories = {
-        category for category in MUTATING_ROUTE_GUARDRAILS.values() if category not in CATEGORY_SOURCE_MARKERS
+    allowed = LOW_PRIVILEGE_API_CLASSES | FULL_MODE_CLASSES | CONTROL_CLASSES | {
+        "external_inbound_webhook", "removed_route_404",
     }
+    invalid_categories = set(MUTATING_ROUTE_GUARDRAILS.values()) - allowed
 
     assert not missing, f"unclassified mutating routes:\n{_format_routes(missing)}"
     assert not stale, f"stale mutating route classifications:\n{_format_routes(stale)}"
@@ -222,22 +190,64 @@ def test_every_mutating_route_has_guardrail_classification(tmp_path, monkeypatch
 
 
 def test_mutating_route_classifications_match_handler_guardrails(tmp_path, monkeypatch) -> None:
-    route_sources = _mutating_route_sources(tmp_path, monkeypatch)
-    mismatched = []
+    """Exercise each route, including delegate paths, without enabling any live integrations."""
+    app, intents = _application(tmp_path, monkeypatch)
+    monkeypatch.setenv("AIASK_AGENT_CONTROL_TOKEN", "test-control")
+    monkeypatch.setenv("AIASK_AGENT_API_TOKEN", "test-api")
+    with TestClient(app, client=("192.0.2.1", 12345)) as remote:
+        for (method, path), category in sorted(MUTATING_ROUTE_GUARDRAILS.items()):
+            response = remote.request(method, _request_path(path), json={})
+            if category == "removed_route_404":
+                assert response.status_code == 404, (method, path)
+                assert response.json()["error_code"] == "ROUTE_REMOVED"
+            elif category in FULL_MODE_CLASSES:
+                assert response.status_code == 503, (method, path)
+            else:
+                assert response.status_code == 401, (method, path)
+    assert intents.list() == []
 
-    for route, category in sorted(MUTATING_ROUTE_GUARDRAILS.items()):
-        source = route_sources[route]
-        if not _source_matches_category(source, category):
-            mismatched.append(f"{route[0]} {route[1]} -> {category}")
+    app, intents = _application(tmp_path, monkeypatch)
+    with TestClient(app) as local:
+        for (method, path), category in sorted(MUTATING_ROUTE_GUARDRAILS.items()):
+            if category in CONTROL_CLASSES:
+                response = local.request(method, _request_path(path), json={})
+                assert response.status_code == 401, (method, path)
+        monkeypatch.setenv("AIASK_AGENT_ENABLE_HERMES_FULL", "1")
+        for (method, path), category in sorted(MUTATING_ROUTE_GUARDRAILS.items()):
+            if category in FULL_MODE_CLASSES:
+                response = local.request(method, _request_path(path), json={})
+                assert response.status_code == 401, (method, path)
+        assert intents.list() == []
 
-    assert not mismatched, "route classification does not match handler guardrail markers:\n" + "\n".join(mismatched)
+        local.headers["X-AIASK-Agent-Control-Token"] = "test-control"
+        for (method, path), category in sorted(MUTATING_ROUTE_GUARDRAILS.items()):
+            if category != "full_mode_action_intent":
+                continue
+            response = local.request(method, _request_path(path), json={"name": "example", "server": "example"})
+            assert response.status_code == 200, (method, path, response.text)
+            result = response.json()
+            assert result["meta"]["action_intent_required"] is True, (method, path)
+            intent_id = result["data"]["intent"]["intent_id"]
+            assert intents.get(intent_id)["status"] == "awaiting_confirmation", (method, path)
 
 
 def test_admin_full_tool_route_preserves_tool_action_intent_guards(tmp_path, monkeypatch) -> None:
-    route_sources = _mutating_route_sources(tmp_path, monkeypatch)
-    source = route_sources[("POST", "/v1/hermes/admin/tools/{tool_name}")]
-
-    assert "internal_control_context" not in source
+    monkeypatch.setenv("AIASK_AGENT_ENABLE_GENERAL_TOOLS", "1")
+    monkeypatch.setenv("AIASK_AGENT_TOOLSET", "general_full")
+    app, intents = _application(tmp_path, monkeypatch)
+    monkeypatch.setenv("AIASK_AGENT_CONTROL_TOKEN", "test-control")
+    monkeypatch.setenv("AIASK_AGENT_ENABLE_HERMES_FULL", "1")
+    with TestClient(app, headers={"X-AIASK-Agent-Control-Token": "test-control"}) as http:
+        payload = {"proposal_id": "nonexistent"}
+        public = http.post("/v1/tools/agent_learning_apply", json=payload)
+        assert public.status_code == 403
+        assert intents.list() == []
+        response = http.post("/v1/hermes/admin/tools/agent_learning_apply", json=payload)
+        assert response.status_code == 200
+        body = response.json()
+        assert body["error_code"] == "ACTION_INTENT_REQUIRED"
+        assert body["data"]["executed"] is False
+        assert intents.get(body["data"]["intent"]["intent_id"])["status"] == "awaiting_confirmation"
 
 
 def test_dangerous_mutating_routes_cannot_be_classified_as_plain_api() -> None:

@@ -7,8 +7,7 @@ a data-source outage produced a 30-ticker run that every downstream reader
 understood as the full A-share market. ``strategy_factory_full_market_scores``
 carries that name to this day.
 
-These tests run the real module in a subprocess, because importing it in-process
-mutates ``AIASK_SQLITE_PATH`` for the whole pytest session. The Sina listing is
+These tests run the checkout in a fresh subprocess per database. The Sina listing is
 stubbed inside the probe so the suite never depends on the network, which is what
 makes the precedence order assertable instead of merely observed.
 """
@@ -25,15 +24,27 @@ from pathlib import Path
 AIASK_ROOT = Path(__file__).resolve().parents[3]
 
 _PROBE = """
-import json, sys
-sys.path.insert(0, {scripts!r})
+import json
+import os
+import sys
 
-import akshare_mcp.data_source.sina_listing as sina
-{stub}
+sys.path.insert(0, os.environ["AIASK_TEST_SCRIPTS"])
 
 from _db_sync_common import resolve_stock_universe
+import akshare_mcp.data_source.sina_listing as sina
+
+if os.environ.get("AIASK_TEST_SINA_RESPONSE"):
+    with open(os.environ["AIASK_TEST_SINA_RESPONSE"], encoding="utf-8") as source:
+        response = json.load(source)
+    sina.fetch_all_a_share_symbols = lambda **kwargs: response
+else:
+    def unavailable(**kwargs):
+        raise RuntimeError("sina unreachable for this test")
+
+    sina.fetch_all_a_share_symbols = unavailable
+
 codes, source = resolve_stock_universe()
-print(json.dumps({{"count": len(codes), "source": source}}))
+print(json.dumps({"count": len(codes), "source": source}))
 """
 
 _SINA_STUB = {
@@ -48,24 +59,27 @@ _SINA_STUB = {
     "transports": ["direct"],
 }
 
-_STUB_AVAILABLE = f"sina.fetch_all_a_share_symbols = lambda **kwargs: {_SINA_STUB!r}"
-_STUB_DOWN = (
-    "def _down(**kwargs):\n"
-    "    raise RuntimeError('sina unreachable for this test')\n"
-    "sina.fetch_all_a_share_symbols = _down"
-)
-
-
-def _probe(env_overrides: dict[str, str], *, sina_available: bool) -> tuple[dict, str]:
+def _probe(
+    tmp_path: Path,
+    env_overrides: dict[str, str],
+    *,
+    sina_available: bool,
+) -> tuple[dict, str]:
     env = dict(os.environ)
     env.pop("TUSHARE_TOKEN", None)
     env.update(env_overrides)
-    body = _PROBE.format(
-        scripts=str(AIASK_ROOT / "scripts"),
-        stub=_STUB_AVAILABLE if sina_available else _STUB_DOWN,
-    )
+    scripts = AIASK_ROOT / "scripts"
+    body_path = tmp_path / "probe.py"
+    body_path.write_text(_PROBE, encoding="utf-8")
+    env["AIASK_TEST_SCRIPTS"] = str(scripts)
+    if sina_available:
+        response_path = body_path.with_name("sina-response.json")
+        response_path.write_text(json.dumps(_SINA_STUB), encoding="utf-8")
+        env["AIASK_TEST_SINA_RESPONSE"] = str(response_path)
+    else:
+        env.pop("AIASK_TEST_SINA_RESPONSE", None)
     completed = subprocess.run(
-        [sys.executable, "-c", body],
+        [sys.executable, str(body_path)],
         capture_output=True,
         text=True,
         cwd=str(AIASK_ROOT),
@@ -93,6 +107,7 @@ def test_a_market_sized_table_is_trusted_and_needs_no_listing(tmp_path) -> None:
     _make_stocks_db(db_path, 5000)
 
     payload, stderr = _probe(
+        tmp_path,
         {"AIASK_SQLITE_PATH": str(db_path), "AKSHARE_MCP_SQLITE_PATH": str(db_path)},
         sina_available=False,
     )
@@ -114,6 +129,7 @@ def test_a_stub_table_is_not_a_stock_list(tmp_path) -> None:
     _make_stocks_db(db_path, 3)
 
     payload, _stderr = _probe(
+        tmp_path,
         {"AIASK_SQLITE_PATH": str(db_path), "AKSHARE_MCP_SQLITE_PATH": str(db_path)},
         sina_available=True,
     )
@@ -127,6 +143,7 @@ def test_when_every_source_is_gone_it_says_so(tmp_path) -> None:
 
     db_path = tmp_path / "empty.sqlite3"
     payload, stderr = _probe(
+        tmp_path,
         {"AIASK_SQLITE_PATH": str(db_path), "AKSHARE_MCP_SQLITE_PATH": str(db_path)},
         sina_available=False,
     )

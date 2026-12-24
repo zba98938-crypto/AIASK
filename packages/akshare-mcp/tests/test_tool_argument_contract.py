@@ -1,9 +1,9 @@
 import asyncio
 
-from akshare_mcp.tools.market import kline as kline_module
+from akshare_mcp.services.market import kline as kline_module
 from akshare_mcp.tools.market import quote as quote_module
-from akshare_mcp.tools.news import notices as notices_module
-from akshare_mcp.tools.news import research as research_module
+from akshare_mcp.services.news import notices as notices_module
+from akshare_mcp.services.news import research as research_module
 
 
 def test_get_stock_research_returns_argument_contract_for_symbol_alias(monkeypatch):

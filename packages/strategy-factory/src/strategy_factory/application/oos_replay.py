@@ -18,7 +18,7 @@ from aiask_quant_core.backtest.strategy_registry import StrategyRegistry
 from aiask_quant_core.backtest.builtin_strategies import BuyAndHoldStrategy, MaCrossStrategy, MomentumStrategy
 from aiask_quant_core.backtest.dsl_strategy import DslRuleStrategy
 
-from .candidate_contract import build_tested_object_hash, build_candidate_contract_hash, build_portfolio_candidate_contract
+from ..contracts.candidate_contract import build_tested_object_hash, build_candidate_contract_hash, build_portfolio_candidate_contract
 
 
 def _day(value: Any) -> str:

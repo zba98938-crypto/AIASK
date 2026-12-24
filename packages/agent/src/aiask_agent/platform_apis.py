@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from .session_store_utils import sanitize_public_response
+from .sessions.utils import sanitize_public_response
 
 
 def _public_platform_payload(value: Any) -> Any:

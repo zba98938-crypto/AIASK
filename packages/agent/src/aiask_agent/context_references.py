@@ -12,9 +12,9 @@ from typing import Any
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-from .general_tools import WorkspaceGuard, _limit_bytes
+from .capabilities.workspace import WorkspaceGuard, _limit_bytes
 from .numeric import bounded_float, bounded_int
-from .session_store import AgentSessionStore, now_iso
+from .sessions.store import AgentSessionStore, now_iso
 from .tools.policy import build_policy_from_env
 import logging
 

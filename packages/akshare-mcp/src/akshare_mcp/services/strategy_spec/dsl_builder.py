@@ -2,24 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
-from . import constants as _constants
-from . import defaults as _defaults
-from . import normalizers as _normalizers
+from .constants import _PROXY_RUNTIME_FACTOR_TYPES, _TREND_EXECUTABLE_DSL_TYPES
+from .defaults import _default_trade_plan
+from .normalizers import _instrument_profile_metric, _safe_float, _safe_int
 
-for _module in (
-    _constants,
-    _normalizers,
-    _defaults,
-):
-    globals().update(
-        {
-            name: getattr(_module, name)
-            for name in dir(_module)
-            if not name.startswith("__")
-        }
-    )
 
 def _trend_strategy_requires_compiled_dsl(strategy_type: str, target_symbols: list[str]) -> bool:
     return str(strategy_type or "").strip().lower() in _TREND_EXECUTABLE_DSL_TYPES and len(list(target_symbols or [])) == 1
@@ -709,4 +697,3 @@ def _resolve_execution_semantic_contract(
         "execution_semantic_gap_reasons": execution_semantic_gap_reasons,
         "dsl_compile_failure_reasons": compile_failure_reasons,
     }
-

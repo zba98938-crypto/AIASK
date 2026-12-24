@@ -19,6 +19,8 @@ from __future__ import annotations
 import json
 import os
 import sys
+from importlib.util import find_spec
+from pathlib import Path
 from typing import Any
 
 from .._shared.redaction import redact_public_text, sanitize_public_payload
@@ -36,12 +38,40 @@ def _envelope(success: bool, *, data: Any = None, error: str | None = None, tool
     }
 
 
+def _provider_project() -> Path:
+    # This server is independently distributed and does not require quant-core.
+    explicit = os.getenv("AIASK_PROJECT_ROOT", "").strip()
+    selected = Path(explicit).expanduser().resolve() if explicit else None
+    for parent in Path(__file__).resolve().parents:
+        if parent.name == ".aiask-local":
+            root = parent.parent
+        elif (parent / "packages/finance-mcp-servers/pyproject.toml").is_file():
+            root = parent
+        else:
+            continue
+        if root.parent.name == ".worktrees" and (root.parent.parent / ".git").is_dir():
+            root = root.parent.parent
+        if selected and not selected.is_relative_to(root):
+            raise RuntimeError("AIASK_PROJECT_ROOT is outside the active project")
+        if selected and selected.parent == root / ".worktrees":
+            return root
+        return selected or root
+    if selected:
+        return selected
+    raise RuntimeError("Set AIASK_PROJECT_ROOT or install the provider inside the project's .aiask-local prefix")
+
+
 def _import_efinance():
-    try:
-        import efinance as ef
-        return ef
-    except ImportError:
-        raise RuntimeError("efinance is not installed. Run: pip install efinance")
+    # efinance 0.5.8 creates its cache at import, before making any request.
+    spec = find_spec("efinance")
+    if not spec or not spec.origin:
+        raise RuntimeError("efinance is not installed in the project environment")
+    cache = Path(spec.origin).parent / "data" / "search-cache.json"
+    if not cache.resolve().is_relative_to(_provider_project()):
+        raise RuntimeError("efinance cache must be inside the project. Use the project Python prefix.")
+    import efinance
+
+    return efinance
 
 
 # ------------------------------------------------------------------

@@ -1,15 +1,15 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
+from ..app.plugins import PluginGateway
+from ..mcp_client import MCPAggregator
+from ..mcp_payloads import mcp_action_error_payload
+from ..route_auth import Auth
+from ..sessions.utils import sanitize_public_response
 from .action_intents import create_external_action_intent_payload
-from ..session_store_utils import sanitize_for_audit, sanitize_public_response
-
-
-FullToolCall = Callable[[Request, str, dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
 def _public_mcp_payload(value: Any) -> Any:
@@ -18,23 +18,16 @@ def _public_mcp_payload(value: Any) -> Any:
 
 def create_mcp_router(
     *,
-    require_api: Callable[[Request], Any],
-    require_full: Callable[[Request], Any],
-    full_tool_call: FullToolCall,
-    intent_store: Any,
-    session_store: Any,
-    mcp_aggregator_factory: Callable[[], Any],
-    refresh_mcp_runtime: Callable[[], None],
-    classify_mcp_error: Callable[[BaseException], tuple[str, str]],
-    mcp_action_error_payload: Callable[..., dict[str, Any]],
+    auth: Auth,
+    plugin_gateway: PluginGateway,
 ) -> APIRouter:
     router = APIRouter()
 
     @router.get("/v1/mcp/servers")
     async def mcp_servers(request: Request, all: bool = False) -> dict[str, Any]:
-        require_api(request)
+        auth.require_api(request)
         rows = []
-        for item in mcp_aggregator_factory().servers_summary(include_all=all):
+        for item in MCPAggregator().servers_summary(include_all=all):
             row = dict(item)
             row.setdefault("id", str(row.get("name") or ""))
             row.setdefault("enabled", bool(row.get("enabled", True)))
@@ -43,11 +36,11 @@ def create_mcp_router(
 
     @router.post("/v1/mcp/servers")
     async def mcp_server_create(request: Request) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         payload = dict(await request.json() or {})
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="mcp.server_upsert",
             params=dict(payload),
             request_payload=payload,
@@ -59,11 +52,11 @@ def create_mcp_router(
 
     @router.patch("/v1/mcp/servers/{name}")
     async def mcp_server_update(request: Request, name: str) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         payload = dict(await request.json() or {})
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="mcp.server_update",
             params={**payload, "name": name},
             request_payload={**payload, "name": name},
@@ -75,10 +68,10 @@ def create_mcp_router(
 
     @router.delete("/v1/mcp/servers/{name}")
     async def mcp_server_delete(request: Request, name: str) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="mcp.server_remove",
             params={"name": name},
             request_payload={"name": name},
@@ -90,47 +83,47 @@ def create_mcp_router(
 
     @router.get("/v1/mcp/tools")
     async def mcp_tools(request: Request, all: bool = False) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         return {
             "object": "list",
-            "data": _public_mcp_payload(mcp_aggregator_factory().tools_summary(include_all=all)),
+            "data": _public_mcp_payload(MCPAggregator().tools_summary(include_all=all)),
             "secrets_redacted": True,
         }
 
     @router.get("/v1/mcp/resources")
     async def mcp_resources(request: Request, all: bool = False) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         return {
             "object": "list",
-            "data": _public_mcp_payload(mcp_aggregator_factory().resources_summary(include_all=all)),
+            "data": _public_mcp_payload(MCPAggregator().resources_summary(include_all=all)),
             "secrets_redacted": True,
         }
 
     @router.get("/v1/mcp/prompts")
     async def mcp_prompts(request: Request, all: bool = False) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         return {
             "object": "list",
-            "data": _public_mcp_payload(mcp_aggregator_factory().prompts_summary(include_all=all)),
+            "data": _public_mcp_payload(MCPAggregator().prompts_summary(include_all=all)),
             "secrets_redacted": True,
         }
 
     @router.get("/v1/mcp/oauth_status")
     async def mcp_oauth_status(request: Request, all: bool = False) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         return {
             "object": "list",
-            "data": _public_mcp_payload(mcp_aggregator_factory().oauth_status(include_all=all)),
+            "data": _public_mcp_payload(MCPAggregator().oauth_status(include_all=all)),
             "secrets_redacted": True,
         }
 
     @router.post("/v1/mcp/register-local")
     async def mcp_register_local(request: Request) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         payload = dict(await request.json() or {})
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="mcp.register_local",
             params=dict(payload),
             request_payload=payload,
@@ -142,14 +135,14 @@ def create_mcp_router(
 
     @router.post("/v1/mcp/discover")
     async def mcp_discover(request: Request) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         payload = dict(await request.json() or {})
         server_name = str(payload.get("server") or "").strip()
         if not server_name:
             raise HTTPException(400, detail="server is required")
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="mcp.discover_update",
             params={"server": server_name},
             request_payload={**payload, "server": server_name},
@@ -162,20 +155,20 @@ def create_mcp_router(
     @router.post("/v1/mcp/oauth/start")
     async def mcp_oauth_start(request: Request) -> dict[str, Any]:
         payload = dict(await request.json() or {})
-        require_full(request)
+        auth.require_full(request)
         return {
             "object": "mcp.oauth_start",
-            "data": _public_mcp_payload(mcp_aggregator_factory().oauth_start(str(payload.get("server") or ""))),
+            "data": _public_mcp_payload(MCPAggregator().oauth_start(str(payload.get("server") or ""))),
             "secrets_redacted": True,
         }
 
     @router.post("/v1/mcp/oauth/callback")
     async def mcp_oauth_callback(request: Request) -> dict[str, Any]:
-        require_full(request)
+        auth.require_full(request)
         payload = dict(await request.json() or {})
         return create_external_action_intent_payload(
-            intent_store=intent_store,
-            session_store=session_store,
+            intent_store=plugin_gateway.intent_store,
+            session_store=plugin_gateway.session_store,
             action="mcp.oauth_callback",
             params=dict(payload),
             request_payload=payload,
@@ -188,14 +181,14 @@ def create_mcp_router(
     @router.post("/v1/mcp/resources/read")
     async def mcp_resource_read(request: Request) -> dict[str, Any]:
         payload = dict(await request.json() or {})
-        require_full(request)
+        auth.require_full(request)
         server_name = str(payload.get("server") or "")
         try:
             return {
                 "object": "mcp.resource",
                 "success": True,
                 "data": _public_mcp_payload(
-                    await mcp_aggregator_factory().read_resource(server_name, str(payload.get("uri") or ""))
+                    await MCPAggregator().read_resource(server_name, str(payload.get("uri") or ""))
                 ),
                 "error": None,
                 "secrets_redacted": True,
@@ -206,14 +199,14 @@ def create_mcp_router(
     @router.post("/v1/mcp/prompts/get")
     async def mcp_prompt_get(request: Request) -> dict[str, Any]:
         payload = dict(await request.json() or {})
-        require_full(request)
+        auth.require_full(request)
         server_name = str(payload.get("server") or "")
         try:
             return {
                 "object": "mcp.prompt",
                 "success": True,
                 "data": _public_mcp_payload(
-                    await mcp_aggregator_factory().get_prompt(
+                    await MCPAggregator().get_prompt(
                         server_name,
                         str(payload.get("prompt") or payload.get("name") or ""),
                         dict(payload.get("arguments") or {}),

@@ -85,7 +85,10 @@ def initialized_db(tmp_db_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("AIASK_SQLITE_PATH", str(tmp_db_path))
 
     from aiask_quant_core.storage.sqlite import SQLiteAdapter
+    from strategy_factory.api.runtime import register_factory_schema
 
+    # Register the owner here so this fixture is independent of collection order.
+    register_factory_schema()
     adapter = SQLiteAdapter(path=tmp_db_path)
 
     async def _setup() -> None:

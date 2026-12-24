@@ -9,11 +9,11 @@ from ...domain.constants import (
     FACTORY_RESEARCH_FACTORS,
     STOCK_STRATEGY_MATRIX_UNIVERSE_LIMIT,
 )
-from ...infrastructure.mcp_services import (
-    get_factor_scheduler_singleton,
-    get_quant_manager_callable,
-    get_strategy_lifecycle_shared_runtime,
-)
+from collections.abc import Callable
+from ...contracts.dependencies import FactorScheduler
+from ...contracts.factory import FactorPoolGateway
+from ...contracts.factor_queries import FactorResearchQueries
+from ..runtime_boundary import requires_writable_bootstrap
 from ._builder_support import FactorResearchBuilderSupportMixin
 from ._feedback_metrics import (
     accumulate_feedback_bucket,
@@ -65,7 +65,20 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
     EVIDENCE_FORWARD_WINDOWS = (1, 5, 10, 20)
 
     # 优化 7：TTL 缓存基础设施
-    _cache: dict[str, tuple[float, Any]] = {}
+    def __init__(
+        self,
+        *,
+        scheduler: FactorScheduler | None = None,
+        pool_provider: Callable[[], FactorPoolGateway | None] | None = None,
+        queries: FactorResearchQueries | None = None,
+        lifecycle: Any = None,
+    ) -> None:
+        self.scheduler = scheduler
+        self.pool_provider = pool_provider
+        self.queries = queries
+        self.lifecycle = lifecycle
+        self._cache: dict[str, tuple[float, Any]] = {}
+
     CACHE_TTL_SEC: dict[str, float] = {
         "governed_pool": 300.0,        # 5 分钟
         "model_lineage": 600.0,        # 10 分钟
@@ -73,52 +86,53 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
         "factor_history": 120.0,       # 2 分钟
     }
 
-    @classmethod
-    def _cache_get(cls, key: str) -> Optional[Any]:
+    def _cache_get(self, key: str) -> Optional[Any]:
         """从 TTL 缓存获取值，过期返回 None。"""
         import time as _time
-        if key in cls._cache:
-            expire, value = cls._cache[key]
+        if key in self._cache:
+            expire, value = self._cache[key]
             if _time.time() < expire:
                 return value
-            del cls._cache[key]
+            del self._cache[key]
         return None
 
-    @classmethod
-    def _cache_set(cls, key: str, value: Any, *, ttl_category: str = "factor_history") -> None:
+    def _cache_set(self, key: str, value: Any, *, ttl_category: str = "factor_history") -> None:
         """设置 TTL 缓存值。"""
         import time as _time
-        ttl = cls.CACHE_TTL_SEC.get(ttl_category, 120.0)
-        cls._cache[key] = (_time.time() + ttl, value)
+        ttl = self.CACHE_TTL_SEC.get(ttl_category, 120.0)
+        self._cache[key] = (_time.time() + ttl, value)
 
-    @classmethod
-    def _cache_clear(cls) -> None:
+    def _cache_clear(self) -> None:
         """清空所有缓存。"""
-        cls._cache.clear()
+        self._cache.clear()
 
-    @classmethod
-    async def _load_factory_pool_factors(cls) -> list[dict[str, Any]]:
+    async def _load_factory_pool_factors(self, *, read_only: bool = False) -> list[dict[str, Any]]:
         """从因子挖掘工厂的活跃池加载因子（带缓存）。"""
         cache_key = "factory_pool_factors"
-        cached = cls._cache_get(cache_key)
+        cached = None if read_only else self._cache_get(cache_key)
         if cached is not None:
             return cached
 
         try:
-            from ...infrastructure.mcp_services import get_factor_pool_gateway
-            gateway = get_factor_pool_gateway()
-            factors = await gateway.get_active_factors(limit=50)
+            gateway = self.pool_provider() if self.pool_provider is not None else None
+            if gateway is None:
+                return []
+            # Never fall back to a write-capable legacy call in shadow mode.
+            options = {"read_only": True} if read_only else {}
+            factors = await gateway.get_active_factors(limit=50, **options)
             if not factors:
                 pool_rows = await gateway.get_active_factors(
                     limit=100,
                     include_quarantine=True,
+                    **options,
                 )
                 factors = [
                     dict(item or {})
                     for item in list(pool_rows or [])
-                    if cls._is_eligible_active_pool_factor(item)
+                    if self._is_eligible_active_pool_factor(item)
                 ][:50]
-            cls._cache_set(cache_key, factors, ttl_category="governed_pool")
+            if not read_only:
+                self._cache_set(cache_key, factors, ttl_category="governed_pool")
             return factors
         except Exception:
             # 工厂不可用时静默降级
@@ -241,26 +255,24 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
     ) -> Tuple[dict[str, dict[str, Any]], Optional[date]]:
         return await load_factor_history_meta(cls, db, factor_names)
 
-    @classmethod
     async def _load_governed_candidate_pool(
-        cls,
+        self,
         snapshot: dict[str, Any],
     ) -> dict[str, Any]:
         return await load_governed_candidate_pool(
-            cls,
+            self,
             snapshot,
-            quant_manager_provider=get_quant_manager_callable,
+            queries=self.queries,
         )
 
-    @classmethod
     async def _load_model_registry_lineage(
-        cls,
+        self,
         candidates: List[dict[str, Any]],
     ) -> dict[str, Any]:
         return await load_model_registry_lineage(
-            cls,
+            self,
             candidates,
-            quant_manager_provider=get_quant_manager_callable,
+            queries=self.queries,
         )
 
     @classmethod
@@ -394,17 +406,16 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
     ) -> dict[str, Any]:
         return fallback_feedback_evidence_overview(cls, signal_stats)
 
-    @classmethod
     async def _load_feedback_evidence_overview(
-        cls,
+        self,
         db,
         strategy: dict[str, Any],
     ) -> dict[str, Any]:
         return await load_feedback_evidence_overview(
-            cls,
+            self,
             db,
             strategy,
-            lifecycle_runtime_provider=get_strategy_lifecycle_shared_runtime,
+            lifecycle_runtime_provider=lambda: self.lifecycle,
         )
 
     @classmethod
@@ -442,13 +453,12 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
     ) -> dict[str, Any]:
         return merge_feedback_bucket(cls, base, fresh)
 
-    @classmethod
     async def _load_budget_feedback(
-        cls,
+        self,
         db,
         snapshot: dict[str, Any],
     ) -> dict[str, Any]:
-        return await load_budget_feedback(cls, db, snapshot)
+        return await load_budget_feedback(self, db, snapshot)
 
     @staticmethod
     def _family_allocation_entropy(family_counts: dict[str, int]) -> float:
@@ -475,41 +485,42 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
             budget_feedback_root=budget_feedback_root,
         )
 
-    @classmethod
-    async def build(cls, db, snapshot: dict[str, Any]) -> dict[str, Any]:
+    async def build(self, db, snapshot: dict[str, Any], *, read_only: bool = False) -> dict[str, Any]:
+        if read_only and requires_writable_bootstrap(db):
+            raise RuntimeError("read_only_requires_open_database")
         factor_ic = dict(snapshot.get("factor_ic") or {})
         factor_trend = dict(snapshot.get("factor_ic_trend") or {})
-        lightweight_mock_fallback = cls._should_use_lightweight_mock_fallback(db, snapshot)
-        snapshot_date = cls._parse_date(snapshot.get("date"))
+        lightweight_mock_fallback = self._should_use_lightweight_mock_fallback(db, snapshot)
+        snapshot_date = self._parse_date(snapshot.get("date"))
         names = list(dict.fromkeys([*factor_ic.keys(), *factor_trend.keys(), *FACTORY_RESEARCH_FACTORS]))
         if lightweight_mock_fallback:
             history_meta, latest_factor_date = {}, None
         else:
-            history_meta, latest_factor_date = await cls._load_factor_history_meta(db, names)
+            history_meta, latest_factor_date = await self._load_factor_history_meta(db, names)
         names = resolve_factor_names(
             factor_ic=factor_ic,
             factor_trend=factor_trend,
             history_meta=history_meta,
         )
         runtime_context = await load_research_runtime_context(
-            cls,
+            self,
             db,
             snapshot,
             lightweight_mock_fallback=lightweight_mock_fallback,
             snapshot_date=snapshot_date,
-            scheduler_provider=get_factor_scheduler_singleton,
+            scheduler_provider=lambda: self.scheduler,
         )
         governed_top_candidates = runtime_context["governed_top_candidates"]
         budget_feedback_root = runtime_context["budget_feedback_root"]
 
         # ── Factor Mining Factory Pool 集成 ──────────────────────────
-        factory_pool_factors = await cls._load_factory_pool_factors()
+        factory_pool_factors = await self._load_factory_pool_factors(read_only=read_only)
         if factory_pool_factors:
-            eligible_factory_pool_factors = cls._rank_active_pool_factors(
+            eligible_factory_pool_factors = self._rank_active_pool_factors(
                 [
                     dict(item or {})
                     for item in list(factory_pool_factors or [])
-                    if cls._is_eligible_active_pool_factor(item)
+                    if self._is_eligible_active_pool_factor(item)
                 ]
             )
             # 将工厂池中的活跃因子合并到 governed_top_candidates
@@ -532,7 +543,7 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
             )
             if not governed_top_candidates or governed_strict_count <= 0:
                 governed_top_candidates = apply_active_factor_pool_fallback(
-                    cls,
+                    self,
                     runtime_context,
                     eligible_factory_pool_factors,
                     snapshot_date=snapshot_date,
@@ -540,7 +551,7 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
         # ── End Factory Pool 集成 ────────────────────────────────────
 
         factor_context = build_ranked_factor_context(
-            cls,
+            self,
             factor_ic=factor_ic,
             factor_trend=factor_trend,
             names=names,
@@ -552,7 +563,7 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
         preferred_strategy_types = factor_context["preferred_strategy_types"]
 
         factor_ic_source = dict((snapshot.get("sources") or {}).get("factor_ic") or {})
-        family_preference_order_seed = cls._build_family_preference_order(
+        family_preference_order_seed = self._build_family_preference_order(
             snapshot,
             preferred_strategy_types=preferred_strategy_types,
         )
@@ -594,7 +605,7 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
                     },
                 }
             else:
-                stock_family_allocation_payload = await cls._load_stock_family_allocation(
+                stock_family_allocation_payload = await self._load_stock_family_allocation(
                     db,
                     snapshot,
                     active_factors=active_factors,
@@ -605,7 +616,7 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
         stock_family_allocation = dict(stock_family_allocation_payload.get("allocation") or {})
         stock_family_allocation_summary = dict(stock_family_allocation_payload.get("summary") or {})
         return build_factor_research_artifact_payload(
-            cls,
+            self,
             snapshot=snapshot,
             snapshot_date=snapshot_date,
             latest_factor_date=latest_factor_date,

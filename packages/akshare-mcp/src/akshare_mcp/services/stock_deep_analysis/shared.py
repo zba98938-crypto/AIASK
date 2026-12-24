@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 import logging
 
-from ...tools.manager_protocol import LINEAGE_REFERENCE_KEYS
+from ...provider_contracts.lineage import LINEAGE_REFERENCE_KEYS
 
 logger = logging.getLogger(__name__)
 

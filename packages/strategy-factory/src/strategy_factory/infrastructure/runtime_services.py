@@ -7,11 +7,19 @@ through ``configure_runtime_services``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Any, Callable
+from typing import Any
+from weakref import WeakKeyDictionary
 
-from aiask_quant_core.backtest import BacktestEngine, StrategyRegistry
-from aiask_quant_core.data_pipeline import normalize_klines
+from ..contracts.dependencies import RuntimeDependencies
+from ..contracts.quality_queries import QualityQueries
+from ..contracts.factor_queries import FactorResearchQueries
+
+from .analytics import (
+    get_backtest_engine_class, get_strategy_registry, get_normalize_klines,
+    get_risk_model_class, get_validation_runtime,
+)
 from aiask_quant_core.strategy_dsl import compile_strategy_blueprint
 
 
@@ -29,6 +37,32 @@ _RUNTIME_PROVIDER_ERROR = (
 )
 
 _PROVIDERS: dict[str, Any] = {}
+# Keep the current compatibility dispatcher between commands. Older dispatchers
+# can still own live work, but the registry must not keep those hosts alive.
+_active_scheduler: RuntimeDependencies | None = None
+_live_schedulers: WeakKeyDictionary[RuntimeDependencies, tuple[Any, dict[str, Any]]] = WeakKeyDictionary()
+
+
+def _detach_schedulers() -> None:
+    global _active_scheduler
+    _active_scheduler = None
+    _live_schedulers.clear()
+
+
+def registered_scheduler_dependencies(
+    database: Any, options: dict[str, Any], create: Callable[[], RuntimeDependencies],
+) -> RuntimeDependencies:
+    global _active_scheduler
+    for dependencies, (previous_db, previous_options) in _live_schedulers.items():
+        if (not dependencies.closed and database is previous_db
+                and previous_options.keys() == options.keys()
+                and all(previous_options[key] is value for key, value in options.items())):
+            _active_scheduler = dependencies
+            return dependencies
+    dependencies = create()
+    _live_schedulers[dependencies] = database, options
+    _active_scheduler = dependencies
+    return dependencies
 
 
 def configure_runtime_services(**providers: Any) -> None:
@@ -38,6 +72,8 @@ def configure_runtime_services(**providers: Any) -> None:
     opaque callables/objects so the package does not depend on host modules.
     """
 
+    if any(_PROVIDERS.get(name) is not provider for name, provider in providers.items()):
+        _detach_schedulers()
     for name, provider in providers.items():
         if provider is None:
             _PROVIDERS.pop(name, None)
@@ -45,7 +81,13 @@ def configure_runtime_services(**providers: Any) -> None:
             _PROVIDERS[name] = provider
 
 
+def registered_runtime_providers() -> dict[str, Any]:
+    """A detached snapshot for the public compatibility boundary."""
+    return dict(_PROVIDERS)
+
+
 def clear_runtime_services() -> None:
+    _detach_schedulers()
     _PROVIDERS.clear()
 
 
@@ -88,39 +130,6 @@ def _optional(name: str, default: Any = None, *, call: bool = False) -> Any:
     return provider
 
 
-def get_backtest_engine_class():
-    return BacktestEngine
-
-
-def get_strategy_registry():
-    return StrategyRegistry
-
-
-def get_normalize_klines():
-    return normalize_klines
-
-
-def get_risk_model_class():
-    from aiask_quant_core.risk_model import RiskModel
-
-    return RiskModel
-
-
-def get_validation_runtime():
-    import aiask_quant_core.validation as validation_runtime
-
-    return SimpleNamespace(
-        FactorValidationPipeline=validation_runtime.FactorValidationPipeline,
-        PurgedKFoldCV=validation_runtime.PurgedKFoldCV,
-        WalkForwardValidator=validation_runtime.WalkForwardValidator,
-        bootstrap_ic_ci=validation_runtime.bootstrap_ic_ci,
-        deflated_sharpe_ratio=validation_runtime.deflated_sharpe_ratio,
-        probability_of_backtest_overfitting=validation_runtime.probability_of_backtest_overfitting,
-        white_reality_check=validation_runtime.white_reality_check,
-        hansen_spa_test=validation_runtime.hansen_spa_test,
-    )
-
-
 def get_factor_scheduler_singleton():
     return _required("factor_scheduler", call=True)
 
@@ -161,8 +170,16 @@ def get_market_event_ingest_support_factory():
     return _required("market_event_ingest_support_factory")
 
 
+def get_factor_research_queries() -> FactorResearchQueries:
+    return _required("factor_research_queries")
+
+
 def get_quant_manager_callable():
     return _required("quant_manager_callable")
+
+
+def get_quality_queries() -> QualityQueries:
+    return _required("quality_queries")
 
 
 def get_runtime_warmup_runner():
@@ -385,8 +402,10 @@ __all__ = [
     "get_market_event_ingest_support_factory",
     "get_normalize_klines",
     "get_quant_manager_callable",
+    "get_factor_research_queries",
     "get_risk_model_class",
     "get_runtime_warmup_runner",
+    "get_quality_queries",
     "get_sentiment_analyzer",
     "get_signal_tracker_runtime_factory",
     "get_signal_tracker_runtime_support_factory",

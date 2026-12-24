@@ -26,12 +26,6 @@ from .quotes import QuotesMixin
 from .market_data import MarketDataMixin
 from .tdx_local import get_tdx_local_source
 from . import tdx_tqcenter as _tqcenter
-from .tdx_tqcenter import (
-    get_tq as _get_tqcenter,
-    get_kline as _tqcenter_get_kline,
-    get_realtime_quote as _tqcenter_get_quote,
-    get_trading_dates as _tqcenter_get_trading_dates,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -220,7 +214,6 @@ class DataSourceManager(QuotesMixin, MarketDataMixin, TdxQCenterMixin):
         if self.ts_pro is not None or not self.tushare_token:
             return self.ts_pro
         try:
-            ts.set_token(self.tushare_token)
             self.ts_pro = ts.pro_api(self.tushare_token)
             tushare_timeout = int(os.getenv("TUSHARE_TIMEOUT", "8"))
             if hasattr(self.ts_pro, "_DataApi__timeout"):

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
-from aiask_quant_core.storage.contracts import REQUIRED_REPOSITORY_METHODS
+from ..contracts.storage import REQUIRED_REPOSITORY_METHODS
 
 
 RUNTIME_BOUNDARY_CONTRACT_VERSION = "strategy_factory.runtime_boundary.v1"
@@ -20,6 +20,12 @@ REQUIRED_RUNTIME_ADAPTERS: tuple[str, ...] = (
     "risk",
 )
 
+
+def requires_writable_bootstrap(db: Any) -> bool:
+    """Unwrap one repository adapter without asking the driver to connect."""
+    return getattr(getattr(db, "raw", db), "requires_writable_bootstrap", False) is True
+
+
 @dataclass(frozen=True)
 class RuntimeBoundaryReport:
     """Stable runtime-provider preflight result."""
@@ -31,10 +37,13 @@ class RuntimeBoundaryReport:
     missing_runtime_adapters: tuple[str, ...] = field(default_factory=tuple)
     checked_repository_methods: tuple[str, ...] = field(default_factory=tuple)
     checked_runtime_adapters: tuple[str, ...] = field(default_factory=tuple)
+    writable_bootstrap_blocked: bool = False
 
     @property
     def blocking_reason_codes(self) -> list[str]:
         reasons: list[str] = []
+        if self.writable_bootstrap_blocked:
+            reasons.append("read_only_requires_open_database")
         reasons.extend(f"missing_repository_method:{name}" for name in self.missing_repository_methods)
         reasons.extend(f"missing_runtime_adapter:{name}" for name in self.missing_runtime_adapters)
         return reasons
@@ -68,6 +77,7 @@ def validate_strategy_factory_runtime(
     runtime_adapters: Any = None,
     *,
     require_runtime_adapters: bool = True,
+    read_only: bool = False,
     required_repository_methods: Iterable[str] = REQUIRED_REPOSITORY_METHODS,
 ) -> RuntimeBoundaryReport:
     """Validate that a full Strategy Factory cycle has its host contracts."""
@@ -92,7 +102,8 @@ def validate_strategy_factory_runtime(
                 or getattr(getattr(runtime_adapters, name, None), "runtime_provider_missing", None)
             )
 
-    ok = not missing_repository_methods and not missing_runtime_adapters
+    blocked = read_only and (requires_writable_bootstrap(repository_target) or requires_writable_bootstrap(runtime_repository))
+    ok = not missing_repository_methods and not missing_runtime_adapters and not blocked
     return RuntimeBoundaryReport(
         ok=ok,
         status="ok" if ok else "runtime_boundary_failed",
@@ -100,6 +111,7 @@ def validate_strategy_factory_runtime(
         missing_runtime_adapters=missing_runtime_adapters,
         checked_repository_methods=checked_methods,
         checked_runtime_adapters=checked_adapters,
+        writable_bootstrap_blocked=blocked,
     )
 
 

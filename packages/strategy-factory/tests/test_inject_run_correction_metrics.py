@@ -12,13 +12,12 @@ from __future__ import annotations
 import importlib
 
 import numpy as np
-import pytest
 
 
 def _import_helper():
     """从父模块拿 _inject_run_correction_metrics(它由 fragment loader 注入到 runner globals)."""
     parent = importlib.import_module(
-        "strategy_factory.application.submission_gate.runner"
+        "strategy_factory.application.submission_gate.correction"
     )
     return parent._inject_run_correction_metrics
 
@@ -53,8 +52,8 @@ def test_inject_returns_dict_for_minimal_input(monkeypatch):
     inject = _import_helper()
 
     # mock get_validation_runtime 返回 _MockValidationRuntime
-    import strategy_factory.infrastructure.mcp_services as mcp
-    monkeypatch.setattr(mcp, "get_validation_runtime", lambda: _MockValidationRuntime)
+    import strategy_factory.infrastructure.analytics as analytics
+    monkeypatch.setattr(analytics, "get_validation_runtime", lambda: _MockValidationRuntime)
 
     strategy = {"id": "s1", "strategy_type": "volatility_breakout"}
     profile = {"profile": "trade_rule_validation"}
@@ -74,8 +73,8 @@ def test_inject_returns_dict_for_minimal_input(monkeypatch):
 def test_inject_calls_validation_runtime_when_score_series_provided(monkeypatch):
     """提供 score_series (>=3) 时,DSR formal 路径触发,返回 deflated_sharpe_ratio 字段."""
     inject = _import_helper()
-    import strategy_factory.infrastructure.mcp_services as mcp
-    monkeypatch.setattr(mcp, "get_validation_runtime", lambda: _MockValidationRuntime)
+    import strategy_factory.infrastructure.analytics as analytics
+    monkeypatch.setattr(analytics, "get_validation_runtime", lambda: _MockValidationRuntime)
 
     strategy = {"id": "s1", "strategy_type": "volatility_breakout"}
     profile = {"profile": "trade_rule_validation"}
@@ -106,8 +105,8 @@ def test_inject_calls_validation_runtime_when_score_series_provided(monkeypatch)
 def test_inject_calls_pbo_when_family_returns_provided(monkeypatch):
     """family_returns (12+, 2+) 时,PBO/RC/SPA formal 路径触发."""
     inject = _import_helper()
-    import strategy_factory.infrastructure.mcp_services as mcp
-    monkeypatch.setattr(mcp, "get_validation_runtime", lambda: _MockValidationRuntime)
+    import strategy_factory.infrastructure.analytics as analytics
+    monkeypatch.setattr(analytics, "get_validation_runtime", lambda: _MockValidationRuntime)
 
     strategy = {"id": "s1", "strategy_type": "volatility_breakout"}
     profile = {"profile": "trade_rule_validation"}
@@ -139,8 +138,8 @@ def test_inject_calls_pbo_when_family_returns_provided(monkeypatch):
 def test_inject_soft_fail_when_validation_runtime_unavailable(monkeypatch):
     """get_validation_runtime 返回 None 时软降级."""
     inject = _import_helper()
-    import strategy_factory.infrastructure.mcp_services as mcp
-    monkeypatch.setattr(mcp, "get_validation_runtime", lambda: None)
+    import strategy_factory.infrastructure.analytics as analytics
+    monkeypatch.setattr(analytics, "get_validation_runtime", lambda: None)
 
     strategy = {"id": "s1", "strategy_type": "volatility_breakout"}
     profile = {"profile": "trade_rule_validation"}
@@ -156,12 +155,12 @@ def test_inject_soft_fail_when_validation_runtime_unavailable(monkeypatch):
 def test_inject_soft_fail_on_exception(monkeypatch):
     """任何内部异常都不传播,转为 status='exception'."""
     inject = _import_helper()
-    import strategy_factory.infrastructure.mcp_services as mcp
+    import strategy_factory.infrastructure.analytics as analytics
 
     def _broken():
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(mcp, "get_validation_runtime", _broken)
+    monkeypatch.setattr(analytics, "get_validation_runtime", _broken)
 
     strategy = {"id": "s1", "strategy_type": "volatility_breakout"}
     profile = {"profile": "trade_rule_validation"}
@@ -179,8 +178,8 @@ def test_inject_soft_fail_on_exception(monkeypatch):
 def test_inject_observed_score_fallback_chain(monkeypatch):
     """post_cost_sharpe 缺失时回退到 wf_ic_ir,再到 sharpe_ratio."""
     inject = _import_helper()
-    import strategy_factory.infrastructure.mcp_services as mcp
-    monkeypatch.setattr(mcp, "get_validation_runtime", lambda: _MockValidationRuntime)
+    import strategy_factory.infrastructure.analytics as analytics
+    monkeypatch.setattr(analytics, "get_validation_runtime", lambda: _MockValidationRuntime)
 
     strategy = {"id": "s1", "strategy_type": "volatility_breakout"}
     profile = {"profile": "factor_rank_validation"}
@@ -199,8 +198,8 @@ def test_inject_observed_score_fallback_chain(monkeypatch):
 def test_inject_attempt_adjustment_fallback(monkeypatch):
     """normalized.attempt_adjustment 缺失时,helper 应该自己重建."""
     inject = _import_helper()
-    import strategy_factory.infrastructure.mcp_services as mcp
-    monkeypatch.setattr(mcp, "get_validation_runtime", lambda: _MockValidationRuntime)
+    import strategy_factory.infrastructure.analytics as analytics
+    monkeypatch.setattr(analytics, "get_validation_runtime", lambda: _MockValidationRuntime)
 
     strategy = {"id": "s1", "strategy_type": "volatility_breakout"}
     profile = {"profile": "trade_rule_validation"}
@@ -217,7 +216,7 @@ def test_inject_attempt_adjustment_fallback(monkeypatch):
 
 def _import_family_builder():
     parent = importlib.import_module(
-        "strategy_factory.application.submission_gate.runner"
+        "strategy_factory.application.submission_gate.correction"
     )
     return parent._build_family_returns_from_klines
 
@@ -268,10 +267,10 @@ def test_build_family_returns_from_real_klines():
 def test_build_family_returns_pbo_rc_spa_end_to_end(monkeypatch):
     """合成的 family_returns 经 inject 喂给 runtime → PBO/RC/SPA 字段被填充。"""
     import asyncio
-    import strategy_factory.infrastructure.mcp_services as mcp
+    import strategy_factory.infrastructure.analytics as analytics
     from aiask_quant_core.backtest.builtin_strategies import MaCrossStrategy
 
-    monkeypatch.setattr(mcp, "get_validation_runtime", lambda: _MockValidationRuntime)
+    monkeypatch.setattr(analytics, "get_validation_runtime", lambda: _MockValidationRuntime)
     build = _import_family_builder()
     inject = _import_helper()
 
@@ -329,13 +328,13 @@ def test_inject_fallback_ignored_when_backtest_metrics_has_family():
     """backtest_metrics 直接携带 family_returns 时,优先用它而非 fallback。"""
     import numpy as np
     inject = _import_helper()
-    import strategy_factory.infrastructure.mcp_services as mcp
+    import strategy_factory.infrastructure.analytics as analytics
 
     # 用 monkeypatch 之外的方式:直接构造两个可区分矩阵不现实(runtime mock 返回固定值),
     # 这里只验证提供 fallback 不破坏既有 backtest_metrics 路径,且 status=ok。
     import pytest as _pytest
     with _pytest.MonkeyPatch.context() as mp:
-        mp.setattr(mcp, "get_validation_runtime", lambda: _MockValidationRuntime)
+        mp.setattr(analytics, "get_validation_runtime", lambda: _MockValidationRuntime)
         strategy = {"id": "s1", "strategy_type": "ma_cross", "params": {}}
         normalized = {"post_cost_sharpe": 1.0, "attempt_adjustment": {"attempt_count": 3, "cohort_effective_trials": 3.0}}
         fold_scores = [{"oos_sharpe": 0.5 + i * 0.01} for i in range(24)]

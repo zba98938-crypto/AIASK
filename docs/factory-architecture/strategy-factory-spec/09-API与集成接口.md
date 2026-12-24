@@ -82,7 +82,7 @@ strategy = crud.get_strategy(strategy_id)
 ### 4.1 健康诊断
 
 ```bash
-python scripts/factories/diagnose_factory_health.py --output health.json
+python scripts/monitoring/diagnose_factory_health.py --output health.json
 ```
 
 **输出JSON结构**:

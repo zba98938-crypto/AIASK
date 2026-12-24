@@ -2,21 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import inspect
 from typing import Any, Mapping, Optional
 from unittest.mock import AsyncMock, Mock
 
-from ..api.contracts import (
-    AutonomyGateway,
-    FactorResearchGateway,
-    IncubationGateway,
-    RiskGateway,
-    StrategyFactoryRepository,
-    ValidationGateway,
-    VectorSearchGateway,
-)
-from ..api.quality_reporting import run_risk_report, run_validation_report
+from ..contracts.storage import StrategyFactoryRepository
+from ..application.report_runners import run_risk_report, run_validation_report
 
 
 _RUNTIME_PROVIDER_ERROR = (
@@ -427,9 +418,9 @@ class MCPFactorResearchGatewayImpl:
         if scheduler is None:
             raise _provider_error("factor_research_gateway")
         if builder is None:
-            from ..application.factor_research import FactorResearchBuilder
+            from ..application.research.factor_research_builder import FactorResearchBuilder
 
-            builder = FactorResearchBuilder
+            builder = FactorResearchBuilder(scheduler=scheduler)
         self._scheduler = scheduler
         self._builder = builder
 
@@ -441,16 +432,19 @@ class MCPFactorResearchGatewayImpl:
     def raw_builder(self) -> Any:
         return self._builder
 
-    async def build_artifact(self, db: StrategyFactoryRepository, snapshot: Mapping[str, Any]):
+    async def build_artifact(
+        self, db: StrategyFactoryRepository, snapshot: Mapping[str, Any], *, read_only: bool = False,
+    ):
         db = adapt_repository(db)
+        options = {"read_only": True} if read_only else {}
         builder = self._builder
         if builder is None:
             return {}
         build = getattr(builder, "build", None)
         if callable(build):
-            return await _maybe_await(build(db, dict(snapshot or {})))
+            return await _maybe_await(build(db, dict(snapshot or {}), **options))
         if callable(builder):
-            return await _maybe_await(builder(db, dict(snapshot or {})))
+            return await _maybe_await(builder(db, dict(snapshot or {}), **options))
         return {}
 
     def status(self):
@@ -563,80 +557,10 @@ class MCPRiskGatewayImpl:
         return await _maybe_await(self._runner(strategy_type, dict(params or {}), db))
 
 
-@dataclass(frozen=True)
-class RuntimeAdapters:
-    """Typed bundle of runtime adapters for incremental dependency injection.
-
-    This is the canonical adapter type for strategy-factory runtime providers.
-    Host integrations should inject concrete implementations through this interface.
-    """
-
-    repository: StrategyFactoryRepository
-    vector_search: VectorSearchGateway
-    autonomy: AutonomyGateway
-    factor_research: FactorResearchGateway
-    incubation: IncubationGateway
-    validation: ValidationGateway
-    risk: RiskGateway
-
-
 def adapt_repository(db: Any) -> StrategyFactoryRepository:
     if isinstance(db, StrategyFactoryRepositoryAdapter):
         return db
     return StrategyFactoryRepositoryAdapter(db)
 
 
-def build_runtime_adapters(
-    db: Any,
-    *,
-    vector_engine: Any | None = None,
-    autonomy_service: Any | None = None,
-    factor_scheduler: Any | None = None,
-    factor_research_builder: Any | None = None,
-    incubation_service: Any | None = None,
-    incubation_pipeline_service: Any | None = None,
-    validation_runner=None,
-    risk_runner=None,
-) -> RuntimeAdapters:
-    """Build runtime adapters bundle - canonical factory (host-neutral).
-
-    This is the primary entry point for constructing runtime adapter bundles.
-
-    Returns:
-        RuntimeAdapters instance with all injected dependencies
-    """
-    return RuntimeAdapters(
-        repository=adapt_repository(db),
-        vector_search=MCPVectorSearchGatewayImpl(vector_engine),
-        autonomy=MCPAutonomyGatewayImpl(autonomy_service),
-        factor_research=MCPFactorResearchGatewayImpl(factor_scheduler, factor_research_builder),
-        incubation=MCPIncubationGatewayImpl(incubation_service, incubation_pipeline_service),
-        validation=MCPValidationGatewayImpl(validation_runner),
-        risk=MCPRiskGatewayImpl(risk_runner),
-    )
-
-
-# Compatibility aliases - these will be removed in a future version
-MCPRuntimeAdapters = RuntimeAdapters
-build_mcp_runtime_adapters = build_runtime_adapters
 MCPStrategyFactoryRepositoryAdapter = StrategyFactoryRepositoryAdapter
-
-
-__all__ = [
-    # Canonical names (primary)
-    "RuntimeAdapters",
-    "build_runtime_adapters",
-    "StrategyFactoryRepositoryAdapter",
-    "adapt_repository",
-    # Gateway implementations
-    "MCPAutonomyGatewayImpl",
-    "MCPFactorResearchGatewayImpl",
-    "MCPIncubationGatewayImpl",
-    "MCPRiskGatewayImpl",
-    "MCPValidationGatewayImpl",
-    "MCPVectorSearchGatewayImpl",
-    # Compatibility aliases (deprecated)
-    "MCPRuntimeAdapters",
-    "build_mcp_runtime_adapters",
-    "MCPStrategyFactoryRepositoryAdapter",
-]

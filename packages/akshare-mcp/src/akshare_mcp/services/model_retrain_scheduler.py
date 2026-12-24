@@ -19,7 +19,6 @@ _DEFAULT_POLL_SEC = 300
 _DEFAULT_LEASE_TTL_SEC = 900
 _DEFAULT_MAX_PLANS_PER_RUN = 1
 
-_QUANT_MANAGER_IMPL = None
 _scheduler: Optional["ModelRetrainScheduler"] = None
 
 
@@ -78,46 +77,15 @@ def _payload_from_artifact_row(artifact: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
-def _probe_manager(register_fn):
-    class _Probe:
-        def __init__(self):
-            self.impl = None
-
-        def tool(self):
-            def _decorator(fn):
-                self.impl = fn
-                return fn
-
-            return _decorator
-
-    probe = _Probe()
-    register_fn(probe)
-    return probe.impl
-
-
-def _get_quant_manager_impl():
-    global _QUANT_MANAGER_IMPL
-    if _QUANT_MANAGER_IMPL is None:
-        from ..tools.managers.quant_manager import register_quant_manager
-
-        _QUANT_MANAGER_IMPL = _probe_manager(register_quant_manager)
-    return _QUANT_MANAGER_IMPL
-
-
 async def _default_execute_plan(plan_id: str, plan_payload: dict[str, Any], *, reason: str) -> dict[str, Any]:
-    impl = _get_quant_manager_impl()
-    if impl is None:
-        raise RuntimeError("quant_manager implementation unavailable")
-    return await impl(
-        action="model_registry",
-        kwargs={
-            "op": "execute_retrain",
-            "artifact_id": plan_id,
-            "execution_mode": "scheduled",
-            "scheduler_reason": reason,
-            "codes": list(plan_payload.get("codes") or []),
-        },
-    )
+    from ..storage import get_db
+    from .factors.research import FactorResearch
+
+    result = await FactorResearch(get_db()).retrain({
+        "artifact_id": plan_id, "execution_mode": "scheduled",
+        "scheduler_reason": reason, "codes": list(plan_payload.get("codes") or []),
+    })
+    return result.report()
 
 
 class ModelRetrainScheduler:

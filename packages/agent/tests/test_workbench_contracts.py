@@ -148,7 +148,7 @@ def test_personal_asset_proxy_routes_are_gone(tmp_path, monkeypatch) -> None:
     def unexpected_request(*args: object, **kwargs: object) -> dict:
         raise AssertionError("no route may still call the removed Desktop asset service")
 
-    monkeypatch.setattr("aiask_agent.app_route_callbacks._json_request", unexpected_request)
+    monkeypatch.setattr("aiask_agent.gateway.http_client._json_request", unexpected_request)
 
     for path in (
         "/v1/users/local-user/strategies",

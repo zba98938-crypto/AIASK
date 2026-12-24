@@ -599,7 +599,7 @@ def register(mcp):
                 )
 
             # 降级: 从 get_stock_info 提取股本数据
-            from .finance import get_stock_info
+            from akshare_mcp.services.market.finance import get_stock_info
             info_result = get_stock_info(code)
             if info_result.get("success") and info_result.get("data"):
                 info_data = info_result["data"]

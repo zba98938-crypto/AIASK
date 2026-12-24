@@ -10,8 +10,8 @@ from ..services.decision_contracts import (
     get_unified_decision_details_payload as _default_get_unified_decision_details_payload,
     get_unified_decision_summary_payload as _default_get_unified_decision_summary_payload,
 )
-from . import _decision_buy as _decision_buy_mod
-from . import _decision_common as _decision_common_mod
+from akshare_mcp.services.analysis import decision_buy as _decision_buy_mod
+from akshare_mcp.services.analysis import decision_common as _decision_common_mod
 from . import _decision_context as _decision_context_mod
 from . import _decision_sell as _decision_sell_mod
 from . import _decision_unified as _decision_unified_mod

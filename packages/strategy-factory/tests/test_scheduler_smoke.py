@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
-from pathlib import Path
 from types import SimpleNamespace
 from types import MethodType
 
@@ -85,9 +84,9 @@ def test_event_theme_maintenance_runs_default_steps_off_hours(monkeypatch):
     monkeypatch.setattr(theme_exposure_builder, "ThemeExposureBuilder", FakeExposureBuilder)
     monkeypatch.setattr(theme_response_regression, "ThemeResponseRegression", FakeRegression)
     monkeypatch.setattr(
-        scheduler,
+        scheduler._maintenance,
         "_drain_event_outbox_maintenance",
-        MethodType(fake_outbox, scheduler),
+        MethodType(fake_outbox, scheduler._maintenance),
     )
 
     result = asyncio.run(scheduler._run_event_theme_maintenance_if_due(db))
@@ -106,7 +105,7 @@ def test_event_theme_maintenance_runs_default_steps_off_hours(monkeypatch):
         "outbox_drain",
         "theme_regression_run",
     ]
-    assert scheduler._last_event_theme_maintenance_result is result
+    assert scheduler._maintenance._last_event_theme_maintenance_result is result
 
 
 def test_event_theme_maintenance_skips_market_hours(monkeypatch):
@@ -153,11 +152,9 @@ def test_scheduler_engine_version():
     assert sched.engine_version == resolve_factory_engine_version(sched.execution_mode)
 
 
-def test_facade_scheduler_applies_explicit_runtime_providers(monkeypatch):
-    import strategy_factory.application.runtime as runtime_module
+def test_facade_scheduler_applies_explicit_runtime_providers():
     from strategy_factory import get_strategy_factory_scheduler
 
-    monkeypatch.setattr(runtime_module, "_local_factory_scheduler", None)
     db = object()
     db_2 = object()
 
@@ -195,7 +192,11 @@ def test_facade_scheduler_applies_explicit_runtime_providers(monkeypatch):
 
     cached = get_strategy_factory_scheduler(db_provider=db_provider_2, runtime_adapters=adapters_2)
 
-    assert cached is sched
+    assert cached is not sched
+    assert sched._load_db() is db
+    assert sched._runtime_adapters is adapters
+    assert sched._vector_gateway is adapters.vector_search
+    assert sched._autonomy_gateway is adapters.autonomy
     assert cached._db_provider is db_provider_2
     assert cached._runtime_adapters is adapters_2
     assert cached._vector_gateway is adapters_2.vector_search
@@ -250,13 +251,16 @@ def test_factor_research_refresh_remains_explicit_when_auto_refresh_disabled(mon
     assert artifact["freshness_repair"]["refresh_status"] == "disabled"
 
 
-def test_cycle_runner_keeps_factor_self_heal_env_gated_by_default():
-    root = Path(__file__).resolve().parents[3]
-    module_path = root / "packages/strategy-factory/src/strategy_factory/application/cycle_runner.py"
-    text = module_path.read_text(encoding="utf-8", errors="ignore")
+def test_cycle_runner_keeps_factor_self_heal_env_gated_by_default(monkeypatch):
+    from strategy_factory.application.cycle_runner import factor_refresh_snapshot
 
-    assert 'os.getenv("STRATEGY_FACTORY_FACTOR_REFRESH_SELF_HEAL", "0")' in text
-    assert '"_factor_refresh_self_heal": factor_refresh_self_heal' in text
+    original = {"date": "2026-05-24"}
+    monkeypatch.delenv("STRATEGY_FACTORY_FACTOR_REFRESH_SELF_HEAL", raising=False)
+    assert factor_refresh_snapshot(original, read_only=False)["_factor_refresh_self_heal"] is False
+    monkeypatch.setenv("STRATEGY_FACTORY_FACTOR_REFRESH_SELF_HEAL", "true")
+    assert factor_refresh_snapshot(original, read_only=False)["_factor_refresh_self_heal"] is True
+    assert factor_refresh_snapshot(original, read_only=True)["_factor_refresh_self_heal"] is False
+    assert original == {"date": "2026-05-24"}
 
 
 def test_scheduler_run_once_heartbeats_task_board_during_long_cycle(tmp_path, monkeypatch):

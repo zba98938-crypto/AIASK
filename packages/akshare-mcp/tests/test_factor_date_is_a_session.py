@@ -108,6 +108,7 @@ class TestTheBatchHandlerUsesIt:
         """
 
         from akshare_mcp.tools.managers import quant_mgr_classic
+        from akshare_mcp.services.factors import batch as batch_service
 
         saved: dict[str, list] = {"batch": [], "single": []}
 
@@ -140,7 +141,7 @@ class TestTheBatchHandlerUsesIt:
             async def save_factor_values(self, code, factor_date, values):
                 saved["single"].append((code, factor_date, values))
 
-        monkeypatch.setattr(quant_mgr_classic, "_load_valuation_snapshot", lambda db, code: _noop())
+        monkeypatch.setattr(batch_service, "_load_valuation_snapshot", lambda db, code: _noop())
 
         result = asyncio.run(
             quant_mgr_classic.handle_batch_compute_factors(

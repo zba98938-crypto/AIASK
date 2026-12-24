@@ -110,7 +110,7 @@ formal_incubation: 待观察（预期 24h 内开始）
 - **预期**: formal_incubation 策略 50-100 个
 - 监控指标：
   ```bash
-  python scripts/factories/dashboard_full_monitor.py
+  python scripts/diagnostics/factories/dashboard_full_monitor.py
   ```
 
 ### 📅 3-5 天内（2026-06-25）
@@ -206,13 +206,13 @@ formal_incubation: 待观察（预期 24h 内开始）
 ### 立即监控（今晚/明天）
 ```bash
 # 查看转正进度
-python scripts/factories/dashboard_full_monitor.py
+python scripts/diagnostics/factories/dashboard_full_monitor.py
 
 # 查看 Quality Session 状态
-python scripts/factories/monitor_quality_session.py
+python scripts/diagnostics/factories/monitor_quality_session.py
 
 # 分析高 skill 策略变化
-python scripts/factories/analyze_high_skill_strategies.py
+python scripts/diagnostics/factories/analyze_high_skill_strategies.py
 ```
 
 ### 本周重点

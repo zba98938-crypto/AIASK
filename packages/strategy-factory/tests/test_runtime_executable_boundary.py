@@ -19,7 +19,6 @@ import sys
 import textwrap
 from pathlib import Path
 
-import pytest
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -116,7 +115,7 @@ def test_four_runtimes_degrade_structurally_without_the_akshare_host() -> None:
             factor_mining_factory=lambda: None,
             factor_mining_support_factory=lambda *a, **k: None,
             factor_pool_gateway=lambda: None,
-            quant_manager_callable=lambda *a, **k: None,
+            factor_research_queries=object(),
             runtime_warmup_runner=lambda *a, **k: None,
             signal_tracker_runtime_factory=lambda *a, **k: None,
             signal_tracker_runtime_support_factory=lambda *a, **k: None,

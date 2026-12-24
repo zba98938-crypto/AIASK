@@ -15,8 +15,8 @@ from .financial_safety import (
     FINANCIAL_MANAGER_CONFIRMED_ACTIONS,
     normalize_financial_confirmed_action_params,
 )
-from .paths import default_intent_db_path
-from .session_store_utils import redact_audit_text, sanitize_for_audit
+from .paths import connect_agent_db, default_intent_db_path
+from .sessions.utils import redact_audit_text, sanitize_for_audit
 from .tool_risk import CONFIRM_REQUIRED_STRATEGY_ACTIONS
 import logging
 
@@ -323,8 +323,7 @@ class ActionIntentStore:
         self.path = path or default_intent_db_path()
 
     def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.path), timeout=30)
+        conn = connect_agent_db(self.path)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
         self._ensure_schema(conn)

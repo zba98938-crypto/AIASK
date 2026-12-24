@@ -10,20 +10,19 @@ the removed desktop_assets router unchanged.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from ..session_store_utils import redact_audit_text
+from ..app.sessions import SessionRun
+from ..route_auth import Auth
+from ..sessions.utils import redact_audit_text
 
 
 def create_workbench_router(
     *,
-    require_api: Callable[[Request], None],
-    require_control: Callable[[Request], None],
-    session_store: Any,
-    workbench_summary_payload: Callable[..., dict[str, Any]],
+    auth: Auth,
+    sessions: SessionRun,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -34,8 +33,8 @@ def create_workbench_router(
         session_limit: int = Query(8, ge=1, le=100),
         run_limit: int = Query(8, ge=1, le=100),
     ) -> dict[str, Any]:
-        require_api(request)
-        return workbench_summary_payload(
+        auth.require_api(request)
+        return sessions.workbench_summary_payload(
             user_id=user_id,
             session_limit=session_limit,
             run_limit=run_limit,
@@ -43,7 +42,7 @@ def create_workbench_router(
 
     @router.post("/v1/sessions/batch/archive")
     async def sessions_batch_archive(request: Request) -> dict[str, Any]:
-        require_control(request)
+        auth.require_control(request)
         payload = dict(await request.json() or {})
         session_ids = [str(item).strip() for item in list(payload.get("session_ids") or []) if str(item).strip()]
         if not session_ids:
@@ -52,7 +51,7 @@ def create_workbench_router(
         results = []
         for session_id in session_ids:
             try:
-                archived = session_store.set_session_archived(
+                archived = sessions.session_store.set_session_archived(
                     session_id,
                     archived=True,
                     reason=str(payload.get("reason") or "batch archive"),

@@ -13,11 +13,11 @@ PROJECT_ROOT = SCRIPT_DIR.parents[1]
 if str(PROJECT_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 
-from _integration_paths import runtime_home
+from _integration_paths import runtime_path
 
 STRATEGY_FACTORY_SRC = PROJECT_ROOT / "packages" / "strategy-factory" / "src"
 AKSHARE_MCP_SRC = PROJECT_ROOT / "packages" / "akshare-mcp" / "src"
-REPORT_PATH = runtime_home() / "reports" / "testing" / "incubation_factory_50_rounds_report.json"
+REPORT_PATH = runtime_path("reports", "testing", "incubation_factory_50_rounds_report.json")
 
 if str(STRATEGY_FACTORY_SRC) not in sys.path:
     sys.path.insert(0, str(STRATEGY_FACTORY_SRC))

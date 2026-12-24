@@ -59,11 +59,11 @@ def test_optional_metric_value_distinguishes_missing_and_zero():
 
 
 def test_missing_parameter_stability_fails_incubation_gate():
-    from strategy_factory.application.submission_gate import runner
+    from strategy_factory.application.submission_gate import trade
 
     metrics = _strong_trade_metrics()
     metrics.pop("parameter_perturbation_trade_stability", None)
-    result = runner._evaluate_trade_profile(
+    result = trade._evaluate_trade_profile(
         _semantic_strategy(),
         {"profile": "trade_rule_validation", "validation_focus": "target_plus_representative"},
         metrics,
@@ -76,9 +76,9 @@ def test_missing_parameter_stability_fails_incubation_gate():
 
 
 def test_negative_oos_sharpe_fails_when_oos_keys_present():
-    from strategy_factory.application.submission_gate import runner
+    from strategy_factory.application.submission_gate import trade
 
-    result = runner._evaluate_trade_profile(
+    result = trade._evaluate_trade_profile(
         _semantic_strategy(),
         {"profile": "trade_rule_validation", "validation_focus": "target_plus_representative"},
         _strong_trade_metrics(
@@ -95,9 +95,9 @@ def test_negative_oos_sharpe_fails_when_oos_keys_present():
 
 
 def test_zero_profit_factor_fails_instead_of_skipping():
-    from strategy_factory.application.submission_gate import runner
+    from strategy_factory.application.submission_gate import trade
 
-    result = runner._evaluate_trade_profile(
+    result = trade._evaluate_trade_profile(
         _semantic_strategy(),
         {"profile": "trade_rule_validation", "validation_focus": "target_plus_representative"},
         _strong_trade_metrics(profit_factor=0.0),

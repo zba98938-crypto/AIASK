@@ -1,7 +1,5 @@
 """Verify the actual warmup-to-run_all disable guard, without market access."""
-import importlib.util
 import os
-from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -14,10 +12,7 @@ async def test_warmup_preserves_index_disable_before_actual_task_dispatch(monkey
     from akshare_mcp.services.tdx_sync_service import TdxSyncService
 
     monkeypatch.setattr(storage, "get_db", lambda: object())
-    script = Path(__file__).resolve().parents[3] / "scripts/audit_sync_core_market_data.py"
-    spec = importlib.util.spec_from_file_location("core_warmup_guard_audit", script)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    from akshare_mcp.services.market_data_sync import core_market as module
     # The wrapper should suppress every non-core task; these are the only
     # enabled task bodies. Real wrapper, constructor and run_all remain intact.
     bodies = {}

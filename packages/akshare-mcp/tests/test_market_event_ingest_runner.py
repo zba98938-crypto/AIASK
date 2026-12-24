@@ -8,25 +8,10 @@ from pathlib import Path
 import pytest
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-
-
-def _load_script_module(name: str, relative_path: str):
-    path = PROJECT_ROOT / relative_path
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+from strategy_factory.cli import run_market_event_ingest as runner, supervisor
 
 
 def test_market_event_ingest_runner_uses_notice_only_defaults(monkeypatch) -> None:
-    runner = _load_script_module(
-        "_aiask_test_market_event_ingest_runner_defaults",
-        "scripts/factories/run_market_event_ingest.py",
-    )
     monkeypatch.setenv("MARKET_EVENT_INGEST_INTERVAL_SEC", "42")
     monkeypatch.setenv("MARKET_EVENT_INGEST_ERROR_SLEEP_SEC", "7")
 
@@ -48,10 +33,6 @@ def test_market_event_ingest_runner_uses_notice_only_defaults(monkeypatch) -> No
 
 
 def test_market_event_ingest_runner_cli_overrides_are_normalized() -> None:
-    runner = _load_script_module(
-        "_aiask_test_market_event_ingest_runner_cli",
-        "scripts/factories/run_market_event_ingest.py",
-    )
 
     args = runner.parse_args(
         [
@@ -82,10 +63,6 @@ def test_market_event_ingest_runner_cli_overrides_are_normalized() -> None:
 
 
 def test_three_factory_supervisor_adds_market_event_ingest_and_can_disable_it() -> None:
-    supervisor = _load_script_module(
-        "_aiask_test_run_three_factories",
-        "scripts/factories/run_three_factories.py",
-    )
 
     args = supervisor.parse_args(
         ["--python", "python", "--no-strategy", "--no-factor", "--no-incubation"]
@@ -94,7 +71,7 @@ def test_three_factory_supervisor_adds_market_event_ingest_and_can_disable_it() 
 
     assert [spec.name for spec in specs] == ["market_event_ingest"]
     assert specs[0].log_name == "market_event_ingest.log"
-    assert specs[0].command[-1].endswith("run_market_event_ingest.py")
+    assert specs[0].command[-2:] == ("-m", "strategy_factory.cli.run_market_event_ingest")
 
     env_disabled_specs = supervisor._build_specs(args, {"MARKET_EVENT_INGEST_ENABLED": "0"})
     assert env_disabled_specs == []
@@ -113,10 +90,6 @@ def test_three_factory_supervisor_adds_market_event_ingest_and_can_disable_it() 
 
 
 def test_three_factory_supervisor_writes_ingest_startup_manifest(tmp_path) -> None:
-    supervisor = _load_script_module(
-        "_aiask_test_run_three_factories_manifest",
-        "scripts/factories/run_three_factories.py",
-    )
 
     args = supervisor.parse_args(
         [
@@ -146,12 +119,9 @@ def test_three_factory_supervisor_writes_ingest_startup_manifest(tmp_path) -> No
 
 
 def test_three_factory_supervisor_requires_explicit_aiask_interpreter(monkeypatch) -> None:
-    supervisor = _load_script_module(
-        "_aiask_test_run_three_factories_python_default",
-        "scripts/factories/run_three_factories.py",
-    )
 
     monkeypatch.delenv("AIASK_FACTORY_PYTHON", raising=False)
+    monkeypatch.delenv("AIASK_VENV_PYTHON", raising=False)
     args = supervisor.parse_args([])
 
     with pytest.raises(SystemExit, match="does not fall back to the current interpreter"):
@@ -159,10 +129,6 @@ def test_three_factory_supervisor_requires_explicit_aiask_interpreter(monkeypatc
 
 
 def test_three_factory_supervisor_python_override_wins(monkeypatch) -> None:
-    supervisor = _load_script_module(
-        "_aiask_test_run_three_factories_python_override",
-        "scripts/factories/run_three_factories.py",
-    )
 
     monkeypatch.setenv("AIASK_FACTORY_PYTHON", "C:/custom/python.exe")
     args = supervisor.parse_args([])

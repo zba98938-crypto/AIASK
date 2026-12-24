@@ -157,9 +157,9 @@ class MatchingEngine:
         await self._run_risk_executor(db)
         if touched_accounts:
             try:
-                from ..tools.managers._paper_trading_manager_support import _reconcile_account_state
+                from .execution import paper
                 for account_id in sorted(touched_accounts):
-                    await _reconcile_account_state(db, account_id, refresh_prices=False, force=False)
+                    await paper.reconcile_account_state(db, account_id, refresh_prices=False, force=False)
             except Exception as e:
                 logger.warning("[MatchingEngine] reconcile after scan failed: %s", e, exc_info=True)
         await self._update_scan_state(db, last_processed_order_id=last_processed_order_id)
@@ -220,10 +220,10 @@ class MatchingEngine:
             fill_price = max(0.01, fill_price - slip)
 
         # 执行成交
-        from ..tools.managers.paper_trading_manager import _fill_order, _record_order_event
+        from .execution import paper
         async with db.acquire() as conn:
             try:
-                trade_id, commission = await _fill_order(
+                trade_id, commission = await paper.fill_order(
                     conn,
                     account_id,
                     code,
@@ -239,7 +239,7 @@ class MatchingEngine:
                     "UPDATE paper_orders SET status='filled', filled_at=CURRENT_TIMESTAMP, commission=$1, updated_at=CURRENT_TIMESTAMP WHERE id=$2",
                     commission, order_id
                 )
-                await _record_order_event(
+                await paper.record_order_event(
                     conn,
                     str(order_id),
                     'filled_by_engine',
@@ -262,7 +262,7 @@ class MatchingEngine:
                     "UPDATE paper_orders SET status='rejected', reason=$1, updated_at=CURRENT_TIMESTAMP WHERE id=$2",
                     str(e), order_id
                 )
-                await _record_order_event(
+                await paper.record_order_event(
                     conn,
                     str(order_id),
                     'rejected_by_engine',
@@ -315,9 +315,9 @@ class MatchingEngine:
                     logger.info("[MatchingEngine] stop-loss trigger: %s loss %.1f%% >= %.1f%%",
                                 code, loss_pct, stop_loss_pct)
                     try:
-                        from ..tools.managers.paper_trading_manager import _fill_order
+                        from .execution import paper
                         async with db.acquire() as conn:
-                            await _fill_order(conn, account_id, code, 'sell', qty, current)
+                            await paper.fill_order(conn, account_id, code, 'sell', qty, current)
                     except Exception as e:
                         logger.warning("[MatchingEngine] stop-loss sell %s failed: %s", code, e)
 

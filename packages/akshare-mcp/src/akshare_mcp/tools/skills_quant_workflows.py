@@ -277,7 +277,7 @@ async def exec_factor_mining(
 
 
 async def exec_quant_data_engineering(params: Dict[str, Any]) -> Dict[str, Any]:
-    from .market.kline import get_kline_data
+    from akshare_mcp.services.market.kline import get_kline_data
     from .market.quote import get_realtime_quote
 
     skill_support = _skill_support()

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from ...tools.manager_protocol import LINEAGE_REFERENCE_KEYS
+from ...provider_contracts.lineage import LINEAGE_REFERENCE_KEYS
 from ...utils import normalize_code
 from ..artifact_registry import get_artifact_async, list_artifacts_async, register_artifact_async
 from .constants import ANALYSIS_STRATEGY, ANALYSIS_VERSION, _SUMMARY_ONLY_FIELDS

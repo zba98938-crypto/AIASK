@@ -5,7 +5,7 @@ holding one cell per period. The module exists as a *diagnostic* for the single
 provider behind ``financials``, not as a fallback, because several columns carry
 different conventions between the two vendors. These tests cover the parsing and
 the unit handling; the convention question is measured by
-``scripts/check_financials_agreement.py``.
+``scripts/data/probes/check_financials_agreement.py``.
 """
 
 from __future__ import annotations

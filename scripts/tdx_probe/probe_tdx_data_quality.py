@@ -36,9 +36,12 @@ if sys.platform == "win32":
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT_DIR = Path(__file__).resolve().parent
-RESULT_PATH = OUT_DIR / "data_quality_result.json"
-REPORT_PATH = OUT_DIR / "data_quality_report.md"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _integration_paths import aiask_root, project_path
+
+OUT_DIR = project_path(aiask_root() / "scripts/tdx_probe")
+RESULT_PATH = project_path(OUT_DIR / "data_quality_result.json")
+REPORT_PATH = project_path(OUT_DIR / "data_quality_report.md")
 SDK_PATH = Path(os.environ.get("TDX_TQCENTER_PATH", r"C:\new_tdx_test\PYPlugins\sys\tqcenter.py"))
 TDX_PYPLUGINS = str(SDK_PATH.parent)
 if TDX_PYPLUGINS not in sys.path:

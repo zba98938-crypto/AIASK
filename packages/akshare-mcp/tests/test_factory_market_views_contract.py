@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 
 from akshare_mcp.tools.managers import strategy_mgr_lifecycle as lifecycle_module
-from akshare_mcp.tools.managers import strategy_mgr_helpers as helpers_module
+from akshare_mcp.services.strategy_lifecycle_shared import reporting as helpers_module
 
 
 def test_factory_run_contracts_surface_research_window_and_topn():
@@ -189,3 +189,18 @@ def test_factory_run_detail_full_mode_is_disabled_by_default(monkeypatch):
     assert detail["artifact_mode"] == "full"
     assert detail["full_artifact_payload_disabled"] is True
     assert "payload_json" not in detail["artifacts"][0]
+
+
+def test_quality_session_and_mcp_read_the_same_summary(monkeypatch):
+    from akshare_mcp.services.strategy_lifecycle_shared.queries import quality_queries
+    from strategy_factory.cli import _quality_session_collectors as collectors
+
+    db = _FactoryRunDetailDb()
+    monkeypatch.setattr(collectors, "get_db", lambda: db)
+    monkeypatch.setattr(collectors, "get_quality_queries", lambda: quality_queries)
+    monkeypatch.delenv("STRATEGY_FACTORY_ENABLE_FULL_ARTIFACT_DETAIL", raising=False)
+    expected = asyncio.run(lifecycle_module.handle_factory_run_detail(db, {"run_id": "run-artifacts"}))
+    summary = asyncio.run(collectors._collect_run_snapshot("run-artifacts", 3))
+    assert summary["run_id"] == "run-artifacts"
+    assert summary["detail"] == collectors._compact_run_detail(expected["data"])
+    assert expected["data"]["artifact_refs"][0]["payload_hash"] == "hash-1"

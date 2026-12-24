@@ -5,8 +5,10 @@ from typing import Any
 import pytest
 
 
+from strategy_factory.application.submission.plan import AdmissionPlan
+
 def _ready_trade_prediction_fields(strategy_id: str = "strategy-1") -> dict[str, Any]:
-    from strategy_factory.application.trade_prediction_contract import freeze_trade_prediction_contract
+    from strategy_factory.contracts.trade_prediction_contract import freeze_trade_prediction_contract
 
     frozen = freeze_trade_prediction_contract(
         {
@@ -116,7 +118,6 @@ def _resolve_with_real_resolver(
     from strategy_factory.application.services.admission_authority import (
         SubmissionAdmissionAuthority,
     )
-    from strategy_factory.application.submitter import StrategySubmitter
 
     return SubmissionAdmissionAuthority.resolve(
         gate,
@@ -124,5 +125,5 @@ def _resolve_with_real_resolver(
         refresh_existing=False,
         existing_status="draft",
         incubation_budget_track=track,
-        runtime_bootstrap_resolver=StrategySubmitter._runtime_bootstrap_context,
+        runtime_bootstrap_resolver=AdmissionPlan._runtime_bootstrap_context,
     )

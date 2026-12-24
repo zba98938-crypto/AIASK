@@ -14,15 +14,11 @@ from aiask_quant_core.market_session import resolve_session_date
 
 from ..domain.constants import FACTORY_RESEARCH_FACTORS, resolve_event_runtime_mode
 from .runtime import get_strategy_factory_package
+from .runtime_boundary import requires_writable_bootstrap
 from .sector_taxonomy import normalize_sector_labels
 
 logger = logging.getLogger(__name__)
 
-
-def get_sentiment_analyzer():
-    from ..infrastructure.mcp_services import get_sentiment_analyzer as _get_sentiment_analyzer
-
-    return _get_sentiment_analyzer()
 
 class DataCollector:
     """汇总每日市场数据快照。"""
@@ -406,15 +402,13 @@ class DataCollector:
 
     def _get_sentiment_analyzer(self):
         if self._sentiment_analyzer_factory is None:
-            self._sentiment_analyzer_factory = get_sentiment_analyzer
+            raise RuntimeError("missing_provider=sentiment_analyzer")
         return self._sentiment_analyzer_factory()
 
     async def _load_index_klines(self, code: str, *, limit: int = 60) -> List[dict]:
         provider = self._index_kline_provider
         if provider is None:
-            from ..infrastructure.mcp_services import get_index_kline_provider
-
-            provider = get_index_kline_provider()
+            return []
         result = provider(code, limit=limit)
         if hasattr(result, "__await__"):
             result = await result
@@ -1128,7 +1122,9 @@ class DataCollector:
             "event_source_counts": event_source_counts,
             "source_tier_counts": source_tier_counts,
         }
-    async def collect(self, db) -> dict:
+    async def collect(self, db, *, read_only: bool = False) -> dict:
+        if read_only and requires_writable_bootstrap(db):
+            raise RuntimeError("read_only_requires_open_database")
         factory_pkg = get_strategy_factory_package()
         snapshot: Dict[str, Any] = {"date": str(date.today())}
         # ``date`` stays the collection-day key (snapshot storage and the
@@ -1240,7 +1236,7 @@ class DataCollector:
         factor_ic_failures: List[dict] = []
         # PR-F6: 动态筛选有效因子，替代硬编码 FACTORY_RESEARCH_FACTORS
         try:
-            from ..research.factor_effectiveness import select_effective_factors
+            from .research.factor_effectiveness import select_effective_factors
             _effective_factors = await select_effective_factors(db)
         except Exception:
             _effective_factors = list(FACTORY_RESEARCH_FACTORS)
@@ -1292,7 +1288,7 @@ class DataCollector:
                 details={"expected_factors": FACTORY_RESEARCH_FACTORS},
             )
 
-        event_runtime_mode = resolve_event_runtime_mode()
+        event_runtime_mode = "readonly" if read_only else resolve_event_runtime_mode()
         event_refresh_attempted = False
         event_refresh_summary = {
             "engine": "local_db_rule_v1",
@@ -1552,6 +1548,8 @@ class DataCollector:
             asof_time=collected_at,
         )
 
+        if read_only:
+            return snapshot
         try:
             await db.save_daily_snapshot(date.today(), snapshot)
         except Exception as exc:

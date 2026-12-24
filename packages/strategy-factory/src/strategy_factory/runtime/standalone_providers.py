@@ -140,6 +140,21 @@ class StandaloneIncubationSupport:
     async def get_db(self) -> Any:
         return _resolve_db(self._db_provider)
 
+    async def start_paper_runtime(self) -> None:
+        return None
+
+    async def stop_paper_runtime(self) -> None:
+        return None
+
+    async def cleanup_rejected_positions(self, db: Any) -> dict[str, Any]:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
+    async def close_stale_paper_positions(self, db: Any, strategies: list[dict]) -> dict[str, Any]:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
+    async def run_execution_audit_acceptance(self, db: Any, strategies: list[dict]) -> dict[str, Any]:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
     async def scan_and_accept_strategies(self, _db: Any) -> dict[str, Any]:
         return {"accepted": 0, "reason": STANDALONE_MARKER}
 
@@ -161,7 +176,7 @@ class StandaloneIncubationSupport:
     async def generate_signals(self, _db: Any, _strategy: dict[str, Any]) -> dict[str, Any]:
         return {"signals_generated": 0}
 
-    async def settle_strategy_orders(self, _db: Any, _strategy: Any, _signal_result: Any) -> dict[str, Any]:
+    async def settle_strategy_orders(self, db: Any, strategy: Any, signal_result: Any) -> dict[str, Any]:
         return {}
 
     async def verify_forward_returns(self, _db: Any, _strategy: Any, **_kwargs: Any) -> dict[str, Any]:
@@ -179,8 +194,27 @@ class StandaloneIncubationSupport:
     async def verify_trade_predictions(self, _db: Any) -> dict[str, Any]:
         return {}
 
-    async def run_accelerator(self, _db: Any) -> dict[str, Any]:
-        return {}
+    async def get_read_only_db(self) -> Any:
+        # There is no source to read in this profile. Never initialize a writeable DB.
+        return None
+
+    async def run_pipeline(self, db: Any, strategies: list[dict[str, Any]]) -> dict[str, Any]:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
+    async def run_accelerator(self, db: Any, strategies=None, verifications=None) -> dict[str, Any]:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
+    async def write_daily_predictions(self, db: Any, strategy: dict, signal_result: dict) -> dict:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
+    async def score_horizon_predictions(self, db: Any) -> dict:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
+    async def run_calibration(self, db: Any) -> dict:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
+
+    async def evaluate_selective_gate(self, db: Any, *, signal_date: Any) -> dict:
+        return {"status": "skipped", "reason": STANDALONE_MARKER}
 
     async def monitor_alerts(self, _db: Any, **_kwargs: Any) -> dict[str, Any]:
         return {}
@@ -318,17 +352,29 @@ def standalone_db_provider() -> Any:
     return get_db()
 
 
+
+class _UnavailableFactorQueries:
+    async def active_pool(self, *, codes: list[str], limit: int) -> dict:
+        raise RuntimeError("factor_candidate_registry_unavailable")
+
+    async def model_lineage(self, *, validation_ids: list[str], generation_ids: list[str], limit: int) -> dict:
+        raise RuntimeError("model_registry_lineage_unavailable")
+
+
 def build_standalone_provider_kwargs() -> dict[str, Any]:
     """The full required provider set, implemented without any host package."""
     db = standalone_db_provider
 
+    def factor_support(*args, db_provider=db, **kwargs):
+        return StandaloneFactorMiningSupport(db_provider)
+
     return {
         "db_provider": db,
         "factor_scheduler": lambda *a, **k: None,
-        "factor_mining_factory": lambda *a, **k: StandaloneFactorMiningSupport(db),
-        "factor_mining_support_factory": lambda *a, **k: StandaloneFactorMiningSupport(db),
+        "factor_mining_factory": factor_support,
+        "factor_mining_support_factory": factor_support,
         "factor_pool_gateway": lambda *a, **k: None,
-        "quant_manager_callable": lambda *a, **k: None,
+        "factor_research_queries": _UnavailableFactorQueries(),
         "runtime_warmup_runner": lambda *a, **k: {"status": "skipped", "reason": STANDALONE_MARKER},
         "signal_tracker_runtime_factory": lambda **k: StandaloneSignalTrackerSupport(db, **k),
         "signal_tracker_runtime_support_factory": lambda **k: StandaloneSignalTrackerSupport(db, **k),
@@ -351,7 +397,7 @@ def configure_standalone_runtime_services() -> tuple[str, ...]:
     Signature matches the AKShare configurator so it can be selected through
     ``AIASK_STRATEGY_FACTORY_RUNTIME_CONFIGURATOR`` with no other change.
     """
-    from ..api.runtime import configure_runtime_services
+    from ..infrastructure.runtime_services import configure_runtime_services
     from ..infrastructure.factory_schema import register_factory_schema
 
     register_factory_schema()

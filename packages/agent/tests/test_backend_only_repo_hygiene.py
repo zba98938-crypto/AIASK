@@ -20,7 +20,7 @@ ARCHIVE = AIASK_ROOT / "docs" / "archive" / "frontend"
 
 # Directories whose content must not reference the removed frontend. The archive
 # is exempt: it is historical by definition and says so in its README.
-SCANNED = ("packages", "scripts", "skills", "tools", "monitoring")
+SCANNED = ("packages", "scripts", "skills", "tools", "deploy")
 
 
 def _files(suffixes: tuple[str, ...]) -> list[Path]:
@@ -101,7 +101,7 @@ def test_no_live_reference_to_the_removed_endpoint_family() -> None:
 
 
 def test_readiness_does_not_block_on_a_missing_frontend() -> None:
-    source = (AIASK_ROOT / "scripts" / "aiask_readiness.py").read_text(encoding="utf-8")
+    source = (AIASK_ROOT / "scripts" / "diagnostics/aiask_readiness.py").read_text(encoding="utf-8")
     assert "REQUIRED_DESKTOP_WORKBENCH_FILES" not in source
     assert "_desktop_workbench_status" not in source
     assert "desktop_workbench_missing" not in source, "absence of a frontend is the expected state"

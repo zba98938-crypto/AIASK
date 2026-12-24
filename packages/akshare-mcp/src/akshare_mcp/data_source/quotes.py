@@ -12,8 +12,12 @@ import os
 import re
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from contextlib import redirect_stdout
+from importlib.util import find_spec
+from pathlib import Path
 from threading import Lock
 from typing import Optional
+
+from aiask_quant_core.runtime_paths import project_path
 
 from ..date_utils import format_date_dash, get_latest_trading_date
 from ..utils import normalize_code, safe_float, safe_int, safe_stderr_print
@@ -41,10 +45,22 @@ def shutdown_efinance_executor(*, wait: bool = False) -> None:
     if executor is not None:
         executor.shutdown(wait=wait, cancel_futures=True)
 
-try:
-    import efinance as ef
-except ImportError:
-    ef = None
+
+def _load_efinance():
+    """Import only on fallback. Version 0.5.8 writes next to its own package."""
+    try:
+        spec = find_spec("efinance")
+        if not spec or not spec.origin:
+            return None
+        cache = Path(spec.origin).parent / "data" / "search-cache.json"
+        project_path(cache, name="efinance cache")
+        import efinance
+
+        return efinance
+    except (ImportError, OSError, RuntimeError, ValueError) as exc:
+        logger.warning("Skipping efinance fallback: %s", exc)
+        return None
+
 
 try:
     import tushare as ts  # 可选
@@ -325,6 +341,7 @@ class QuotesMixin:
             safe_stderr_print(f"[DataSource] Tushare legacy quote failed: {e}")
 
         # 3. eFinance（限制超时）
+        ef = _load_efinance()
         if ef is not None:
             try:
                 future = _get_efinance_executor().submit(ef.stock.get_latest_quote, [code])
@@ -539,6 +556,7 @@ class QuotesMixin:
                 safe_stderr_print(f"[DataSource] Baostock KLine failed: {e}")
 
         # 4. eFinance（限制超时，防止内部 5 次 HTTP 重试阻塞过久）
+        ef = _load_efinance()
         if ef is not None:
             try:
                 future = _get_efinance_executor().submit(ef.stock.get_quote_history, code)

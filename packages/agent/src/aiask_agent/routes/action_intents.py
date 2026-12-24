@@ -5,8 +5,8 @@ from typing import Any
 
 from ..intents import ActionIntentStore, public_intent
 from ..request_context import request_context_payload, tool_payload_with_request_context
-from ..session_store import AgentSessionStore
-from ..session_store_utils import redact_audit_text, sanitize_public_response
+from ..sessions.store import AgentSessionStore
+from ..sessions.utils import redact_audit_text, sanitize_public_response
 
 
 def _public_execution_params(params: dict[str, Any] | None) -> dict[str, Any]:

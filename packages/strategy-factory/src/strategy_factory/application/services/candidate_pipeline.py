@@ -1,46 +1,36 @@
-"""CandidatePipeline wraps candidate processing for legacy and observe-first modes.
-
-Provides a typed service boundary for the candidate processing phase,
-replacing the inline pipeline logic in FactoryCycleRunner.run().
-
-P4 refactor: the pipeline exposes a structured CandidatePipelineReport so
-callers (cycle_runner, tests) can access stable counts without fragile dict
-key lookups.
-"""
+"""Score, deduplicate and submit candidates using one cycle's bound services."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from dataclasses import dataclass
 from copy import deepcopy
-from typing import Any
+from typing import Any, Callable
 
 from ..compact_contracts import compact_backtest_report, compact_quality_gate_report
 from ..factory_execution import resolve_runtime_mode_flags
-from ..governance_plane_contract import build_governance_plane_artifact
+from ...contracts.governance_plane_contract import build_governance_plane_artifact
 from .._runtime_toggles import observe_first_enabled as _observe_first_enabled
-from ..trade_prediction_contract import attach_trade_prediction_context
+from ...contracts.trade_prediction_contract import attach_trade_prediction_context
 from ...domain.candidates import CandidatePipelineReport
 
 logger = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CandidateServices:
+    deduplicator: Callable[[Any], Any]
+    submitter: Callable[[Any], Any]
+    task_board: Any = None
+
+
 class CandidatePipeline:
-    """Executes gate-0/1/2 → dedup → gate-3 for a list of candidates.
+    """Evaluate evidence for every candidate and submit the unique observations."""
 
-    Legacy mode delegates to the existing ``factory_pkg`` gate helpers.
-    Stock-first observe mode bypasses those helpers and emits an evidence
-    report before deduplication and observe intake.
-
-    Usage::
-
-        pipeline = CandidatePipeline(factory_pkg, scheduler)
-        result = await pipeline.run(candidates, snapshot, db)
-        # result.report.submitted, result.quality_gate_report, etc.
-    """
-
-    def __init__(self, factory_pkg: Any, scheduler: Any) -> None:
+    def __init__(self, factory_pkg: Any, services: CandidateServices) -> None:
         self._pkg = factory_pkg
-        self._scheduler = scheduler
+        self._services = services
 
     async def run(
         self,
@@ -53,13 +43,12 @@ class CandidatePipeline:
     ) -> "PipelineRunResult":
         """Run the full candidate pipeline and return a structured result."""
         pkg = self._pkg
-        scheduler = self._scheduler
         backtest_filter = pkg.BacktestFilter()
         enable_recording = getattr(backtest_filter, "enable_candidate_recording", None)
         if callable(enable_recording) and not read_only:
             enable_recording()
-        deduplicator = scheduler._build_deduplicator(pkg)
-        submitter = scheduler._build_submitter(pkg)
+        deduplicator = self._services.deduplicator(pkg)
+        submitter = self._services.submitter(pkg)
         resolved_execution_mode = (
             execution_mode
             or snapshot.get("factory_execution_mode")
@@ -75,7 +64,7 @@ class CandidatePipeline:
         observe_first_mode = bool(runtime_mode_flags.get("observe_first_enabled"))
         if not resolved_execution_mode:
             observe_first_mode = bool(_observe_first_enabled())
-        task_board = getattr(scheduler, "_task_board", None)
+        task_board = None if read_only else self._services.task_board
         board_task = None
         claim_token = None
         if task_board is not None:
@@ -277,10 +266,10 @@ class CandidatePipeline:
                 except Exception as exc:
                     logger.debug("candidate pipeline task board complete failed: %s", exc)
             return result
-        except Exception as exc:
+        except (asyncio.CancelledError, Exception) as exc:
             if task_board is not None and board_task is not None:
                 try:
-                    task_board.block_task(board_task["task_id"], str(exc), claim_token=claim_token)
+                    task_board.block_task(board_task["task_id"], str(exc) or "candidate pipeline cancelled", claim_token=claim_token)
                 except Exception as block_exc:
                     logger.debug("candidate pipeline: task_board.block_task failed: %s", block_exc)
             raise

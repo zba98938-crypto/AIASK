@@ -28,11 +28,15 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 import logging
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _integration_paths import project_path
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +110,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-row-kb", type=float, default=256.0)
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
+    if args.out:
+        args.out = project_path(args.out, name="--out")
 
     if not args.db.exists():
         print(f"ERROR: DB not found: {args.db}")
@@ -119,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
     breaches: list[str] = []
     while True:
         # Open a fresh read-only connection per sample so we never hold a write lock.
-        uri = f"file:{args.db}?mode=ro"
+        uri = f"{args.db.resolve().as_uri()}?mode=ro"
         conn = sqlite3.connect(uri, uri=True, timeout=30)
         try:
             s = sample(conn, args.db)

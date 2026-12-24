@@ -1,35 +1,26 @@
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import hmac
 import json
-import mimetypes
 import os
-import re
-import shutil
-import smtplib
-import sqlite3
-import subprocess
-import sys
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
-from email.message import EmailMessage
-from contextlib import closing
-from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
-from uuid import uuid4
 
-from ..paths import aiask_agent_home, default_state_db_path
-from ..session_store import now_iso
+from ..sessions.store import now_iso
+from .adapters import adapter_for
+from .http_client import BasePlatformAdapter
+from .models import (
+    _CONTROL_SLASH_COMMANDS,
+    extract_media,
+    normalize_platform,
+    parse_delivery_target,
+)
+from .stores import (
+    GatewayChannelDirectoryStore,
+    GatewayConfigStore,
+    GatewayMessageStore,
+)
 
-from .models import *  # noqa: F401,F403
-from .stores import *  # noqa: F401,F403
-from .models import _CONTROL_SLASH_COMMANDS, _MEDIA_EXTENSIONS, _MEDIA_RE, _PHONE_PLATFORMS, _configured_from_env, _executable_command, _safe_json
-from .adapters import *  # noqa: F401,F403
 
 class DeliveryRouter:
     def __init__(

@@ -42,6 +42,7 @@ def test_reference_host_imports_without_pulling_in_agent_or_data_provider(tmp_pa
         Path(__file__).resolve().parents[1] / "src",
         Path(__file__).resolve().parents[2] / "strategy-factory" / "src",
         Path(__file__).resolve().parents[2] / "aiask-quant-core" / "src",
+        Path(__file__).resolve().parents[2] / "aiask-skills" / "src",
     ]
     env = os.environ.copy()
     existing_pythonpath = env.get("PYTHONPATH", "")
@@ -69,4 +70,20 @@ def test_reference_host_declares_no_agent_or_provider_dependency() -> None:
         Path(__file__).resolve().parents[1] / "pyproject.toml"
     ).read_text(encoding="utf-8")
     declared = tomllib.loads(manifest)["project"]["dependencies"]
-    assert declared == ["strategy-factory"]
+    assert declared == ["aiask-quant-core", "strategy-factory", "aiask-skills"]
+
+
+def test_reference_host_rechecks_registry_file(tmp_path, monkeypatch):
+    import pytest
+
+    project_root = tmp_path / "checkout"
+    project_root.mkdir()
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(project_root))
+
+    state = project_root / "host"
+    state.mkdir()
+    file = state / "mcp_registry.json"
+    file.symlink_to(project_root.parent / "external.json")
+    with pytest.raises(ValueError):
+        ReferenceHost(state_dir=state)._write_json(file, {"test": 1})
+    assert not (project_root.parent / "external.json").exists()

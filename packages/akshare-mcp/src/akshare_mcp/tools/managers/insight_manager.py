@@ -10,6 +10,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from aiask_quant_core.runtime_paths import project_path, runtime_path
+
 from ..manager_protocol import fail_with_meta, normalize_manager_kwargs, normalize_manager_payload, ok_with_meta
 import logging
 
@@ -195,7 +197,7 @@ def _extract_codes_and_weights(kwargs: dict) -> tuple[list[str], list[float], st
 
 async def _series_returns_from_kline(code: str, limit: int = 21) -> list[float]:
     try:
-        from ..market.kline import get_kline_data
+        from akshare_mcp.services.market.kline import get_kline_data
 
         res = await get_kline_data(code=code, period="daily", start_date="", end_date="", limit=limit, adjust="")
         if not res.get("success") or not isinstance(res.get("data"), list):
@@ -277,7 +279,7 @@ async def _enrich_daily_kwargs(kwargs: dict) -> dict:
     # 3) 资金与事件
     event_text = "无重大公开事件"
     try:
-        from ..news.news_feed import get_market_news
+        from akshare_mcp.services.news.news_feed import get_market_news
 
         news_res = get_market_news(limit=3)
         if news_res.get("success") and isinstance(news_res.get("data"), list) and news_res["data"]:
@@ -605,21 +607,19 @@ def _write_report_artifacts(
     *,
     include_json: bool = False,
 ) -> dict:
-    base_dir = Path(output_dir)
-    if not base_dir.is_absolute():
-        base_dir = _repo_root() / output_dir
-    base_dir.mkdir(parents=True, exist_ok=True)
+    base_dir = project_path(output_dir, name="output_dir")
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     stem = f"{report_type}_report_{stamp}"
-    md_path = base_dir / f"{stem}.md"
+    md_path = project_path(base_dir / f"{stem}.md", name="output_dir")
+    json_path = project_path(base_dir / f"{stem}.json", name="output_dir") if include_json else None
+    base_dir.mkdir(parents=True, exist_ok=True)
 
     md_path.write_text(markdown, encoding="utf-8")
     artifacts = {
         "markdown": str(md_path.as_posix()),
     }
-    if include_json:
-        json_path = base_dir / f"{stem}.json"
+    if json_path is not None:
         json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         artifacts["json"] = str(json_path.as_posix())
     return artifacts
@@ -772,7 +772,7 @@ def register_insight_manager(mcp):
                 template_text = tpl_path.read_text(encoding="utf-8")
                 markdown = _render_template(template_text, payload)
 
-                output_dir = str(kwargs.get("output_dir", "reports") or "reports")
+                output_dir = str(kwargs.get("output_dir") or runtime_path("reports"))
                 include_json = _is_truthy(
                     kwargs.get("include_json", kwargs.get("write_json")),
                     default=False,

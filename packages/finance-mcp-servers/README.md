@@ -1,91 +1,28 @@
-# AIASK 金融软件 MCP Server 集合
+# 金融软件 MCP 服务
 
-将国内主流金融软件封装为 MCP (Model Context Protocol) Server，通过 AIASK Agent 的 MCPAggregator 动态注册，使 Agent 可以直接查询行情、下单交易。
+本包声明四个 stdio 服务。可导入或列出工具只证明本地入口存在。数据源连通性、客户端登录和账户权限都需要另行核实。
 
-## 包含的 MCP Server
+| 控制台命令 | Python 模块 | 能力与外部条件 |
+|---|---|---|
+| `aiask-finance-tdx` | `aiask_finance_mcp.tongdaxin.server` | pytdx 行情、分时、成交明细、财务与快照。可指定 `TDX_SERVER_IP` 和 `TDX_SERVER_PORT`。 |
+| `aiask-finance-em` | `aiask_finance_mcp.eastmoney.server` | efinance 提供的行情、基金、债券和相关查询，需网络。 |
+| `aiask-finance-ths` | `aiask_finance_mcp.tonghuashun.server` | 依赖可选 easytrader 与兼容客户端，可配置 `THS_BROKER` 和 `THS_CLIENT_PATH`。账户查询、下单和撤单受环境限制。 |
+| `aiask-finance-qmt` | `aiask_finance_mcp.qmt.server` | 依赖另行准备的 MiniQMT 客户端和 SDK。账户配置涉及 `QMT_PATH`、`QMT_ACCOUNT` 和 `QMT_ACCOUNT_TYPE`。 |
 
-| Server | 底层库 | 行情 | 交易 | 状态 |
-|--------|--------|------|------|------|
-| 通达信 (`tongdaxin`) | pytdx | ✅ | ✅ | 可用 |
-| 同花顺 (`tonghuashun`) | easytrader | ❌ | ✅ | 需 Windows |
-| 东方财富 (`eastmoney`) | efinance | ✅ | ❌ | 可用 |
-| MiniQMT (`qmt`) | XtQuant SDK | ✅ | ✅ | 需 QMT 客户端 |
+## 安装和配置
 
-## 快速开始
+参见[项目依赖指南](../../docs/ops/dependencies.md)和[本包声明](pyproject.toml)。标准依赖包括 `pytdx==1.72` 和 `efinance==0.5.8`。同花顺的 `tonghuashun` 额外依赖需单独评估兼容性。安装 `all` 也不会提供 MiniQMT 客户端或 SDK。
 
-### 安装
+Agent 默认从项目 `.aiask-local/agent/mcp_servers.json` 读取配置，可使用 `AIASK_AGENT_MCP_CONFIG` 指向项目内的其他文件。参阅[项目内存储](../../docs/ops/project-local-state.md)和[示例结构](mcp_servers_example.json)。示例含默认启用的行情服务。先核对现有配置并按需合并，勿直接覆盖用户文件。将 `command` 设为已安装服务的解释器绝对路径，`args` 设为 `["-m", "aiask_finance_mcp.tongdaxin.server"]` 等对应模块参数。未获授权的服务保持禁用。
 
-```bash
-# 安装全部
-pip install -e "packages/finance-mcp-servers[all]"
+同花顺和 QMT 的实盘工具默认关闭，服务端另查对应的写入开关和券商确认令牌。不要把真实令牌、凭据、账户或客户数据写入仓库。配置、工具发现和离线测试均不授予下单或撤单权限。
 
-# 仅安装通达信
-pip install -e "packages/finance-mcp-servers[tongdaxin]"
+## 离线回归
 
-# 仅安装东方财富
-pip install -e "packages/finance-mcp-servers[eastmoney]"
-```
-
-### 配置
-
-将 MCP Server 注册到 AIASK Agent：
+从仓库根目录使用[隔离测试配置](../../CLAUDE.md)。行为验证使用项目测试夹具和替身，不需要连接真实券商。
 
 ```bash
-# 复制示例配置
-cp packages/finance-mcp-servers/mcp_servers_example.json ~/.aiask-agent/mcp_servers.json
+/opt/miniconda3/envs/aiask/bin/python -B -m pytest -p no:cacheprovider -q packages/finance-mcp-servers/tests
 ```
 
-或手动添加到 `~/.aiask-agent/mcp_servers.json`：
-
-```json
-{
-  "mcpServers": {
-    "tongdaxin": {
-      "command": "python",
-      "args": ["-m", "aiask_finance_mcp.tongdaxin.server"],
-      "env": {"TDX_SERVER_IP": "119.147.212.81"},
-      "disabled": false
-    }
-  }
-}
-```
-
-### 环境变量
-
-#### 通达信
-```bash
-TDX_SERVER_IP=119.147.212.81    # 行情服务器 IP
-TDX_SERVER_PORT=7709            # 行情服务器端口
-```
-
-#### 同花顺
-```bash
-THS_CLIENT_PATH=/path/to/xiadan.exe  # 下单客户端路径
-THS_BROKER=ths                        # 券商标识
-```
-
-#### 东方财富
-```bash
-# 无需配置，公开数据接口
-EM_API_TOKEN=xxx  # 可选，部分高级接口需要
-```
-
-#### MiniQMT
-```bash
-QMT_PATH=/path/to/XtMiniQmt    # QMT 安装路径
-QMT_ACCOUNT=your_account        # 交易账号
-QMT_ACCOUNT_TYPE=STOCK          # 账户类型
-```
-
-## 安全说明
-
-- 所有交易类工具标记为 `side_effect: stateful`
-- 通过 AIASK Agent 的 `ActionIntentStore` 进行确认后才执行
-- 默认 `finance_safe` 模式下，交易工具不可用
-- 需要 `AIASK_AGENT_ENABLE_HERMES_FULL=1` 才能使用交易功能
-
-## 测试
-
-```bash
-pytest packages/finance-mcp-servers/tests/ -v
-```
+其他包与角色见[文档导航](../../docs/README.md)。

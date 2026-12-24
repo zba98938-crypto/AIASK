@@ -89,6 +89,7 @@ def _build_feedback_budget_meta(
     selected_scan_count: int,
     selected_bulk_count: int,
     planned_bulk_count: int,
+    reserved_bulk_tasks: int,
     bulk_selection_mode: str | None = None,
 ) -> dict[str, Any]:
     summary = {
@@ -96,7 +97,7 @@ def _build_feedback_budget_meta(
         "max_bulk_research_tasks": int(bulk_task_budget),
         "combined_research_task_budget": int(scan_task_budget + bulk_task_budget),
         "scan_research_task_budget": int(scan_task_budget),
-        "reserved_bulk_task_budget": int(bulk_task_budget or AUTONOMY_RESERVED_BULK_RESEARCH_TASKS),
+        "reserved_bulk_task_budget": int(bulk_task_budget or reserved_bulk_tasks),
         "selected_scan_task_count": int(selected_scan_count),
         "selected_bulk_task_count": int(selected_bulk_count),
         "planned_bulk_task_count": int(planned_bulk_count),
@@ -196,13 +197,17 @@ def _build_feedback_budget_meta(
 def build_scan_only_task_budget_meta(
     scan_tasks: list[dict[str, Any]],
     selected_tasks: list[dict[str, Any]],
+    *,
+    scan_limit: int = AUTONOMY_MAX_RESEARCH_TASKS,
+    reserved_bulk: int = AUTONOMY_RESERVED_BULK_RESEARCH_TASKS,
 ) -> dict[str, Any]:
     planning_feedback_summary = summarize_task_feedback_controls(scan_tasks)
     selected_feedback_summary = summarize_task_feedback_controls(selected_tasks)
     return _build_feedback_budget_meta(
+        reserved_bulk_tasks=reserved_bulk,
         planning_feedback_summary=planning_feedback_summary,
         selected_feedback_summary=selected_feedback_summary,
-        scan_task_budget=int(AUTONOMY_MAX_RESEARCH_TASKS),
+        scan_task_budget=int(scan_limit),
         bulk_task_budget=0,
         selected_scan_count=len(selected_tasks),
         selected_bulk_count=0,
@@ -214,6 +219,10 @@ def merge_autonomy_tasks_with_budget(
     scanner,
     scan_tasks: list[dict[str, Any]],
     bulk_tasks: list[dict[str, Any]],
+    *,
+    scan_limit: int = AUTONOMY_MAX_RESEARCH_TASKS,
+    bulk_limit: int = AUTONOMY_MAX_BULK_RESEARCH_TASKS,
+    reserved_bulk: int = AUTONOMY_RESERVED_BULK_RESEARCH_TASKS,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Keep scan and bulk lanes on separate task budgets."""
 
@@ -342,12 +351,12 @@ def merge_autonomy_tasks_with_budget(
         bulk_selection_mode = "matrix_plan_slot"
     else:
         normalized_bulk_tasks.sort(key=scanner._task_sort_key, reverse=True)
-    scan_task_budget = max(0, int(AUTONOMY_MAX_RESEARCH_TASKS))
+    scan_task_budget = max(0, int(scan_limit))
     bulk_task_budget = 0
     if normalized_bulk_tasks:
         bulk_task_budget = min(
             len(normalized_bulk_tasks),
-            max(0, int(AUTONOMY_MAX_BULK_RESEARCH_TASKS)),
+            max(0, int(bulk_limit)),
         )
     if len(normalized_scan_tasks) > scan_task_budget:
         normalized_scan_tasks = normalized_scan_tasks[:scan_task_budget]
@@ -368,6 +377,7 @@ def merge_autonomy_tasks_with_budget(
     selected_scan_count = max(0, len(merged_tasks) - selected_bulk_count)
     planned_bulk_count = len(normalized_bulk_tasks)
     return merged_tasks, _build_feedback_budget_meta(
+        reserved_bulk_tasks=reserved_bulk,
         planning_feedback_summary=planning_feedback_summary,
         selected_feedback_summary=selected_feedback_summary,
         scan_task_budget=scan_task_budget,

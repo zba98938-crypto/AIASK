@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..application._runtime_toggles import observe_d_grade_enabled, paper_intake_batch_limit, paper_intake_enabled
 from ..application.runtime import _call_optional_async, get_strategy_factory_package
 from ..application.runtime_boundary import (
     RuntimeBoundaryReport,
@@ -28,6 +29,7 @@ from ..infrastructure.runtime_adapters import (
     adapt_repository,
     build_mcp_runtime_adapters,
 )
+from ..contracts.quality_queries import QualityQueries
 from ..contracts.host_adapter import (
     DEFAULT_SIDE_EFFECT_POLICY,
     HOST_ADAPTER_PROTOCOL_VERSION,
@@ -73,6 +75,8 @@ from ..domain.stage_status import (
 )
 from ..infrastructure.factory_repository import (
     FactoryRepository,
+    SQLiteFactoryRepository,
+    register_factory_repository,
     FactoryRepositoryError,
     assert_factory_domain_ready,
     build_factory_repository,
@@ -85,7 +89,8 @@ from ..infrastructure.factory_schema import (
     register_factory_schema,
     verify_factory_schema,
 )
-from ..infrastructure.mcp_services import (
+from ..contracts.factor_queries import FactorResearchQueries
+from ..infrastructure.runtime_services import (
     build_strategy_vector_profile,
     clear_runtime_services,
     configure_runtime_services,
@@ -102,6 +107,7 @@ from ..infrastructure.mcp_services import (
     get_index_kline_provider,
     get_normalize_klines,
     get_quant_manager_callable,
+    get_factor_research_queries,
     get_risk_model_class,
     get_runtime_warmup_runner,
     get_sentiment_analyzer,
@@ -116,41 +122,8 @@ from ..infrastructure.mcp_services import (
 )
 
 
-def build_scheduler_runtime_kwargs(db=None):
-    """Build canonical scheduler kwargs from the registered runtime providers.
-
-    This function bridges the old scheduler interface to the new runtime adapters.
-    Used by default_bootstrap.py for backward compatibility.
-    """
-    from ..infrastructure.mcp_services import (
-        get_strategy_autonomy_service,
-        get_strategy_incubation_service,
-        get_strategy_incubation_pipeline_service,
-        get_factor_scheduler_singleton,
-        get_validation_runner,
-        get_risk_runner,
-        get_strategy_vector_search_engine_builder,
-    )
-
-    db_provider = get_db_provider()
-    resolved_db = db if db is not None else db_provider()
-
-    vector_engine_builder = get_strategy_vector_search_engine_builder()
-    vector_engine = vector_engine_builder() if callable(vector_engine_builder) else None
-
-    return {
-        "db_provider": db_provider,
-        "runtime_adapters": build_runtime_adapters(
-            resolved_db,
-            vector_engine=vector_engine,
-            autonomy_service=get_strategy_autonomy_service(),
-            factor_scheduler=get_factor_scheduler_singleton(),
-            incubation_service=get_strategy_incubation_service(),
-            incubation_pipeline_service=get_strategy_incubation_pipeline_service(),
-            validation_runner=get_validation_runner(),
-            risk_runner=get_risk_runner(),
-        ),
-    }
+from ..contracts.dependencies import RuntimeDependencies, RuntimeProviders
+from ..runtime.composition import build_scheduler_runtime_kwargs, compose_runtime
 
 
 def create_theme_response_regression():
@@ -164,12 +137,18 @@ def create_theme_response_regression():
     return ThemeResponseRegression()
 
 __all__ = [
+    "observe_d_grade_enabled",
+    "paper_intake_batch_limit",
+    "paper_intake_enabled",
+    "QualityQueries",
     # Canonical names (primary)
     "RuntimeAdapters",
     "build_runtime_adapters",
     "StrategyFactoryRepositoryAdapter",
     # Factory-domain persistence facade (Phase 2 ownership)
     "FactoryRepository",
+    "SQLiteFactoryRepository",
+    "register_factory_repository",
     "FactoryRepositoryError",
     "assert_factory_domain_ready",
     "build_factory_repository",
@@ -232,6 +211,9 @@ __all__ = [
     # Runtime services configuration
     "configure_runtime_services",
     "clear_runtime_services",
+    "RuntimeDependencies",
+    "RuntimeProviders",
+    "compose_runtime",
     "build_scheduler_runtime_kwargs",
     "create_theme_response_regression",
     # Runtime service getters
@@ -240,6 +222,8 @@ __all__ = [
     "get_factor_mining_factory",
     "get_factor_pool_gateway",
     "get_quant_manager_callable",
+    "get_factor_research_queries",
+    "FactorResearchQueries",
     "get_runtime_warmup_runner",
     "get_strategy_promotion_pipeline_service",
     "get_strategy_runtime_control_service",

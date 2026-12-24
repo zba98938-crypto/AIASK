@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from ...tools.finance import get_financials
+from akshare_mcp.services.market.finance import get_financials
 from ..decision_context_builder import build_stock_context, build_user_context
 from ..decision_contracts import get_unified_decision_summary_payload
 from ..decision_event_builder import build_event_context

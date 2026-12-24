@@ -18,7 +18,7 @@ from ....services.strategy_lifecycle_shared.presentation import (
     is_personal_strategy,
     normalize_actor_roles,
 )
-from ..strategy_mgr_helpers import (
+from akshare_mcp.services.strategy_lifecycle_shared.reporting import (
     build_factory_capability_health,
     build_incubation_overview,
     compute_nav_series,
@@ -390,7 +390,7 @@ async def handle_paper_session_get_or_create(db, params: dict) -> dict:
 
 
 async def handle_rank(db, params: dict) -> dict:
-    from ...services.ranking import rrf_rank, DEFAULT_RANK_KEYS
+    from ....services.ranking import rrf_rank, DEFAULT_RANK_KEYS
 
     status = _resolve_strategy_status_filter(params.get("status"), default="visible")
     strategy_type = params.get("strategy_type") or params.get("type")

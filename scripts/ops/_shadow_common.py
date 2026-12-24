@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import sqlite3
 import sys
 from contextlib import closing
@@ -19,16 +18,14 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _integration_paths import runtime_home
+from _integration_paths import project_database_path, project_path, runtime_home  # noqa: E402
 
 QUANT_CORE_SRC = REPO_ROOT / "packages" / "aiask-quant-core" / "src"
 if str(QUANT_CORE_SRC) not in sys.path:
     sys.path.insert(0, str(QUANT_CORE_SRC))
 
-from aiask_quant_core.runtime_paths import resolve_sqlite_path
+from aiask_quant_core.runtime_paths import resolve_sqlite_path  # noqa: E402
 
-DEFAULT_SHADOW_DB = runtime_home() / "data" / "validation" / "trade_prediction_shadow.sqlite3"
-DEFAULT_REPORT_ROOT = runtime_home() / "reports" / "ops" / "trade_prediction_shadow"
 DEFAULT_BATCH_ID = f"trade_prediction_soak_{date.today().isoformat().replace('-', '_')}"
 DEFAULT_AGENT_BASE_URL = "http://127.0.0.1:8765"
 REQUIRED_TABLES = (
@@ -90,6 +87,7 @@ def read_json(path: Path, default: Any) -> Any:
 
 
 def write_json(path: Path, payload: Any) -> None:
+    path = project_path(path, name="shadow report")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2, default=json_default),
@@ -118,12 +116,18 @@ def resolve_source_db(explicit: str | None = None) -> Path:
     return resolve_sqlite_path()
 
 
+def default_report_root() -> Path:
+    return runtime_home() / "reports" / "ops" / "trade_prediction_shadow"
+
+
 def resolve_shadow_db(explicit: str | None = None) -> Path:
-    return Path(explicit or DEFAULT_SHADOW_DB).expanduser().resolve()
+    target = explicit or runtime_home() / "data" / "validation" / "trade_prediction_shadow.sqlite3"
+    return project_database_path(target, name="--shadow-db")
 
 
 def shadow_report_dir(report_root: str | None, batch_id: str) -> Path:
-    return Path(report_root or DEFAULT_REPORT_ROOT).expanduser().resolve() / batch_id
+    root = project_path(report_root or default_report_root(), name="--report-root")
+    return project_path(root / batch_id, name="--batch-id")
 
 
 def manifest_path(report_dir: Path) -> Path:
@@ -144,6 +148,7 @@ def build_shadow_env(
     toggles_enabled: bool = False,
     extra: dict[str, str] | None = None,
 ) -> dict[str, str]:
+    shadow_db = project_database_path(shadow_db, name="--shadow-db")
     env = dict(os.environ)
     append_pythonpath(env)
     env.update(SAFETY_ENV)
@@ -170,7 +175,7 @@ def toggle_phase_for_day(day_index: int | None, explicit_phase: str = "auto") ->
 
 def copy_shadow_database(source_db: Path, shadow_db: Path, *, overwrite: bool = False) -> dict[str, Any]:
     source = source_db.expanduser().resolve()
-    target = shadow_db.expanduser().resolve()
+    target = project_database_path(shadow_db, name="--shadow-db")
     if source == target:
         raise ValueError("source database and shadow database must be different")
     if not source.exists():
@@ -186,7 +191,7 @@ def copy_shadow_database(source_db: Path, shadow_db: Path, *, overwrite: bool = 
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         target.unlink()
-    source_uri = f"file:{source.as_posix()}?mode=ro"
+    source_uri = f"{source.as_uri()}?mode=ro"
     with closing(sqlite3.connect(source_uri, uri=True, timeout=30)) as src:
         with closing(sqlite3.connect(str(target), timeout=60)) as dst:
             src.backup(dst)
@@ -211,7 +216,7 @@ def check_shadow_schema(shadow_db: Path) -> dict[str, Any]:
             "missing_tables": list(REQUIRED_TABLES),
             "tables": [],
         }
-    with closing(sqlite3.connect(f"file:{shadow_db.as_posix()}?mode=ro", uri=True, timeout=30)) as conn:
+    with closing(sqlite3.connect(shadow_db.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)) as conn:
         rows = conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
         ).fetchall()

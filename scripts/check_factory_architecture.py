@@ -5,7 +5,7 @@ import asyncio
 import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent  # scripts/test_factory_architecture.py -> aiask/
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "packages" / "strategy-factory" / "src"))
 sys.path.insert(0, str(PROJECT_ROOT / "packages" / "akshare-mcp" / "src"))
 sys.path.insert(0, str(PROJECT_ROOT / "packages" / "aiask-quant-core" / "src"))
@@ -16,10 +16,25 @@ def _assert_runtime_result(label: str, result: object) -> str:
     if not isinstance(result, dict):
         raise RuntimeError(f"{label} returned {type(result).__name__}, expected a mapping")
     status = str(result.get("status") or "").strip().lower()
-    errors = result.get("errors")
-    if result.get("success") is False or status in {"failed", "blocked", "error"} or errors:
+    # Signal Tracker reports individual phases and has no top-level status.
+    phases = result.get("phase_results") or {}
+    if phases:
+        if any(phase.get("status") != "completed" or phase.get("error") for phase in phases.values()):
+            raise RuntimeError(f"{label} returned an incomplete phase")
+        status = status or "completed"
+    if not status and result.get("success") is True:
+        status = "success"
+    if (
+        status not in {"ok", "success", "completed"}
+        or result.get("success") is False
+        or result.get("error")
+        or result.get("errors")
+        or result.get("phase_failures")
+        or result.get("phase_errors")
+        or result.get("timeout")
+    ):
         raise RuntimeError(f"{label} returned an unhealthy result: {result}")
-    return status or ("success" if result.get("success") is True else "ok")
+    return status
 
 
 async def test_signal_tracker():
@@ -201,7 +216,10 @@ async def test_incubation():
 
         class MockProvider:
             async def get_db(self):
-                return None
+                return self
+
+            async def fetch(self, query, *args):
+                return []
 
             async def scan_and_accept_strategies(self, db, **kwargs):
                 return {"accepted": 0, "rejected": 0}
@@ -230,8 +248,13 @@ async def test_incubation():
             async def run_pipeline(self, db, strategies):
                 return {"transitions": 0, "promotions": 0, "terminations": 0}
 
-            async def generate_hit_rate_report(self, db, strategies, results):
+            async def generate_hit_rate_report(
+                self, db, strategies, verifications, pipeline_result, *, trade_prediction_result, report_date, persist,
+            ):
                 return {"hit_rate": 0.0}
+
+            async def write_feedback(self, db, report):
+                return {"written": 0}
 
             def paper_runtime_status(self):
                 return {"available": False}
@@ -248,7 +271,7 @@ async def test_incubation():
             async def verify_trade_predictions(self, db):
                 return {"verified_count": 0, "accuracy": None}
 
-            async def run_accelerator(self, db):
+            async def run_accelerator(self, db, strategies, verifications):
                 return {"accelerated_count": 0, "promoted_count": 0}
 
             async def monitor_alerts(self, db):

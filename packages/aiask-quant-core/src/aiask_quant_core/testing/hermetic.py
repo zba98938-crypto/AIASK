@@ -3,7 +3,7 @@
 Why this exists
 ---------------
 A plain ``python -m pytest`` from the repository root used to write into the
-authoritative runtime store.  Path resolvers fall back to ``~/.aiask`` when
+authoritative runtime store.  Earlier path resolvers fell back to ``~/.aiask`` when
 ``AIASK_SQLITE_PATH`` is unset, and only one fixture in one package redirected
 it.  On 2026-10-29 such a run closed 9 real paper positions, wrote sell fills,
 rewrote 274 closure snapshots with a wall-clock ``as_of_date`` and inserted
@@ -20,7 +20,7 @@ it at import time (they load this file by path, so no package needs another
 package on its ``pythonpath``).
 
 * ``HOME``, ``AIASK_RUNTIME_HOME`` and ``AIASK_AGENT_HOME`` point into a fresh
-  temporary directory.  ``PYTHONUSERBASE`` keeps the real user base so child
+  temporary directory under the project.  ``PYTHONUSERBASE`` keeps the real user base so child
   interpreters still find user-site packages.
 * Implicit ``.env`` discovery is switched off with ``AIASK_LOAD_PROJECT_ENV=0``
   and with a ``sys.modules`` marker that survives ``patch.dict(os.environ,
@@ -49,6 +49,7 @@ The module uses only the standard library and stays importable on Python 3.10
 from __future__ import annotations
 
 import atexit
+import importlib.util
 import os
 import sqlite3
 import sys
@@ -71,6 +72,15 @@ TEMP_PREFIX = "aiask-test-home-"
 PROTECTED_DIR_NAMES = (".aiask", ".aiask-agent")
 
 PATH_OVERRIDE_KEYS = (
+    "AIASK_PROJECT_ROOT",
+    "AIASK_CACHE_DIR",
+    "AKSHARE_MCP_CACHE_DIR",
+    "AIASK_RADAR_PDF_CACHE_DIR",
+    "AIASK_SIGNAL_TRACKER_STATUS_PATH",
+    "AKSHARE_MCP_BACKGROUND_SERVICES_LOCK_PATH",
+    "AIASK_FACTORY_CANDIDATE_ARCHIVE_DIR",
+    "AIASK_AGENT_MCP_TOKEN_DIR",
+    "AIASK_AGENT_MCP_CONFIG",
     "AIASK_SQLITE_PATH",
     "AKSHARE_MCP_SQLITE_PATH",
     "STRATEGY_FACTORY_TASK_BOARD_PATH",
@@ -352,9 +362,37 @@ def protected_roots(real_home: str, passwd_home: Optional[str]) -> Tuple[str, ..
     return tuple(roots)
 
 
+def _test_root() -> Path:
+    # This file loads by path before packages have been added to sys.path.
+    module_path = Path(__file__).resolve().parents[1] / "runtime_paths.py"
+    spec = importlib.util.spec_from_file_location("_aiask_test_paths", module_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(str(module_path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    root = module._source_project()
+    if root is None:
+        raise RuntimeError("AIASK tests require a project-local workspace")
+    private = (root / ".aiask-local").resolve()
+    if not private.is_relative_to(root):
+        raise RuntimeError("AIASK test workspace escapes the project")
+    temp = (private / "tmp").resolve()
+    if not temp.is_relative_to(private):
+        raise RuntimeError("AIASK temporary directory escapes the project")
+    temp.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return temp
+
+
 def install() -> Dict[str, Any]:
     """Isolate this interpreter. Idempotent; child processes adopt the parent's home."""
     global _OWNER_PID
+    test_root = _test_root()
+    requested = Path(os.getenv("TMPDIR") or test_root).resolve()
+    if not requested.is_relative_to(test_root) or not requested.is_dir():
+        requested = test_root
+    for key in ("TMPDIR", "TMP", "TEMP", "PYTEST_DEBUG_TEMPROOT"):
+        os.environ[key] = str(requested)
+    tempfile.tempdir = str(requested)
     existing = os.environ.get(SENTINEL_ENV)
     created_here = False
     if _adoptable(existing):
@@ -369,6 +407,11 @@ def install() -> Dict[str, Any]:
         home = _realpath(tempfile.mkdtemp(prefix=TEMP_PREFIX))
         created_here = True
         _OWNER_PID = os.getpid()
+    if _repo_root() is not None:
+        os.environ["AIASK_PROJECT_ROOT"] = str(_repo_root())
+    os.environ["XDG_CACHE_HOME"] = os.path.join(home, ".cache")
+    os.environ["MPLCONFIGDIR"] = os.path.join(home, ".cache", "matplotlib")
+    os.environ["NUMBA_CACHE_DIR"] = os.path.join(home, ".cache", "numba")
     os.environ[REAL_HOME_ENV] = real_home
     os.environ[SENTINEL_ENV] = home
     os.environ["HOME"] = home
@@ -376,8 +419,11 @@ def install() -> Dict[str, Any]:
     os.environ["AIASK_AGENT_HOME"] = os.path.join(home, ".aiask-agent")
     os.environ[DISCOVERY_SWITCH_ENV] = "0"
     os.environ[AGENT_DISCOVERY_SWITCH_ENV] = "0"
-    sys.modules.setdefault(DISCOVERY_MARKER_MODULE, types.ModuleType(DISCOVERY_MARKER_MODULE))
-    _install_sqlite_guard(protected_roots(real_home, _passwd_home()))
+    marker = sys.modules.setdefault(DISCOVERY_MARKER_MODULE, types.ModuleType(DISCOVERY_MARKER_MODULE))
+    marker.test_home = home
+    protected = protected_roots(real_home, _passwd_home())
+    managed = tuple(str((test_root.parent / part).resolve()) for part in ("agent", "runtime"))
+    _install_sqlite_guard(protected + managed)
     if created_here:
         atexit.register(_cleanup, home)
         atexit.register(_report_refusals)

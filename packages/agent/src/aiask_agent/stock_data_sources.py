@@ -12,9 +12,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from aiask_quant_core.runtime_paths import configured_path
+
 from .env_config import load_project_env, project_env_status
 from .paths import aiask_agent_home
-from .session_store_utils import redact_audit_text
+from .sessions.utils import redact_audit_text
 
 
 SECRET_KEYS = {"api_key", "token", "password", "secret", "app_secret", "subscription_token"}
@@ -270,10 +272,7 @@ PRESET_BY_PROVIDER = {item.provider: item for item in PRESETS}
 
 
 def config_path() -> Path:
-    raw = str(os.getenv(CONFIG_PATH_ENV, "")).strip()
-    if raw:
-        return Path(raw).expanduser()
-    return aiask_agent_home() / "stock_data_sources.json"
+    return configured_path(CONFIG_PATH_ENV, aiask_agent_home() / "stock_data_sources.json")
 
 
 def _now_ms() -> int:

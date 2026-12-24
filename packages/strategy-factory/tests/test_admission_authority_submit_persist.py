@@ -4,18 +4,17 @@ from typing import Any
 
 import pytest
 
+from strategy_factory.application import submission_gate, utils
+from strategy_factory.application.incubation_budgeter import IncubationBudgeter
+from strategy_factory.application.submission.coordinator import SubmissionCoordinator
+
 from _admission_helpers import (
-    _clear_dev_v1_env,
-    _formal_runtime,
     _ready_trade_prediction_fields,
-    _resolve,
-    _resolve_with_real_resolver,
     _runtime_ready_candidate,
 )
 
 @pytest.mark.asyncio
 async def test_submit_preserves_planned_formal_budget_for_observe_first_candidate(monkeypatch) -> None:
-    from strategy_factory.application._submitter_actions import runner as submitter_runner
     from strategy_factory.application.submitter import StrategySubmitter
 
     captured_candidates: list[dict[str, Any]] = []
@@ -40,7 +39,7 @@ async def test_submit_preserves_planned_formal_budget_for_observe_first_candidat
             },
         }
 
-    async def _submit_one(self, candidate: dict[str, Any], snapshot: dict[str, Any], db: Any, *, read_only: bool = False):
+    async def _submit_one(self, candidate: dict[str, Any], snapshot: dict[str, Any], *, read_only: bool = False):
         captured_candidates.append(dict(candidate))
         return {
             "created_total": True,
@@ -61,11 +60,11 @@ async def test_submit_preserves_planned_formal_budget_for_observe_first_candidat
         }
 
     monkeypatch.setattr(
-        submitter_runner.IncubationBudgeter,
+        IncubationBudgeter,
         "plan",
         staticmethod(_fake_budget_plan),
     )
-    monkeypatch.setattr(StrategySubmitter, "_submit_one", _submit_one)
+    monkeypatch.setattr(SubmissionCoordinator, "execute", _submit_one)
 
     submitter = StrategySubmitter()
     candidate = _runtime_ready_candidate("submit-batch-formal-preserved", observe_first=True)
@@ -97,7 +96,7 @@ async def test_submit_real_budgeter_prioritizes_formal_ready_observe_first_candi
 
     captured_candidates: list[dict[str, Any]] = []
 
-    async def _submit_one(self, candidate: dict[str, Any], snapshot: dict[str, Any], db: Any, *, read_only: bool = False):
+    async def _submit_one(self, candidate: dict[str, Any], snapshot: dict[str, Any], *, read_only: bool = False):
         captured_candidates.append(dict(candidate))
         track = str(dict(candidate.get("incubation_budget") or {}).get("track") or "observe_incubation")
         return {
@@ -115,7 +114,7 @@ async def test_submit_real_budgeter_prioritizes_formal_ready_observe_first_candi
             },
         }
 
-    monkeypatch.setattr(StrategySubmitter, "_submit_one", _submit_one)
+    monkeypatch.setattr(SubmissionCoordinator, "execute", _submit_one)
 
     high_score_observe_only = _runtime_ready_candidate("submit-budget-high-score", observe_first=True)
     high_score_observe_only.update(
@@ -171,7 +170,6 @@ async def test_submit_real_budgeter_prioritizes_formal_ready_observe_first_candi
 
 @pytest.mark.asyncio
 async def test_submit_reconciles_budget_summary_with_final_formal_lane(monkeypatch) -> None:
-    from strategy_factory.application._submitter_actions import runner as submitter_runner
     from strategy_factory.application.submitter import StrategySubmitter
 
     captured_candidates: list[dict[str, Any]] = []
@@ -194,7 +192,7 @@ async def test_submit_reconciles_budget_summary_with_final_formal_lane(monkeypat
             },
         }
 
-    async def _submit_one(self, candidate: dict[str, Any], snapshot: dict[str, Any], db: Any, *, read_only: bool = False):
+    async def _submit_one(self, candidate: dict[str, Any], snapshot: dict[str, Any], *, read_only: bool = False):
         captured_candidates.append(dict(candidate))
         return {
             "created_total": True,
@@ -212,11 +210,11 @@ async def test_submit_reconciles_budget_summary_with_final_formal_lane(monkeypat
         }
 
     monkeypatch.setattr(
-        submitter_runner.IncubationBudgeter,
+        IncubationBudgeter,
         "plan",
         staticmethod(_fake_budget_plan),
     )
-    monkeypatch.setattr(StrategySubmitter, "_submit_one", _submit_one)
+    monkeypatch.setattr(SubmissionCoordinator, "execute", _submit_one)
 
     candidate = _runtime_ready_candidate("submit-budget-reconcile", observe_first=False)
     result = await StrategySubmitter().submit(
@@ -237,7 +235,6 @@ async def test_submit_reconciles_budget_summary_with_final_formal_lane(monkeypat
 
 @pytest.mark.asyncio
 async def test_submit_preserves_deferred_budget_for_observe_first_candidate(monkeypatch) -> None:
-    from strategy_factory.application._submitter_actions import runner as submitter_runner
     from strategy_factory.application.submitter import StrategySubmitter
 
     captured_candidates: list[dict[str, Any]] = []
@@ -262,7 +259,7 @@ async def test_submit_preserves_deferred_budget_for_observe_first_candidate(monk
             },
         }
 
-    async def _submit_one(self, candidate: dict[str, Any], snapshot: dict[str, Any], db: Any, *, read_only: bool = False):
+    async def _submit_one(self, candidate: dict[str, Any], snapshot: dict[str, Any], *, read_only: bool = False):
         captured_candidates.append(dict(candidate))
         return {
             "created_total": True,
@@ -279,11 +276,11 @@ async def test_submit_preserves_deferred_budget_for_observe_first_candidate(monk
         }
 
     monkeypatch.setattr(
-        submitter_runner.IncubationBudgeter,
+        IncubationBudgeter,
         "plan",
         staticmethod(_fake_budget_plan),
     )
-    monkeypatch.setattr(StrategySubmitter, "_submit_one", _submit_one)
+    monkeypatch.setattr(SubmissionCoordinator, "execute", _submit_one)
 
     candidate = _runtime_ready_candidate("submit-budget-deferred-observe-first", observe_first=True)
     result = await StrategySubmitter().submit(
@@ -300,7 +297,6 @@ async def test_submit_preserves_deferred_budget_for_observe_first_candidate(monk
 
 @pytest.mark.asyncio
 async def test_submit_planned_deferred_overrides_existing_observe_budget(monkeypatch) -> None:
-    from strategy_factory.application._submitter_actions import runner as submitter_runner
     from strategy_factory.application.submitter import StrategySubmitter
 
     captured_candidates: list[dict[str, Any]] = []
@@ -325,7 +321,7 @@ async def test_submit_planned_deferred_overrides_existing_observe_budget(monkeyp
             },
         }
 
-    async def _submit_one(self, candidate: dict[str, Any], snapshot: dict[str, Any], db: Any, *, read_only: bool = False):
+    async def _submit_one(self, candidate: dict[str, Any], snapshot: dict[str, Any], *, read_only: bool = False):
         captured_candidates.append(dict(candidate))
         return {
             "created_total": True,
@@ -342,11 +338,11 @@ async def test_submit_planned_deferred_overrides_existing_observe_budget(monkeyp
         }
 
     monkeypatch.setattr(
-        submitter_runner.IncubationBudgeter,
+        IncubationBudgeter,
         "plan",
         staticmethod(_fake_budget_plan),
     )
-    monkeypatch.setattr(StrategySubmitter, "_submit_one", _submit_one)
+    monkeypatch.setattr(SubmissionCoordinator, "execute", _submit_one)
 
     candidate = _runtime_ready_candidate("submit-budget-existing-observe", observe_first=False)
     candidate["incubation_budget"] = {"track": "observe_incubation", "budget_tier": "micro"}
@@ -365,7 +361,6 @@ async def test_submit_planned_deferred_overrides_existing_observe_budget(monkeyp
 
 @pytest.mark.asyncio
 async def test_submit_one_auto_promotes_deferred_strict_ready_candidate_to_formal(monkeypatch) -> None:
-    from strategy_factory.application._submitter_actions import runner as submitter_runner
     from strategy_factory.application.submitter import StrategySubmitter
 
     monkeypatch.delenv("STRATEGY_FACTORY_GATE3_RECORD_ONLY_ENABLED", raising=False)
@@ -459,14 +454,12 @@ async def test_submit_one_auto_promotes_deferred_strict_ready_candidate_to_forma
             "metadata": {"audit": {"backend_used": "test"}},
         }
 
-    monkeypatch.setattr(submitter_runner, "_local_run_submission_quality_gate", _gate3_strict_ready)
-    monkeypatch.setattr(submitter_runner, "_local_update_strategy_status", _status_update)
-    monkeypatch.setattr(
-        "strategy_factory.application.services.lifecycle_coordinator.build_strategy_vector_profile",
-        _vector_profile,
-    )
+    monkeypatch.setattr(submission_gate, "run_submission_quality_gate", _gate3_strict_ready)
+    monkeypatch.setattr(utils, "_update_strategy_status", _status_update)
+    from strategy_factory.api.runtime import RuntimeProviders
 
     submitter = StrategySubmitter(
+        providers=RuntimeProviders(strategy_vector_profile_builder=_vector_profile),
         validation_gateway=_Gateway(),
         risk_gateway=_Gateway(),
         incubation_gateway=_IncubationGateway(),
@@ -525,7 +518,6 @@ async def test_submit_one_auto_promotes_deferred_strict_ready_candidate_to_forma
 
 @pytest.mark.asyncio
 async def test_default_observe_handoff_creates_paper_account_and_quality_summary(monkeypatch) -> None:
-    from strategy_factory.application._submitter_actions import runner as submitter_runner
     from strategy_factory.application.submitter import StrategySubmitter
 
     monkeypatch.delenv("STRATEGY_FACTORY_GATE3_RECORD_ONLY_ENABLED", raising=False)
@@ -611,8 +603,8 @@ async def test_default_observe_handoff_creates_paper_account_and_quality_summary
         db.status_updates.append((strategy_id, status))
         return {"strategy_id": strategy_id, "status": status}
 
-    monkeypatch.setattr(submitter_runner, "_local_run_submission_quality_gate", _gate3_audit_failure)
-    monkeypatch.setattr(submitter_runner, "_local_update_strategy_status", _status_update)
+    monkeypatch.setattr(submission_gate, "run_submission_quality_gate", _gate3_audit_failure)
+    monkeypatch.setattr(utils, "_update_strategy_status", _status_update)
 
     incubation_gateway = _IncubationGateway()
     submitter = StrategySubmitter(
@@ -696,7 +688,6 @@ async def test_default_observe_handoff_creates_paper_account_and_quality_summary
 
 @pytest.mark.asyncio
 async def test_submit_one_persists_gate_runtime_context_into_strategy_and_quality_summary(monkeypatch) -> None:
-    from strategy_factory.application._submitter_actions import runner as submitter_runner
     from strategy_factory.application.submitter import StrategySubmitter
 
     monkeypatch.delenv("STRATEGY_FACTORY_GATE3_RECORD_ONLY_ENABLED", raising=False)
@@ -798,8 +789,8 @@ async def test_submit_one_persists_gate_runtime_context_into_strategy_and_qualit
         db.status_updates.append((strategy_id, status))
         return {"strategy_id": strategy_id, "status": status}
 
-    monkeypatch.setattr(submitter_runner, "_local_run_submission_quality_gate", _gate3_pass_with_runtime_blockers)
-    monkeypatch.setattr(submitter_runner, "_local_update_strategy_status", _status_update)
+    monkeypatch.setattr(submission_gate, "run_submission_quality_gate", _gate3_pass_with_runtime_blockers)
+    monkeypatch.setattr(utils, "_update_strategy_status", _status_update)
 
     incubation_gateway = _IncubationGateway()
     submitter = StrategySubmitter(
@@ -893,7 +884,6 @@ async def test_submit_one_persists_gate_runtime_context_into_strategy_and_qualit
 async def test_submit_one_persists_runtime_structural_contract_fields(monkeypatch) -> None:
     """P0-a: candidate 携带的 runtime 语义/结构字段必须落到 strategies.params,
     否则 reviewer 重算时读空退化成 missing_executable_contract / price_proxy_runtime。"""
-    from strategy_factory.application._submitter_actions import runner as submitter_runner
     from strategy_factory.application.submitter import StrategySubmitter
 
     monkeypatch.delenv("STRATEGY_FACTORY_GATE3_RECORD_ONLY_ENABLED", raising=False)
@@ -963,8 +953,8 @@ async def test_submit_one_persists_runtime_structural_contract_fields(monkeypatc
     async def _status_update(db: _DB, strategy_id: str, status: str, **_kwargs: Any) -> dict[str, Any]:
         return {"strategy_id": strategy_id, "status": status}
 
-    monkeypatch.setattr(submitter_runner, "_local_run_submission_quality_gate", _gate3_pass)
-    monkeypatch.setattr(submitter_runner, "_local_update_strategy_status", _status_update)
+    monkeypatch.setattr(submission_gate, "run_submission_quality_gate", _gate3_pass)
+    monkeypatch.setattr(utils, "_update_strategy_status", _status_update)
 
     submitter = StrategySubmitter(
         validation_gateway=_Gateway(),

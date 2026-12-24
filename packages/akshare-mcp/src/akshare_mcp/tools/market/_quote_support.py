@@ -4,7 +4,7 @@ import asyncio
 import requests
 from datetime import datetime
 from typing import Optional
-from ..market.helpers import (
+from akshare_mcp.services.market.spot import (
     normalize_code, safe_float, safe_int, pick_value, parse_numeric,
     get_spot_indexed as _get_spot_indexed,
     get_index_spot_indexed as _get_index_spot_indexed,
@@ -20,7 +20,7 @@ from ...core.validators import validate_quote
 from ...data_source import data_source
 from ...storage import get_db, run_with_db_cleanup
 from ...utils import safe_stderr_print
-from ..data_quality import build_quality_meta, infer_missing_fields, normalize_reason_list
+from akshare_mcp.services.market.data_quality import build_quality_meta, infer_missing_fields, normalize_reason_list
 from ...services.background_tasks import track_background_task
 import pandas as pd
 import logging

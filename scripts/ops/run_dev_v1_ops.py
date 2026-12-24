@@ -35,8 +35,8 @@ import asyncio
 import io
 import json
 import os
-import sqlite3
 import subprocess
+import logging
 import sys
 import time
 from collections import Counter
@@ -48,12 +48,11 @@ SCRIPTS_DIR = ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _integration_paths import default_sqlite_path, ensure_runtime_dirs, runtime_home
-import logging
+from _integration_paths import default_sqlite_path, project_path, runtime_path  # noqa: E402
+from diagnostics._readonly import open_readonly  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
-ensure_runtime_dirs()
 DB_PATH = default_sqlite_path()
 
 
@@ -97,6 +96,8 @@ _configure_stdio_utf8()
 
 def _load_dotenv() -> None:
     """从 .env 加载环境变量(setdefault 模式)."""
+    if os.getenv("AIASK_LOAD_PROJECT_ENV", "1").strip().lower() in {"0", "false", "off", "no"}:
+        return
     env_path = ROOT / ".env"
     if not env_path.exists():
         return
@@ -161,7 +162,7 @@ def cmd_status(args: argparse.Namespace) -> int:
             marker = " ← P0 ON"
         elif key == "INCUBATION_FACTORY_PAPER_INTAKE_ENABLED" and val == "1":
             marker = " ← P1 ON"
-        elif key == "STRATEGY_LLM_MAX_CONCURRENCY" and val and int(val) >= 5:
+        elif key == "STRATEGY_LLM_MAX_CONCURRENCY" and val.isdecimal() and int(val) >= 5:
             marker = " ← 已加速"
         print(f"  {label:<30} {key} = {val!r}{marker}")
 
@@ -170,99 +171,99 @@ def cmd_status(args: argparse.Namespace) -> int:
         print(f"\n[2] DB 状态: ❌ 数据库不存在 ({DB_PATH})")
         return 1
 
-    con = sqlite3.connect(str(DB_PATH))
-    cur = con.cursor()
+    with open_readonly(DB_PATH) as con:
+        cur = con.cursor()
 
-    # 2.1 strategies
-    print("\n[2] strategies 表 status 分布")
-    print("-" * 70)
-    cur.execute("SELECT status, COUNT(*) FROM strategies GROUP BY status ORDER BY COUNT(*) DESC")
-    for status, cnt in cur.fetchall():
-        print(f"  {status!r:<25} {cnt}")
+        # 2.1 strategies
+        print("\n[2] strategies 表 status 分布")
+        print("-" * 70)
+        cur.execute("SELECT status, COUNT(*) FROM strategies GROUP BY status ORDER BY COUNT(*) DESC")
+        for status, cnt in cur.fetchall():
+            print(f"  {status!r:<25} {cnt}")
 
-    # 2.2 strategy_incubation_accounts
-    print("\n[3] 孵化账户(stage 分布)")
-    print("-" * 70)
-    try:
-        cur.execute(
-            "SELECT stage, COUNT(*) FROM strategy_incubation_accounts "
-            "WHERE status='active' GROUP BY stage ORDER BY stage"
-        )
-        rows = cur.fetchall()
-        if not rows:
-            print("  (无 active 账户)")
-        else:
-            for stage, cnt in rows:
-                marker = ""
-                if stage == "paper":
-                    marker = " ← P0 解封产物 ★"
-                elif stage == "warmup":
-                    marker = " ← 热身阶段(可能含已升级 paper)"
-                elif stage == "candidate":
-                    marker = " ← 正式候选"
-                elif stage == "listed":
-                    marker = " ← 已上线"
-                print(f"  stage='{stage}'    count={cnt}{marker}")
-    except Exception as exc:
-        print(f"  错误: {exc}")
-
-    # 2.3 quality_reports lane
-    print("\n[4] quality_reports submission_lane 分布(P0 触发证据)")
-    print("-" * 70)
-    cur.execute("SELECT id, summary FROM strategy_quality_reports ORDER BY id")
-    lanes: Counter = Counter()
-    for rid, sj in cur.fetchall():
+        # 2.2 strategy_incubation_accounts
+        print("\n[3] 孵化账户(stage 分布)")
+        print("-" * 70)
         try:
-            sm = json.loads(sj) if sj else {}
-        except Exception as _swallowed:
-            logger.warning("scripts/ops/run_dev_v1_ops.py:212: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-            continue
-        lane = str(sm.get("submission_lane") or "")
-        lanes[lane] += 1
-    for lane, cnt in lanes.most_common():
-        marker = ""
-        if lane == "observe_incubation":
-            marker = " ★ P0 路径"
-        elif lane == "deferred_submission":
-            marker = " ← 老逻辑 D 级"
-        print(f"  {lane!r:<30} {cnt}{marker}")
+            cur.execute(
+                "SELECT stage, COUNT(*) FROM strategy_incubation_accounts "
+                "WHERE status='active' GROUP BY stage ORDER BY stage"
+            )
+            rows = cur.fetchall()
+            if not rows:
+                print("  (无 active 账户)")
+            else:
+                for stage, cnt in rows:
+                    marker = ""
+                    if stage == "paper":
+                        marker = " ← P0 解封产物 ★"
+                    elif stage == "warmup":
+                        marker = " ← 热身阶段(可能含已升级 paper)"
+                    elif stage == "candidate":
+                        marker = " ← 正式候选"
+                    elif stage == "listed":
+                        marker = " ← 已上线"
+                    print(f"  stage='{stage}'    count={cnt}{marker}")
+        except Exception as exc:
+            print(f"  错误: {exc}")
 
-    # 2.4 P1 事件
-    print("\n[5] strategy_domain_events 中 incubation* 事件(P1 触发证据)")
-    print("-" * 70)
-    try:
-        cur.execute(
-            "SELECT event_type, COUNT(*) FROM strategy_domain_events "
-            "WHERE event_type LIKE 'incubation%' GROUP BY event_type "
-            "ORDER BY COUNT(*) DESC"
-        )
-        for etype, cnt in cur.fetchall():
+        # 2.3 quality_reports lane
+        print("\n[4] quality_reports submission_lane 分布(P0 触发证据)")
+        print("-" * 70)
+        cur.execute("SELECT id, summary FROM strategy_quality_reports ORDER BY id")
+        lanes: Counter = Counter()
+        for rid, sj in cur.fetchall():
+            try:
+                sm = json.loads(sj) if sj else {}
+                if not isinstance(sm, dict):
+                    raise ValueError("expected JSON object in quality report")
+            except Exception as _swallowed:
+                logger.warning("scripts/ops/run_dev_v1_ops.py:212: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                continue
+            lane = str(sm.get("submission_lane") or "")
+            lanes[lane] += 1
+        for lane, cnt in lanes.most_common():
             marker = ""
-            if etype == "incubation_factory.paper_observation_recognized":
-                marker = " ★ P1 路径"
-            print(f"  {etype:<70} {cnt}{marker}")
-    except Exception as exc:
-        print(f"  错误: {exc}")
+            if lane == "observe_incubation":
+                marker = " ★ P0 路径"
+            elif lane == "deferred_submission":
+                marker = " ← 老逻辑 D 级"
+            print(f"  {lane!r:<30} {cnt}{marker}")
 
-    # 2.5 备份文件
-    print("\n[6] 备份文件")
-    print("-" * 70)
-    for bak in [".env.pre_dev_v1.bak", ".env.pre_density_boost.bak"]:
-        p = ROOT / bak
-        if p.exists():
-            size_kb = p.stat().st_size / 1024
-            print(f"  ✅ {bak}  ({size_kb:.1f} KB)")
+        # 2.4 P1 事件
+        print("\n[5] strategy_domain_events 中 incubation* 事件(P1 触发证据)")
+        print("-" * 70)
+        try:
+            cur.execute(
+                "SELECT event_type, COUNT(*) FROM strategy_domain_events "
+                "WHERE event_type LIKE 'incubation%' GROUP BY event_type "
+                "ORDER BY COUNT(*) DESC"
+            )
+            for etype, cnt in cur.fetchall():
+                marker = ""
+                if etype == "incubation_factory.paper_observation_recognized":
+                    marker = " ★ P1 路径"
+                print(f"  {etype:<70} {cnt}{marker}")
+        except Exception as exc:
+            print(f"  错误: {exc}")
+
+        # 2.5 备份文件
+        print("\n[6] 备份文件")
+        print("-" * 70)
+        for bak in [".env.pre_dev_v1.bak", ".env.pre_density_boost.bak"]:
+            p = ROOT / bak
+            if p.exists():
+                size_kb = p.stat().st_size / 1024
+                print(f"  ✅ {bak}  ({size_kb:.1f} KB)")
+            else:
+                print(f"  ⚠️ {bak}  (不存在)")
+
+        db_bak = runtime_path("data", "db", "akshare_mcp.pre_dev_v1.bak")
+        if db_bak.exists():
+            size_gb = db_bak.stat().st_size / 1024 / 1024 / 1024
+            print(f"  ✅ {db_bak}  ({size_gb:.2f} GB)")
         else:
-            print(f"  ⚠️ {bak}  (不存在)")
-
-    db_bak = ROOT / "data" / "db" / "akshare_mcp.pre_dev_v1.bak"
-    if db_bak.exists():
-        size_gb = db_bak.stat().st_size / 1024 / 1024 / 1024
-        print(f"  ✅ data/db/akshare_mcp.pre_dev_v1.bak  ({size_gb:.2f} GB)")
-    else:
-        print(f"  ⚠️ data/db/akshare_mcp.pre_dev_v1.bak  (不存在)")
-
-    con.close()
+            print(f"  ⚠️ {db_bak}  (不存在)")
     print("\n" + "═" * 70)
     return 0
 
@@ -278,7 +279,7 @@ async def _verify_async() -> int:
     # 1. toggle 解析
     print("\n[1] Toggle 解析(从 .env)")
     print("-" * 70)
-    from strategy_factory.application._runtime_toggles import (
+    from strategy_factory.api.runtime import (
         observe_d_grade_enabled, paper_intake_enabled, paper_intake_batch_limit,
     )
     p0 = observe_d_grade_enabled()
@@ -292,22 +293,37 @@ async def _verify_async() -> int:
     # 2. P0 路径(toggle ON)
     print("\n[2] P0 路径(D 级 + Gate-passed 候选 ON 时)")
     print("-" * 70)
-    from strategy_factory.application.submitter import StrategySubmitter
+    from strategy_factory.api.quality_reporting import preview_candidate_admission
+    from strategy_factory.api.semantic_contract import freeze_trade_prediction_contract
+
+    prediction = freeze_trade_prediction_contract({
+        "strategy_id": "ops_verify_001", "stock_code": "600000",
+        "prediction_as_of": "2026-06-05T09:30:00+08:00", "target_trading_date": "2026-06-08",
+        "direction": "up", "confidence": 0.71, "horizon": "next_day", "evidence_refs": ["fixture"],
+    })
     mock_strategy = {
-        "id": "ops_verify_001", "strategy_type": "momentum", "strategy_type_registered": True,
-        "execution_semantic_match": True, "semantic_runtime_match": True,
-        "runtime_family_data_source": "tdx", "runtime_playbook": {"version": "1.0"},
-        "execution_readiness_tier": "tier_a",
+        "id": "ops_verify_001", "strategy_type": "volatility_breakout", "target_symbols": ["600000"],
+        "params": {
+            "trade_prediction_contract": prediction["contract"],
+            "trade_prediction_contract_status": prediction["status"],
+            "trade_prediction_contract_hash": prediction["contract_hash"],
+        },
     }
-    mock_gate = {"passed": True, "validation_grade": "D", "post_cost_sharpe": 0.55}
-    ctx = StrategySubmitter._runtime_bootstrap_context(mock_gate, candidate=mock_strategy)
+    mock_gate = {
+        "passed": True, "validation_grade": "D", "research_candidate_ready": True,
+        "live_candidate_ready": False, "strict_incubation_ready": False,
+    }
+    ctx = preview_candidate_admission(mock_gate, candidate=mock_strategy)
     eligible = ctx.get("runtime_bootstrap_eligible")
     reason = ctx.get("runtime_bootstrap_reason")
     tier = ctx.get("runtime_bootstrap_budget_tier")
     print(f"  eligible:    {eligible} (期望 True)")
     print(f"  reason:      {reason!r} (期望 'd_grade_observe_only_micro_budget')")
     print(f"  budget_tier: {tier!r} (期望 'micro')")
-    step2 = (eligible is True and reason == "d_grade_observe_only_micro_budget" and tier == "micro")
+    step2 = (
+        eligible is True and reason == "d_grade_observe_only_micro_budget" and tier == "micro"
+        and ctx.get("formal_track_eligible") is False and ctx.get("admission_decision") == "observe_only"
+    )
 
     # 3. P0 路径(toggle OFF 对照)
     print("\n[3] P0 路径(toggle OFF 对照,验证老行为)")
@@ -315,7 +331,7 @@ async def _verify_async() -> int:
     old_p0 = os.environ.get("STRATEGY_FACTORY_OBSERVE_D_GRADE_ENABLED")
     os.environ["STRATEGY_FACTORY_OBSERVE_D_GRADE_ENABLED"] = "0"
     try:
-        ctx_off = StrategySubmitter._runtime_bootstrap_context(mock_gate, candidate=mock_strategy)
+        ctx_off = preview_candidate_admission(mock_gate, candidate=mock_strategy)
         eligible_off = ctx_off.get("runtime_bootstrap_eligible")
         reason_off = ctx_off.get("runtime_bootstrap_reason")
         print(f"  eligible(off):    {eligible_off} (期望 False)")
@@ -339,20 +355,29 @@ async def _verify_async() -> int:
 
     class _MockDBNoMethod: ...
 
-    res_off = await intake._list_paper_observation_strategies(_MockDBNoMethod())
     res_on_no_method = await intake._list_paper_observation_strategies(_MockDBNoMethod())
     res_on_with_method = await intake._list_paper_observation_strategies(_MockDB())
     print(f"  ON + 无方法:  返回 {len(res_on_no_method)} 条 (期望 0,降级)")
     print(f"  ON + 有方法:  返回 {len(res_on_with_method)} 条 (期望 1)")
-    step4 = (len(res_on_no_method) == 0 and len(res_on_with_method) == 1)
+    old_p1 = os.environ.get("INCUBATION_FACTORY_PAPER_INTAKE_ENABLED")
+    os.environ["INCUBATION_FACTORY_PAPER_INTAKE_ENABLED"] = "0"
+    try:
+        res_off = await intake._list_paper_observation_strategies(_MockDB())
+    finally:
+        if old_p1 is None:
+            os.environ.pop("INCUBATION_FACTORY_PAPER_INTAKE_ENABLED", None)
+        else:
+            os.environ["INCUBATION_FACTORY_PAPER_INTAKE_ENABLED"] = old_p1
+    print(f"  OFF + 有方法: 返回 {len(res_off)} 条 (期望 0)")
+    step4 = not res_on_no_method and len(res_on_with_method) == 1 and not res_off
 
     # 5. P1 runner 路径
-    print("\n[5] P1 路径(IncubationFactoryRunner._list_paper_observation)")
+    print("\n[5] P1 路径(IncubationCohortService.paper)")
     print("-" * 70)
     from akshare_mcp.services.incubation_factory.runner import IncubationFactoryRunner
     runner = IncubationFactoryRunner(dry_run=True)
-    res_runner = await runner._list_paper_observation(_MockDB())
-    print(f"  runner._list_paper_observation: 返回 {len(res_runner)} 条 (期望 1)")
+    res_runner = await runner.as_incubation_support().cohorts.paper(_MockDB())
+    print(f"  runner.as_incubation_support().cohorts.paper: 返回 {len(res_runner)} 条 (期望 1)")
     step5 = (len(res_runner) == 1)
 
     print("\n[总判定]")
@@ -366,7 +391,7 @@ async def _verify_async() -> int:
     all_pass = all([step1, step2, step3, step4, step5])
     if all_pass:
         print("\n  🎉 端到端 5 步验证全部 PASS")
-        print("     P0/P1 toggle 链路完整,只待生产 cycle 自然触发")
+        print("     本次只验证开关与模拟查询，不代表真实工厂的运行结果。")
         return 0
     else:
         print("\n  ❌ 部分步骤失败,需排查")
@@ -384,11 +409,11 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 def cmd_cycle(args: argparse.Namespace) -> int:
     _box(f"运行 strategy_factory cycle (timeout {args.timeout}s)")
-    log_dir = ROOT / "data" / "logs" / "dev_v1_ops"
+    log_dir = runtime_path("logs", "dev_v1_ops")
     log_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    log_file = log_dir / f"cycle_{ts}.log"
-    err_file = log_dir / f"cycle_{ts}.err.log"
+    log_file = project_path(log_dir / f"cycle_{ts}.log")
+    err_file = project_path(log_dir / f"cycle_{ts}.err.log")
 
     print(f"\n  log:  {log_file}")
     print(f"  err:  {err_file}")
@@ -453,29 +478,28 @@ async def _intake_async(timeout: int) -> int:
     print(f"  paper_intake_batch_limit: {paper_intake_batch_limit()}")
 
     # pre 快照
-    con = sqlite3.connect(str(DB_PATH))
-    cur = con.cursor()
-    cur.execute(
-        "SELECT COUNT(*) FROM strategy_incubation_accounts WHERE status='active' AND stage='paper'"
-    )
-    pre_paper = cur.fetchone()[0]
-    cur.execute(
-        "SELECT COUNT(*) FROM strategy_domain_events "
-        "WHERE event_type='incubation_factory.paper_observation_recognized'"
-    )
-    pre_event = cur.fetchone()[0]
-    cur.execute("SELECT MAX(id) FROM strategy_domain_events")
-    pre_max_eid = cur.fetchone()[0] or 0
-    con.close()
+    with open_readonly(DB_PATH) as con:
+        cur = con.cursor()
+        cur.execute(
+            "SELECT COUNT(*) FROM strategy_incubation_accounts WHERE status='active' AND stage='paper'"
+        )
+        pre_paper = cur.fetchone()[0]
+        cur.execute(
+            "SELECT COUNT(*) FROM strategy_domain_events "
+            "WHERE event_type='incubation_factory.paper_observation_recognized'"
+        )
+        pre_event = cur.fetchone()[0]
+        cur.execute("SELECT MAX(id) FROM strategy_domain_events")
+        pre_max_eid = cur.fetchone()[0] or 0
 
-    print(f"\n[2] Pre snapshot")
+    print("\n[2] Pre snapshot")
     print(f"  paper accounts:                                    {pre_paper}")
     print(f"  incubation_factory.paper_observation_recognized:   {pre_event}")
 
     # 跑
     from akshare_mcp.services.incubation_factory import IncubationFactoryRunner
     runner = IncubationFactoryRunner(dry_run=False, auto_apply_review=True)
-    print(f"\n[3] 启动 IncubationFactoryRunner.run_once()")
+    print("\n[3] 启动 IncubationFactoryRunner.run_once()")
     start = time.monotonic()
     try:
         result = await asyncio.wait_for(runner.run_once(), timeout=timeout)
@@ -487,7 +511,7 @@ async def _intake_async(timeout: int) -> int:
 
         intake = result.get("intake") or {}
         poi = intake.get("paper_observation_intake") or {}
-        print(f"\n  [Phase 1: Intake]")
+        print("\n  [Phase 1: Intake]")
         print(f"    scanned:      {intake.get('scanned')}")
         print(f"    accepted:     {intake.get('accepted')}")
         print(f"    paper.scanned:    {poi.get('scanned')}")
@@ -495,7 +519,7 @@ async def _intake_async(timeout: int) -> int:
         print(f"    paper.strategy_ids: {poi.get('strategy_ids')}")
 
         verification = result.get("verification") or {}
-        print(f"\n  [Phase 2+3: Verification]")
+        print("\n  [Phase 2+3: Verification]")
         for k in ("total", "incubating_count", "paper_count", "metrics_recorded",
                   "verification_errors", "signals_generated_total"):
             if k in verification:
@@ -510,52 +534,51 @@ async def _intake_async(timeout: int) -> int:
         return 3
 
     # post 快照
-    con = sqlite3.connect(str(DB_PATH))
-    cur = con.cursor()
-    cur.execute(
-        "SELECT COUNT(*) FROM strategy_incubation_accounts WHERE status='active' AND stage='paper'"
-    )
-    post_paper = cur.fetchone()[0]
-    cur.execute(
-        "SELECT COUNT(*) FROM strategy_domain_events "
-        "WHERE event_type='incubation_factory.paper_observation_recognized'"
-    )
-    post_event = cur.fetchone()[0]
-
-    print(f"\n[5] Post snapshot Δ")
-    print(f"  paper accounts:                                  {pre_paper} → {post_paper} (Δ {post_paper - pre_paper:+d})")
-    print(f"  paper_observation_recognized 事件:               {pre_event} → {post_event} (Δ {post_event - pre_event:+d})")
-
-    # 新事件明细
-    if post_event > pre_event:
+    with open_readonly(DB_PATH) as con:
+        cur = con.cursor()
         cur.execute(
-            "SELECT id, strategy_id, payload, created_at FROM strategy_domain_events "
-            "WHERE event_type='incubation_factory.paper_observation_recognized' AND id > ? "
-            "ORDER BY id",
-            (pre_max_eid,)
+            "SELECT COUNT(*) FROM strategy_incubation_accounts WHERE status='active' AND stage='paper'"
         )
-        print(f"\n  ★ 新增 paper_observation_recognized 事件:")
-        for eid, sid, pl_json, ts in cur.fetchall():
-            print(f"    event {eid} | strategy={sid} | {ts}")
-            try:
-                pl = json.loads(pl_json) if pl_json else {}
-                for k, v in pl.items():
-                    print(f"           {k}: {v}")
-            except Exception as _swallowed:
-                logger.warning("scripts/ops/run_dev_v1_ops.py:538: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-                pass
-    con.close()
+        post_paper = cur.fetchone()[0]
+        cur.execute(
+            "SELECT COUNT(*) FROM strategy_domain_events "
+            "WHERE event_type='incubation_factory.paper_observation_recognized'"
+        )
+        post_event = cur.fetchone()[0]
+
+        print("\n[5] Post snapshot Δ")
+        print(f"  paper accounts:                                  {pre_paper} → {post_paper} (Δ {post_paper - pre_paper:+d})")
+        print(f"  paper_observation_recognized 事件:               {pre_event} → {post_event} (Δ {post_event - pre_event:+d})")
+
+        # 新事件明细
+        if post_event > pre_event:
+            cur.execute(
+                "SELECT id, strategy_id, payload, created_at FROM strategy_domain_events "
+                "WHERE event_type='incubation_factory.paper_observation_recognized' AND id > ? "
+                "ORDER BY id",
+                (pre_max_eid,)
+            )
+            print("\n  ★ 新增 paper_observation_recognized 事件:")
+            for eid, sid, pl_json, ts in cur.fetchall():
+                print(f"    event {eid} | strategy={sid} | {ts}")
+                try:
+                    pl = json.loads(pl_json) if pl_json else {}
+                    for k, v in pl.items():
+                        print(f"           {k}: {v}")
+                except Exception as _swallowed:
+                    logger.warning("scripts/ops/run_dev_v1_ops.py:538: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    pass
 
     delta = post_event - pre_event
     if delta > 0:
         print(f"\n  🎉 P1 完整链路触发 — paper_observation_recognized +{delta}")
         return 0
     elif pre_paper == 0:
-        print(f"\n  🟡 当前无 paper 账户(P0 未触发或已被 IncubationFactoryRunner 推进)")
-        print(f"     先跑 'cycle' 命令产生新 paper 账户,再跑 'intake'")
+        print("\n  🟡 当前无 paper 账户(P0 未触发或已被 IncubationFactoryRunner 推进)")
+        print("     先跑 'cycle' 命令产生新 paper 账户,再跑 'intake'")
         return 0
     else:
-        print(f"\n  ⚠️ paper 账户存在但事件未增加,需排查")
+        print("\n  ⚠️ paper 账户存在但事件未增加,需排查")
         return 4
 
 
@@ -601,25 +624,25 @@ def cmd_rollback(args: argparse.Namespace) -> int:
         if not env_bak.exists():
             print(f"  ❌ {env_bak} 不存在,无法回滚 .env")
             return 1
-        env_path = ROOT / ".env"
+        env_path = project_path(ROOT / ".env")
         # 二次备份当前 .env 以防误操作
-        emergency = ROOT / f".env.before_rollback_{datetime.now():%Y%m%d_%H%M%S}.bak"
+        emergency = project_path(ROOT / f".env.before_rollback_{datetime.now():%Y%m%d_%H%M%S}.bak")
         env_path.replace(emergency)
         env_bak_content = env_bak.read_bytes()
         env_path.write_bytes(env_bak_content)
         print(f"  ✅ .env 已恢复(原 .env 备份到 {emergency.name})")
 
     if target in ("db", "all"):
-        db_bak = runtime_home() / "data" / "db" / "akshare_mcp.pre_dev_v1.bak"
+        db_bak = runtime_path("data", "db", "akshare_mcp.pre_dev_v1.bak")
         if not db_bak.exists():
             print(f"  ❌ {db_bak} 不存在,无法回滚 DB")
             return 1
         db_path = default_sqlite_path()
         if not args.force:
             print(f"  ⚠️ DB 回滚是不可逆操作!当前 DB 大小 = {db_path.stat().st_size / 1024 / 1024 / 1024:.2f} GB")
-            print(f"     请使用 --force 确认: python run_dev_v1_ops.py rollback --target db --force")
+            print("     请使用 --force 确认: python run_dev_v1_ops.py rollback --target db --force")
             return 2
-        emergency_db = runtime_home() / "data" / "db" / f"akshare_mcp.before_rollback_{datetime.now():%Y%m%d_%H%M%S}.bak"
+        emergency_db = runtime_path("data", "db", f"akshare_mcp.before_rollback_{datetime.now():%Y%m%d_%H%M%S}.bak")
         db_path.replace(emergency_db)
         # copy
         emergency_db_size = emergency_db.stat().st_size / 1024 / 1024 / 1024
@@ -628,7 +651,7 @@ def cmd_rollback(args: argparse.Namespace) -> int:
         with db_bak.open("rb") as src, db_path.open("wb") as dst:
             for chunk in iter(lambda: src.read(64 * 1024 * 1024), b""):
                 dst.write(chunk)
-        print(f"  ✅ DB 已恢复")
+        print("  ✅ DB 已恢复")
 
     print("\n  回滚完成。下一步:")
     print("  - 重启长期运行的策略工厂/孵化工厂进程,让新 .env 生效")
@@ -670,7 +693,7 @@ def cmd_check_toggles(args: argparse.Namespace) -> int:
         return 0
     else:
         print("\n  ⚠️ 部分 toggle 配置不符合 DEV-V1 推荐值")
-        print("     参考: docs/ops/DEV-V1-运维手册.md 第 §3 节")
+        print("     参考 docs/ops/scripts.md 和 env.example")
         return 1
 
 

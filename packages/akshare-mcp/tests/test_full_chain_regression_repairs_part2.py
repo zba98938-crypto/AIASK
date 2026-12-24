@@ -587,7 +587,7 @@ def test_data_quality_workflow_propagates_quality_gate_degraded():
 
 
 def test_order_book_quote_fallback_marks_depth_degraded(monkeypatch):
-    from akshare_mcp.tools.market import order_book
+    from akshare_mcp.services.market import order_book
 
     monkeypatch.setattr(
         order_book,

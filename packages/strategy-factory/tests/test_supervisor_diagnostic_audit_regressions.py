@@ -1,13 +1,13 @@
 """Check real subprocess supervision and read-only diagnostic connections."""
 
 import asyncio
+from contextlib import closing
 import importlib.util
 import json
 import os
 from pathlib import Path
 import sqlite3
 import sys
-from types import SimpleNamespace
 
 import pytest
 
@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def load_script(name):
-    spec = importlib.util.spec_from_file_location(f"audit_{name}", ROOT / "scripts/factories" / f"{name}.py")
+    spec = importlib.util.spec_from_file_location(f"audit_{name}", ROOT / "scripts/monitoring" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -24,12 +24,14 @@ def load_script(name):
 
 @pytest.mark.asyncio
 async def test_long_utf8_line_keeps_supervision_and_restart_alive(tmp_path, monkeypatch):
-    module = load_script("run_three_factories")
+    from strategy_factory.cli import supervisor as module
     stop = asyncio.Event()
     state = module.FactoryState(name="synthetic")
     body = "量" * 70000
+    child = tmp_path / "utf8_output.py"
+    child.write_text(f"print({body!r})\n", encoding="utf-8")
     spec = module.FactorySpec(
-        name="synthetic", command=(sys.executable, "-c", f"print({body!r})"), log_name="synthetic.log",
+        name="synthetic", command=(sys.executable, str(child)), log_name="synthetic.log",
     )
 
     async def finish_after_restart(event, _seconds):
@@ -50,7 +52,7 @@ async def test_long_utf8_line_keeps_supervision_and_restart_alive(tmp_path, monk
 
 @pytest.mark.asyncio
 async def test_supervisor_task_failure_stops_with_nonzero_verdict(tmp_path, monkeypatch):
-    module = load_script("run_three_factories")
+    from strategy_factory.cli import supervisor as module
     args = module.parse_args([
         "--python", sys.executable, "--log-dir", str(tmp_path), "--no-incubation",
         "--no-factor", "--no-event-ingest", "--heartbeat-interval", "0",
@@ -73,11 +75,13 @@ def test_diagnostics_selects_explicit_db_and_cannot_write(tmp_path, monkeypatch)
     selected = tmp_path / "selected.sqlite3"
     other = tmp_path / "configured.sqlite3"
     for path, value in [(selected, "selected"), (other, "wrong")]:
-        with sqlite3.connect(path) as conn:
+        with closing(sqlite3.connect(path)) as conn, conn:
             conn.execute("CREATE TABLE marker (value TEXT)")
             conn.execute("INSERT INTO marker VALUES (?)", (value,))
     before = selected.read_bytes()
-    monkeypatch.setattr(module, "get_settings", lambda: SimpleNamespace(sqlite_path=str(other)))
+    monkeypatch.setenv("AIASK_SQLITE_PATH", str(other))
+    monkeypatch.setenv("AKSHARE_MCP_SQLITE_PATH", str(other))
+    assert module.FactoryHealthDiagnostics().db_path == str(other)
     diagnostic = module.FactoryHealthDiagnostics(db_path=str(selected))
     assert diagnostic._connect_db()
     try:

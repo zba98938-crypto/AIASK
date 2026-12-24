@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from importlib import import_module
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..application.quality_reporting import (
     PROVISIONAL_MIN_STATISTICAL_CHECKS_PASSED,
@@ -16,6 +16,13 @@ from ..application.quality_reporting import (
     safe_metric_value,
 )
 
+from ..application.report_runners import _run_risk_report, _run_validation_report
+
+
+if TYPE_CHECKING:
+    from ..application.quality_gates import GateResult
+
+
 _QUALITY_GATE_EXPORTS = {
     "GateResult",
     "build_completed_gate_3_report",
@@ -27,6 +34,35 @@ _QUALITY_GATE_EXPORTS = {
     "run_gated_filter",
     "run_gated_submission_pipeline",
 }
+
+
+def preview_run_correction(
+    strategy: dict[str, Any],
+    profile: dict[str, Any],
+    gate: dict[str, Any],
+    *,
+    validation_report: dict[str, Any] | None = None,
+    backtest_metrics: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compute the submission correction fields without submitting a candidate."""
+    from ..application.submission_gate.correction import _inject_run_correction_metrics
+
+    return _inject_run_correction_metrics(
+        strategy, profile, gate, validation_report=validation_report, backtest_metrics=backtest_metrics,
+    )
+
+
+def preview_candidate_admission(gate: dict[str, Any], *, candidate: dict[str, Any]) -> dict[str, Any]:
+    """Evaluate the standard draft candidate decision without submitting it."""
+    from ..application.submission.plan import AdmissionPlan
+
+    return AdmissionPlan._resolve_submission_action_plan(
+        gate,
+        candidate=candidate,
+        refresh_existing=False,
+        existing_status="draft",
+        incubation_budget_track="formal_incubation",
+    )
 
 
 def _quality_gate_export(name: str) -> Any:
@@ -51,6 +87,9 @@ def finalize_gate_report(*args, **kwargs):
 
 
 def gate_0_structural(*args, **kwargs):
+    from ..runtime.composition import compatibility_providers
+    if "dsl_compiler" not in kwargs:
+        kwargs["dsl_compiler"] = compatibility_providers().strategy_dsl_compiler
     return _quality_gate_export("gate_0_structural")(*args, **kwargs)
 
 
@@ -59,10 +98,21 @@ async def gate_1_fast_screen(*args, **kwargs):
 
 
 async def run_gated_filter(*args, **kwargs):
+    from ..runtime.composition import compatibility_providers
+    if "dsl_compiler" not in kwargs:
+        kwargs["dsl_compiler"] = compatibility_providers().strategy_dsl_compiler
     return await _quality_gate_export("run_gated_filter")(*args, **kwargs)
 
 
 async def run_gated_submission_pipeline(*args, **kwargs):
+    from ..runtime.composition import compatibility_providers
+    from .runtime_components import StrategySubmitter
+
+    db = args[2] if len(args) > 2 else kwargs.get("db")
+    providers = compatibility_providers(db=db)
+    kwargs.setdefault("dsl_compiler", providers.strategy_dsl_compiler)
+    if kwargs.get("submitter") is None:
+        kwargs["submitter"] = StrategySubmitter(providers=providers)
     return await _quality_gate_export("run_gated_submission_pipeline")(*args, **kwargs)
 
 
@@ -76,20 +126,8 @@ async def build_strategy_panels(*args, **kwargs):
     return await _build_strategy_panels(*args, **kwargs)
 
 
-async def _run_validation_report(*args, **kwargs):
-    from ..application.panels import _run_validation_report as target
-
-    return await target(*args, **kwargs)
-
-
 async def run_validation_report(*args, **kwargs):
     return await _run_validation_report(*args, **kwargs)
-
-
-async def _run_risk_report(*args, **kwargs):
-    from ..application.panels import _run_risk_report as target
-
-    return await target(*args, **kwargs)
 
 
 async def run_risk_report(*args, **kwargs):
@@ -97,6 +135,8 @@ async def run_risk_report(*args, **kwargs):
 
 
 __all__ = [
+    "preview_candidate_admission",
+    "preview_run_correction",
     "GateResult",
     "PROVISIONAL_MIN_STATISTICAL_CHECKS_PASSED",
     "_build_strategy_panels",

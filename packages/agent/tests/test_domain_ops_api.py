@@ -396,7 +396,7 @@ def test_agent_web_search_uses_configured_search_source(tmp_path, monkeypatch) -
             },
         }
 
-    monkeypatch.setattr("aiask_agent.native_capabilities._json_request", fake_json_request)
+    monkeypatch.setattr("aiask_agent.capabilities.web_handlers._json_request", fake_json_request)
     result = client.post(
         "/v1/tools/agent_web_search",
         headers={"Authorization": "Bearer secret"},
@@ -663,7 +663,7 @@ def test_desktop_factor_factory_status_endpoint_uses_safe_facade(tmp_path, monke
             "secrets_redacted": True,
         }
 
-    monkeypatch.setattr("aiask_agent.server.factor_factory_status", fake_factor_status)
+    monkeypatch.setattr("aiask_agent.app.resources.factor_factory_status", fake_factor_status)
     client = _client(tmp_path, monkeypatch)
 
     response = client.get("/v1/research/factor-factory/status?limit=1")
@@ -797,7 +797,7 @@ def test_gateway_pairing_status_proxies_agent_tool_and_create_uses_intent(tmp_pa
             "meta": {"side_effect": {"level": "stateful" if arguments.get("action") == "create" else "read_only"}},
         }
 
-    monkeypatch.setattr("aiask_agent.app_route_callbacks.AppRouteCallbackFactory.full_tool_call", lambda self, request, tool_name, arguments: fake_call_tool(tool_name, arguments))
+    monkeypatch.setattr("aiask_agent.app.plugins.PluginGateway.full_tool_call", lambda self, request, tool_name, arguments: fake_call_tool(tool_name, arguments))
     client = _client(tmp_path, monkeypatch)
 
     status = client.get(
@@ -913,9 +913,9 @@ def test_skill_plugin_management_routes_create_intents_without_mutation(tmp_path
     def blocked_plugin_write(*args, **kwargs):
         raise AssertionError("plugin management must wait for ActionIntent confirmation")
 
-    monkeypatch.setattr("aiask_agent.native_skill_store.SkillStore.save", blocked_skill_write)
-    monkeypatch.setattr("aiask_agent.native_skill_store.SkillStore.set_enabled", blocked_skill_write)
-    monkeypatch.setattr("aiask_agent.native_skill_store.SkillStore.archive", blocked_skill_write)
+    monkeypatch.setattr("aiask_agent.capabilities.skill_store.SkillStore.save", blocked_skill_write)
+    monkeypatch.setattr("aiask_agent.capabilities.skill_store.SkillStore.set_enabled", blocked_skill_write)
+    monkeypatch.setattr("aiask_agent.capabilities.skill_store.SkillStore.archive", blocked_skill_write)
     monkeypatch.setattr("aiask_agent.plugin_runtime.NativePluginManager.update", blocked_plugin_write)
     monkeypatch.setattr("aiask_agent.plugin_runtime.NativePluginManager.set_enabled", blocked_plugin_write)
     client = _client(tmp_path, monkeypatch)
@@ -1245,7 +1245,7 @@ def test_gateway_pairing_redacts_tool_result_error_data_and_meta(tmp_path, monke
             "meta": {"debug": {"password": "gateway-meta-secret"}},
         }
 
-    monkeypatch.setattr("aiask_agent.app_route_callbacks.AppRouteCallbackFactory.full_tool_call", lambda self, request, tool_name, arguments: fake_call_tool(tool_name, arguments))
+    monkeypatch.setattr("aiask_agent.app.plugins.PluginGateway.full_tool_call", lambda self, request, tool_name, arguments: fake_call_tool(tool_name, arguments))
     client = _client(tmp_path, monkeypatch)
     response = client.get(
         "/v1/gateway/pairing?platform=feishu&user_id=user-1&session_id=sess-1",

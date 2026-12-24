@@ -4,10 +4,14 @@ version = "0.1.0"
 description = "AIASK financial agent runtime"
 requires-python = ">=3.12,<3.14"
 dependencies = [
+    "aiask-quant-core",
     "akshare-mcp",
     "strategy-factory",
+    "aiask-agent-reference",
     "openai==2.24.0",
     "mcp>=2.0,<3.0",
+    "httpx>=0.28,<0.29",
+    "httpx2>=2.10.0,<3",
     "pydantic==2.13.4",
     "fastapi==0.133.1",
     "starlette==1.0.1",
@@ -48,5 +52,7 @@ build-backend = "hatchling.build"
 packages = ["src/aiask_agent"]
 
 [tool.uv.sources]
+aiask-quant-core = { path = "../aiask-quant-core", editable = true }
 akshare-mcp = { path = "../akshare-mcp", editable = true }
 strategy-factory = { path = "../strategy-factory", editable = true }
+aiask-agent-reference = { path = "../reference-host", editable = true }

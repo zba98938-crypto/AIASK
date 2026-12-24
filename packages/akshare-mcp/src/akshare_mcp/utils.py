@@ -591,7 +591,7 @@ async def lookup_existing_stock_info_async(code: str) -> Optional[dict[str, Any]
         pass
 
     try:
-        from .tools.finance import get_stock_info as finance_get_stock_info
+        from akshare_mcp.services.market.finance import get_stock_info as finance_get_stock_info
 
         response = await asyncio.to_thread(finance_get_stock_info, normalized)
         payload = response.get("data") if isinstance(response, dict) and response.get("success") else None
@@ -610,7 +610,7 @@ def lookup_existing_stock_info_sync(code: str) -> Optional[dict[str, Any]]:
         return None
 
     try:
-        from .tools.finance import get_stock_info as finance_get_stock_info
+        from akshare_mcp.services.market.finance import get_stock_info as finance_get_stock_info
 
         response = finance_get_stock_info(normalized)
         payload = response.get("data") if isinstance(response, dict) and response.get("success") else None

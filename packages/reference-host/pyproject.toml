@@ -3,7 +3,7 @@ name = "aiask-agent-reference"
 version = "1.0.0"
 description = "Minimal host adapter reference implementation for AIASK."
 requires-python = ">=3.12,<3.14"
-dependencies = ["strategy-factory"]
+dependencies = ["aiask-quant-core", "strategy-factory", "aiask-skills"]
 
 [project.scripts]
 aiask-reference-host = "aiask_reference_host.host:main"
@@ -16,7 +16,10 @@ build-backend = "hatchling.build"
 packages = ["src/aiask_reference_host"]
 
 [tool.uv.sources]
+aiask-quant-core = { path = "../aiask-quant-core", editable = true }
 strategy-factory = { path = "../strategy-factory", editable = true }
+aiask-skills = { path = "../aiask-skills", editable = true }
 
 [tool.pytest.ini_options]
-pythonpath = ["src", "../strategy-factory/src", "../aiask-quant-core/src"]
+testpaths = ["tests"]
+pythonpath = ["src", "../strategy-factory/src", "../aiask-quant-core/src", "../aiask-skills/src"]

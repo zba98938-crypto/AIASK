@@ -1,30 +1,17 @@
 """Shared constants + helpers for db_sync script."""
 
 import os
-import sqlite3
-from datetime import date, datetime, timedelta
-from pathlib import Path
-from typing import Any
-
-PROJECT_ROOT = Path(__file__).parent.parent
-
 import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
 for _pkg in ('akshare-mcp', 'strategy-factory', 'aiask-quant-core'):
     _p = str(PROJECT_ROOT / 'packages' / _pkg / 'src')
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-PROJECT_ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(PROJECT_ROOT / "packages" / "akshare-mcp" / "src"))
-sys.path.insert(0, str(PROJECT_ROOT / "packages" / "strategy-factory" / "src"))
-
-from _integration_paths import default_sqlite_path, default_task_board_path, ensure_runtime_dirs
-
-ensure_runtime_dirs()
-DB_PATH = default_sqlite_path()
-os.environ["AKSHARE_MCP_SQLITE_PATH"] = str(DB_PATH)
-os.environ["AIASK_SQLITE_PATH"] = str(DB_PATH)
-os.environ["STRATEGY_FACTORY_TASK_BOARD_PATH"] = str(default_task_board_path())
+from aiask_quant_core.runtime_paths import resolve_sqlite_path
 
 # 加载 .env
 env_file = PROJECT_ROOT / ".env"
@@ -41,6 +28,8 @@ if env_file.exists() and not _env_discovery_off:
                 key, _, val = line.partition("=")
                 key = key.strip()
                 val = val.strip().strip('"').strip("'")
+                if key in {"AIASK_SQLITE_PATH", "AKSHARE_MCP_SQLITE_PATH", "STRATEGY_FACTORY_TASK_BOARD_PATH"}:
+                    continue
                 if key and not os.environ.get(key):
                     os.environ[key] = val
 
@@ -50,7 +39,7 @@ if env_file.exists() and not _env_discovery_off:
 # ─────────────────────────────────────────────────────────────────────
 
 # TDX 本地源（必备）
-from akshare_mcp.data_source.tdx_local import get_tdx_local_source
+from akshare_mcp.data_source.tdx_local import get_tdx_local_source  # noqa: E402
 
 tdx_local = get_tdx_local_source()
 
@@ -63,7 +52,6 @@ if TUSHARE_TOKEN and not TDX_LOCAL_ONLY:
     try:
         import tushare as ts
 
-        ts.set_token(TUSHARE_TOKEN)
         pro = ts.pro_api(TUSHARE_TOKEN)
     except Exception as exc:  # pragma: no cover - 离线环境兼容
         print(f"⚠️ Tushare 初始化失败，将仅使用 TDX 本地源: {exc}")
@@ -152,9 +140,12 @@ def resolve_stock_universe() -> tuple[list[str], str]:
 
     skipped: list[str] = []
 
-    if DB_PATH.exists():
+    db_path = resolve_sqlite_path()
+    if db_path.exists():
         try:
-            with sqlite3.connect(str(DB_PATH)) as conn:
+            from aiask_quant_core.maintenance import open_readonly
+
+            with open_readonly(db_path) as conn:
                 rows = conn.execute(
                     "SELECT stock_code FROM stocks WHERE stock_code IS NOT NULL"
                 ).fetchall()
@@ -167,7 +158,7 @@ def resolve_stock_universe() -> tuple[list[str], str]:
         except Exception as exc:
             skipped.append(f"{UNIVERSE_SOURCE_DB}: {type(exc).__name__}: {exc}")
     else:
-        skipped.append(f"{UNIVERSE_SOURCE_DB}: {DB_PATH} does not exist")
+        skipped.append(f"{UNIVERSE_SOURCE_DB}: {db_path} does not exist")
 
     # Sina 全市场清单：本机唯一可达的完整列举来源。
     try:
@@ -222,8 +213,3 @@ def _to_ts_code(code: str) -> str:
     elif code.startswith(("4", "8")):
         return f"{code}.BJ"
     return f"{code}.SZ"
-
-
-# ─────────────────────────────────────────────────────────────────────
-# TDX 本地源同步函数（首选）
-# ─────────────────────────────────────────────────────────────────────

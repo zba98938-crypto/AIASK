@@ -302,13 +302,14 @@ async def test_runner_run_once_settles_orders_before_verification(monkeypatch):
     db = MagicMock()
     runner = IncubationFactoryRunner(dry_run=False)
 
-    runner._get_db = AsyncMock(return_value=db)
-    runner._close_db = AsyncMock()
-    runner._intake.scan_and_accept = AsyncMock(return_value={"accepted": 0})
-    runner._run_recompile_remediation = AsyncMock(return_value={})
-    runner._list_incubating = AsyncMock(return_value=[{"id": "s1", "status": "incubating"}])
-    runner._list_paper_observation = AsyncMock(return_value=[])
-    runner._list_diagnostic_observation = AsyncMock(return_value=[])
+    provider = runner.as_incubation_support()
+    provider.get_db = AsyncMock(return_value=db)
+    provider.cleanup_rejected_positions = AsyncMock(return_value={})
+    provider.scan_and_accept_strategies = AsyncMock(return_value={"accepted_count": 0})
+    provider.run_recompile_remediation = AsyncMock(return_value={})
+    provider.list_incubating_strategies = AsyncMock(return_value=[{"id": "s1", "status": "incubating"}])
+    provider.list_paper_observation_strategies = AsyncMock(return_value=[])
+    provider.list_diagnostic_observation_strategies = AsyncMock(return_value=[])
 
     async def generate(_db, strategy):
         events.append("generate")
@@ -319,7 +320,7 @@ async def test_runner_run_once_settles_orders_before_verification(monkeypatch):
             "orders_created": 1,
         }
 
-    async def settle(_db, strategy, *, signal_result=None):
+    async def settle(_db, strategy, signal_result):
         events.append("settle")
         return {
             "strategy_id": strategy["id"],
@@ -332,21 +333,18 @@ async def test_runner_run_once_settles_orders_before_verification(monkeypatch):
         events.append("verify")
         return {"strategy_id": strategy["id"], "primary_effective_n": 1}
 
-    runner._signal_generator.generate = AsyncMock(side_effect=generate)
-    runner._settle_strategy_orders = AsyncMock(side_effect=settle)
-    runner._forward_verifier.verify = AsyncMock(side_effect=verify)
-    runner._metrics_recorder.record = AsyncMock(return_value={"stage": "warmup"})
-    runner._trade_prediction_verifier = MagicMock()
-    runner._trade_prediction_verifier.verify_pending = AsyncMock(return_value={})
-    runner._run_stale_paper_position_closure = AsyncMock(return_value={})
-    runner._run_execution_audit_acceptance = AsyncMock(return_value={})
-    runner._run_execution_audit_remediation = AsyncMock(return_value={})
-    runner._run_pipeline = AsyncMock(return_value={"count": 1, "auto_promoted": 0, "stage_counts": {"warmup": 1}})
-    runner._reporter.generate = AsyncMock(return_value={"hit_rate_dashboard": {"overall": {}}})
-    runner._feedback_writer.write = AsyncMock(return_value={})
-    runner._accelerator.evaluate_batch = AsyncMock(return_value={})
-    runner._alert_monitor.check = AsyncMock(return_value={})
-    runner._heartbeat = AsyncMock(return_value=None)
+    provider.generate_signals = AsyncMock(side_effect=generate)
+    provider.settle_strategy_orders = AsyncMock(side_effect=settle)
+    provider.verify_forward_returns = AsyncMock(side_effect=verify)
+    provider.record_metrics = AsyncMock(return_value={"stage": "warmup"})
+    provider.verify_trade_predictions = AsyncMock(return_value={})
+    provider.close_stale_paper_positions = AsyncMock(return_value={})
+    provider.run_execution_audit_acceptance = AsyncMock(return_value={})
+    provider.run_pipeline = AsyncMock(return_value={"count": 1, "auto_promoted": 0, "stage_counts": {"warmup": 1}})
+    provider.generate_hit_rate_report = AsyncMock(return_value={"hit_rate_dashboard": {"overall": {}}})
+    provider.write_feedback = AsyncMock(return_value={})
+    provider.run_accelerator = AsyncMock(return_value={})
+    provider.monitor_alerts = AsyncMock(return_value={})
 
     result = await runner.run_once()
 

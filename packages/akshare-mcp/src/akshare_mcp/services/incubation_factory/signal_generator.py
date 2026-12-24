@@ -1,8 +1,4 @@
-"""孵化工厂 · 信号生成模块。
-
-负责根据策略 DSL 规则为孵化中的策略生成当日交易信号。
-信号生成后交由 ForwardVerifier 验证前向收益。
-"""
+"""把信号跟踪器已经保存的交易日信号同步到孵化纸上账户。"""
 
 from __future__ import annotations
 
@@ -10,16 +6,13 @@ import logging
 from datetime import date, datetime, timezone
 from typing import Any, Optional
 
+from strategy_factory.api.incubation import IncubationWriteCount
+
 logger = logging.getLogger(__name__)
 
 
 class SignalGenerator:
-    """策略信号生成器。
-
-    根据策略的 DSL 规则和当日市场数据，生成交易信号。
-    生成的信号会被记录到 strategy_signals 表，
-    并在后续由 ForwardVerifier 验证其前向收益。
-    """
+    """保留原有生成接口，避免再次编译策略或重复写入信号。"""
 
     async def generate(
         self,
@@ -28,24 +21,7 @@ class SignalGenerator:
         *,
         signal_date: Optional[date] = None,
     ) -> dict[str, Any]:
-        """
-        为策略生成当日信号。
-
-        流程：
-        1. 加载策略 DSL 参数
-        2. 获取目标股票的最新行情
-        3. 执行 DSL 规则引擎生成信号
-        4. 记录信号到数据库
-        5. 同步信号到 paper_orders（模拟下单）
-
-        Args:
-            db: 数据库连接
-            strategy: 策略记录
-            signal_date: 信号日期（默认今天）
-
-        Returns:
-            信号生成结果摘要
-        """
+        """同步指定交易日的已有信号，诊断队列只参与研究验证。"""
         sid = str(strategy.get("id") or "").strip()
         if not sid:
             return self._empty_result(sid)
@@ -58,13 +34,14 @@ class SignalGenerator:
             signal_date = await session_date_or_today(db)
         today = signal_date
 
-        # 使用已有的 StrategyIncubationService.sync_signals_to_orders
-        # 它内部会：
-        #   1. 编译策略 DSL
-        #   2. 获取目标股票行情
-        #   3. 执行规则引擎
-        #   4. 生成信号并写入 DB
-        #   5. 同步到 paper_orders
+        if strategy.get("_intake_stage") == "diagnostic":
+            return {
+                "strategy_id": sid, "signal_date": str(today),
+                "status": "skipped", "reason": "diagnostic_observation_only",
+                "signals_generated": 0, "orders_created": 0, "errors": [],
+                "generated_at": datetime.now(timezone.utc).isoformat(),
+            }
+
         try:
             from ..incubation import get_strategy_incubation_service
 
@@ -73,31 +50,34 @@ class SignalGenerator:
                 db, strategy, today
             )
 
-            signals_generated = int(sync_result.get("signals_generated") or 0)
-            orders_created = int(
-                sync_result.get("orders_created")
-                or sync_result.get("created_count")
-                or 0
-            )
+            signals = IncubationWriteCount()
+            orders = IncubationWriteCount()
+            signals.add(sync_result, "signals_generated", "signal_generation")
+            orders.add(sync_result, "orders_created", "order_sync", fallback="created_count")
+            if "signals_generated" not in sync_result:
+                signals.unknown("signal_count_not_reported")
+            if "orders_created" not in sync_result and "created_count" not in sync_result:
+                orders.unknown("order_count_not_reported")
             errors = list(sync_result.get("errors") or [])
 
             result = {
                 "strategy_id": sid,
                 "signal_date": str(today),
-                "signals_generated": signals_generated,
-                "orders_created": orders_created,
+                **signals.fields("signals_generated"),
+                **orders.fields("orders_created"),
                 "errors": errors,
                 "sync_result": sync_result,
                 "generated_at": datetime.now(timezone.utc).isoformat(),
             }
 
-            if signals_generated > 0:
+            if sync_result.get("success") is False or sync_result.get("status") in {"failed", "partial", "error"} or errors or sync_result.get("error"):
+                result["status"] = "partial" if sync_result.get("status") == "partial" else "failed"
+                result["error"] = str(sync_result.get("error") or sync_result.get("reason") or errors or result["status"])
+
+            if signals.confirmed > 0:
                 logger.debug(
-                    "SignalGenerator: %s generated %d signals, %d orders on %s",
-                    sid,
-                    signals_generated,
-                    orders_created,
-                    today,
+                    "SignalGenerator: %s generated %d signals, %s orders on %s",
+                    sid, signals.confirmed, orders.value, today,
                 )
 
             return result
@@ -109,8 +89,12 @@ class SignalGenerator:
             return {
                 "strategy_id": sid,
                 "signal_date": str(today),
-                "signals_generated": 0,
-                "orders_created": 0,
+                "status": "failed",
+                "error": str(exc) or type(exc).__name__,
+                "signals_generated": None,
+                "signals_generated_reason": "signal_generation_partial_writes_unknown",
+                "orders_created": None,
+                "orders_created_reason": "order_sync_partial_writes_unknown",
                 "errors": [str(exc)],
                 "generated_at": datetime.now(timezone.utc).isoformat(),
             }
@@ -138,38 +122,36 @@ class SignalGenerator:
 
             signal_date = await session_date_or_today(db)
         today = signal_date
-        total_signals = 0
-        total_orders = 0
-        generated_count = 0
+        total_signals = IncubationWriteCount()
+        total_orders = IncubationWriteCount()
+        generated_count = IncubationWriteCount()
         error_count = 0
         results: dict[str, dict[str, Any]] = {}
 
         for strategy in strategies:
             sid = str(strategy.get("id") or "").strip()
-            if not sid:
+            if not sid or sid in results:
                 continue
 
             result = await self.generate(db, strategy, signal_date=today)
             results[sid] = result
 
-            signals = int(result.get("signals_generated") or 0)
-            orders = int(result.get("orders_created") or 0)
-            errors = list(result.get("errors") or [])
-
-            total_signals += signals
-            total_orders += orders
-            if signals > 0:
-                generated_count += 1
-            if errors:
+            total_signals.add(result, "signals_generated", "signal_generation")
+            total_orders.add(result, "orders_created", "order_sync")
+            if result.get("signals_generated") is None:
+                generated_count.unknown(result.get("signals_generated_reason") or "signal_count_not_reported")
+            elif int(result["signals_generated"]) > 0:
+                generated_count.confirmed += 1
+            if result.get("errors") or result.get("error"):
                 error_count += 1
 
         return {
             "signal_date": str(today),
             "total_strategies": len(strategies),
-            "generated_count": generated_count,
+            **generated_count.fields("generated_count"),
             "error_count": error_count,
-            "total_signals": total_signals,
-            "total_orders": total_orders,
+            **total_signals.fields("total_signals"),
+            **total_orders.fields("total_orders"),
             "results": results,
         }
 

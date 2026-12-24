@@ -1,13 +1,10 @@
-"""Path helpers for the copied AIASK integration inside Hermes.
-
-The copied AIASK tree should not write runtime state into the source copy by
-default. Scripts can import this helper to locate the integration root and the
-external runtime home used for databases, logs, temporary files, and caches.
-"""
+"""Interpreter discovery and shared project-local storage for source launchers."""
 
 from __future__ import annotations
 
+import importlib.util
 import os
+import sys
 from pathlib import Path
 import logging
 
@@ -32,29 +29,51 @@ def aiask_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-def runtime_home() -> Path:
-    """Return the external runtime home for this copied integration."""
+def inject_source_paths(root: Path) -> list[str]:
+    """Select one source checkout for both this interpreter and -m children."""
+    sources = [
+        str(path) for name in (
+            "aiask-quant-core", "strategy-factory", "akshare-mcp", "data-mcp",
+            "finance-mcp-servers", "aiask-skills", "reference-host", "agent",
+        )
+        if (path := root / "packages" / name / "src").is_dir()
+    ]
+    if sources:
+        sys.path[:] = [*sources, *(path for path in sys.path if path not in sources)]
+        inherited = filter(None, os.getenv("PYTHONPATH", "").split(os.pathsep))
+        os.environ["PYTHONPATH"] = os.pathsep.join(dict.fromkeys([*sources, *inherited]))
+    return sources
 
-    candidates = (
-        ("AIASK_RUNTIME_HOME", None),
-        ("LOCALAPPDATA", "hermes-aiask"),
-        ("XDG_STATE_HOME", "hermes-aiask"),
-    )
-    for name, suffix in candidates:
-        raw = str(os.getenv(name) or "").strip()
-        if not raw:
-            continue
-        path = Path(raw).expanduser()
-        if suffix:
-            path /= suffix
-        return path.resolve()
-    return (Path.home() / ".aiask").resolve()
+
+def _load_runtime_paths():
+    # A host can start this wrapper with bare Python. Never consult a different
+    # editable checkout or import the rest of the package before handoff.
+    path = Path(__file__).resolve().parents[1] / "packages/aiask-quant-core/src/aiask_quant_core/runtime_paths.py"
+    spec = importlib.util.spec_from_file_location("_aiask_launcher_paths", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"AIASK runtime paths unavailable: {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_paths = _load_runtime_paths()
+runtime_home = _paths.runtime_home
+runtime_path = _paths.runtime_path
+runtime_temp_dir = _paths.runtime_temp_dir
+default_sqlite_path = _paths.resolve_sqlite_path
+default_task_board_path = _paths.resolve_task_board_path
+resolve_sqlite_path_with_source = _paths.resolve_sqlite_path_with_source
+resolve_task_board_path_with_source = _paths.resolve_task_board_path_with_source
+project_path = _paths.project_path
+project_database_path = _paths.project_database_path
+project_directory = _paths.project_directory
 
 
 def default_venv_dir() -> Path:
     """Return the single canonical isolated-venv location."""
 
-    return runtime_home() / "venv"
+    return runtime_path("venv")
 
 
 def default_venv_python() -> Path:
@@ -178,27 +197,145 @@ def resolve_python_interpreter() -> tuple[Path, str]:
     return isolated, "AIASK_RUNTIME_HOME venv"
 
 
-def default_sqlite_path() -> Path:
-    """Return the default SQLite path for this copied integration."""
+def managed_runtime_environment() -> dict[str, str]:
+    """Check all launcher-controlled paths before passing them to a child."""
+    database = str(default_sqlite_path())
+    temp = str(runtime_path("tmp"))
+    env = {
+        "AIASK_RUNTIME_HOME": str(runtime_home()),
+        "AIASK_SQLITE_PATH": database,
+        "AKSHARE_MCP_SQLITE_PATH": database,
+        "TMPDIR": temp, "TEMP": temp, "TMP": temp,
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "XDG_CACHE_HOME": str(runtime_path("cache")),
+        "PIP_CACHE_DIR": str(runtime_path("cache", "pip")),
+        "UV_CACHE_DIR": str(runtime_path("cache", "uv")),
+        "MPLCONFIGDIR": str(runtime_path("cache", "matplotlib")),
+        "NUMBA_CACHE_DIR": str(runtime_path("cache", "numba")),
+    }
+    if any("\n" in value or "\r" in value for value in env.values()):
+        raise ValueError("AIASK project paths must not contain line breaks")
+    return env
 
-    override = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if override:
-        return Path(override).expanduser().resolve()
-    return runtime_home() / "data" / "db" / "akshare_mcp.sqlite3"
 
-
-def default_task_board_path() -> Path:
-    """Return the default Strategy Factory task board path."""
-
-    override = os.getenv("STRATEGY_FACTORY_TASK_BOARD_PATH")
-    if override:
-        return Path(override).expanduser().resolve()
-    return runtime_home() / "data" / "db" / "strategy_factory_task_board.sqlite3"
+def managed_child_environment() -> dict[str, str]:
+    env = managed_runtime_environment()
+    ensure_runtime_dirs()
+    return {**os.environ, **env}
 
 
 def ensure_runtime_dirs() -> None:
-    """Create external runtime directories used by copied scripts."""
+    """Create only the managed directories in this project."""
 
-    root = runtime_home()
     for rel in ("data/db", "logs", "tmp", "cache"):
-        (root / rel).mkdir(parents=True, exist_ok=True)
+        _paths.runtime_path(rel).mkdir(parents=True, exist_ok=True, mode=0o700)
+
+
+def shell_runtime_path(*parts: str) -> Path:
+    """Check the exact paths the shell will open or unlink, including leaf links."""
+    home = runtime_home()
+    target = home.joinpath(*parts)
+    resolved = runtime_path(*parts)
+    if resolved != target or not resolved.is_relative_to(home):
+        raise ValueError(f"Linked or escaped project runtime path: {target}")
+    if target.is_file() and target.stat().st_nlink != 1:
+        raise ValueError(f"Shared project runtime file: {target}")
+    if target.exists() and not target.is_file() and not target.is_dir():
+        raise ValueError(f"Invalid project runtime path: {target}")
+    return resolved
+
+
+_FACTORY_SCRIPTS = {
+    "scripts/factories/run_all_factories.py": "supervisor",
+    "scripts/factories/run_three_factories.py": "supervisor",
+    "scripts/factories/run_strategy_factory_quality_session.py": "session",
+    "scripts/monitoring/monitor_strategy_factory_rounds.py": "monitor",
+    "scripts/factories/run_strategy_factory.py": "worker",
+    "scripts/factories/run_factor_mining_factory.py": "worker",
+    "scripts/factories/run_incubation_factory.py": "worker",
+    "scripts/factories/run_signal_tracker.py": "worker",
+    "scripts/factories/run_market_event_ingest.py": "worker",
+}
+_FACTORY_MODULES = {
+    "strategy_factory.cli." + Path(script).stem: role
+    for script, role in _FACTORY_SCRIPTS.items()
+    if role in {"worker", "session"}
+}
+_FACTORY_MODULES["strategy_factory.cli.supervisor"] = "supervisor"
+
+
+def _process_cwd(pid: str) -> Path | None:
+    """Use macOS lsof or Linux procfs. Unknown ownership never authorizes a signal."""
+    import subprocess
+
+    try:
+        listing = subprocess.run(
+            ["lsof", "-a", "-p", pid, "-d", "cwd", "-Fn"],
+            capture_output=True, text=True, timeout=5, errors="replace",
+        )
+        if listing.returncode == 0:
+            return next((Path(line[1:]) for line in listing.stdout.splitlines() if line.startswith("n/")), None)
+    except FileNotFoundError:
+        try:
+            return Path(os.readlink(f"/proc/{pid}/cwd"))
+        except OSError:
+            return None
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return None
+
+
+def _factory_role(pid: str, command: str, root: Path) -> str | None:
+    import re
+
+    # Inspect the Python entry point, never arbitrary arguments or grep substrings.
+    python = r"[Pp]ython(?:\d+(?:\.\d+)?)?"
+    flags = r"(?: +-[BIOSsEu]+)* +(?P<entry>.+)"
+    match = re.fullmatch(r"(?:\S*/)?" + python + flags, command)
+    if not match and command.startswith("/"):
+        # ps flattens argv. Match a spaced absolute prefix only when that exact
+        # executable exists, never a Python command in another program's arguments.
+        match = re.fullmatch(r"(/.+?/" + python + ")" + flags, command)
+        if match:
+            executable = Path(match[1])
+            try:
+                if not executable.is_file() or not os.access(executable, os.X_OK):
+                    return None
+            except OSError:
+                return None
+    if not match:
+        return None
+    entry = match["entry"]
+    if entry.startswith("-m "):
+        args = entry.split()
+        role = _FACTORY_MODULES.get(args[1]) if len(args) > 1 else None
+    else:
+        for script, candidate in _FACTORY_SCRIPTS.items():
+            absolute = str(root / script)
+            if entry == absolute or entry.startswith(absolute + " "):
+                return candidate
+        role = _FACTORY_SCRIPTS.get(entry.partition(" ")[0].removeprefix("./"))
+    return role if role and _process_cwd(pid) == root else None
+
+
+def factory_processes(only_pid: str | None = None) -> list[tuple[str, str, str]]:
+    """Return owned processes in shutdown order, including their start time for PID reuse checks."""
+    import subprocess
+
+    root = aiask_root()
+    table = subprocess.run(
+        ["ps", "-ww", "-axo", "pid=,lstart=,command="],
+        capture_output=True, text=True, timeout=10, check=True, errors="replace",
+    )
+    rows = []
+    for line in table.stdout.splitlines():
+        parts = line.split(None, 6)
+        if len(parts) != 7:
+            continue
+        pid, *started, command = parts
+        if not pid.isdecimal() or int(pid) <= 1 or (only_pid and pid != only_pid):
+            continue
+        role = _factory_role(pid, command, root)
+        if role:
+            rows.append((role, pid, "_".join(started)))
+    return sorted(rows, key=lambda row: row[0] != "supervisor")

@@ -214,7 +214,6 @@ def test_generator_suppresses_monolithic_and_local_fallback_after_bad_staged_out
     import pandas as pd
 
     import akshare_mcp.services._strategy_generators_generate as generate_module
-    import akshare_mcp.services.strategy_generators as public_generators
     from akshare_mcp.services.strategy_generators import LLMProxyStrategyGenerator
     from akshare_mcp.services.strategy_pipeline import PipelineResult
     from akshare_mcp.services.strategy_stages import StageResult
@@ -246,9 +245,8 @@ def test_generator_suppresses_monolithic_and_local_fallback_after_bad_staged_out
             )
 
     monkeypatch.delenv("STRATEGY_FACTORY_ALLOW_PIPELINE_EMPTY_MONOLITHIC_FALLBACK", raising=False)
-    monkeypatch.setattr(public_generators, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(public_generators, "get_strategy_pipeline", lambda: _BadOutputPipeline(), raising=False)
+    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged")
+    monkeypatch.setattr(generate_module, "get_strategy_pipeline", lambda: _BadOutputPipeline())
 
     generator = LLMProxyStrategyGenerator()
     generator.external_provider = _EnabledProvider()
@@ -300,7 +298,6 @@ def test_generator_skips_monolithic_but_keeps_local_fallback_after_empty_pipelin
     import pandas as pd
 
     import akshare_mcp.services._strategy_generators_generate as generate_module
-    import akshare_mcp.services.strategy_generators as public_generators
     from akshare_mcp.services.strategy_generators import LLMProxyStrategyGenerator
     from akshare_mcp.services.strategy_pipeline import PipelineResult
     from akshare_mcp.services.strategy_spec import StrategySpec
@@ -349,9 +346,8 @@ def test_generator_skips_monolithic_but_keeps_local_fallback_after_empty_pipelin
     # (旧测试同时设 ALLOW=1+SKIP=1 矛盾配置;修复后 ALLOW 优先,故此处明确只开 SKIP。)
     monkeypatch.setenv("STRATEGY_FACTORY_ALLOW_PIPELINE_EMPTY_MONOLITHIC_FALLBACK", "0")
     monkeypatch.setenv("STRATEGY_FACTORY_PIPELINE_EMPTY_SKIP_MONOLITHIC_FALLBACK", "1")
-    monkeypatch.setattr(public_generators, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(public_generators, "get_strategy_pipeline", lambda: _EmptyPipeline(), raising=False)
+    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged")
+    monkeypatch.setattr(generate_module, "get_strategy_pipeline", lambda: _EmptyPipeline())
 
     generator = LLMProxyStrategyGenerator()
     generator.external_provider = _EnabledProvider()
@@ -414,7 +410,6 @@ def test_generator_reports_normalize_rejected_empty_pipeline(monkeypatch):
     import pandas as pd
 
     import akshare_mcp.services._strategy_generators_generate as generate_module
-    import akshare_mcp.services.strategy_generators as public_generators
     from akshare_mcp.services.strategy_generators import LLMProxyStrategyGenerator
     from akshare_mcp.services.strategy_pipeline import PipelineResult
     from akshare_mcp.services.strategy_spec import StrategySpec
@@ -461,9 +456,8 @@ def test_generator_reports_normalize_rejected_empty_pipeline(monkeypatch):
 
     monkeypatch.setenv("STRATEGY_FACTORY_ALLOW_PIPELINE_EMPTY_MONOLITHIC_FALLBACK", "0")
     monkeypatch.setenv("STRATEGY_FACTORY_PIPELINE_EMPTY_SKIP_MONOLITHIC_FALLBACK", "1")
-    monkeypatch.setattr(public_generators, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(public_generators, "get_strategy_pipeline", lambda: _NormalizeRejectedPipeline(), raising=False)
+    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged")
+    monkeypatch.setattr(generate_module, "get_strategy_pipeline", lambda: _NormalizeRejectedPipeline())
 
     generator = LLMProxyStrategyGenerator()
     generator.external_provider = _EnabledProvider()
@@ -540,7 +534,6 @@ def test_generator_default_suppresses_fallback_after_empty_pipeline(monkeypatch)
     import pandas as pd
 
     import akshare_mcp.services._strategy_generators_generate as generate_module
-    import akshare_mcp.services.strategy_generators as public_generators
     from akshare_mcp.services.strategy_generators import LLMProxyStrategyGenerator
     from akshare_mcp.services.strategy_pipeline import PipelineResult
     from akshare_mcp.services.strategy_stages import StageResult
@@ -567,10 +560,9 @@ def test_generator_default_suppresses_fallback_after_empty_pipeline(monkeypatch)
 
     monkeypatch.delenv("STRATEGY_FACTORY_ALLOW_PIPELINE_EMPTY_MONOLITHIC_FALLBACK", raising=False)
     monkeypatch.delenv("STRATEGY_FACTORY_PIPELINE_EMPTY_SKIP_MONOLITHIC_FALLBACK", raising=False)
-    monkeypatch.setattr(public_generators, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(generate_module, "LLM_FAN_OUT_COUNT", 1, raising=False)
-    monkeypatch.setattr(public_generators, "get_strategy_pipeline", lambda: _EmptyPipeline(), raising=False)
+    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged")
+    monkeypatch.setattr(generate_module, "LLM_FAN_OUT_COUNT", 1)
+    monkeypatch.setattr(generate_module, "get_strategy_pipeline", lambda: _EmptyPipeline())
 
     generator = LLMProxyStrategyGenerator()
     generator.external_provider = _EnabledProvider()
@@ -624,7 +616,6 @@ def test_generator_skips_monolithic_after_provider_failed_empty_pipeline(monkeyp
     import pandas as pd
 
     import akshare_mcp.services._strategy_generators_generate as generate_module
-    import akshare_mcp.services.strategy_generators as public_generators
     from akshare_mcp.services.strategy_generators import LLMProxyStrategyGenerator
     from akshare_mcp.services.strategy_pipeline import PipelineResult
     from akshare_mcp.services.strategy_spec import StrategySpec
@@ -673,9 +664,8 @@ def test_generator_skips_monolithic_after_provider_failed_empty_pipeline(monkeyp
 
     monkeypatch.delenv("STRATEGY_FACTORY_ALLOW_PIPELINE_EMPTY_MONOLITHIC_FALLBACK", raising=False)
     monkeypatch.delenv("STRATEGY_FACTORY_PIPELINE_EMPTY_SKIP_MONOLITHIC_FALLBACK", raising=False)
-    monkeypatch.setattr(public_generators, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(public_generators, "get_strategy_pipeline", lambda: _ProviderFailedPipeline(), raising=False)
+    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged")
+    monkeypatch.setattr(generate_module, "get_strategy_pipeline", lambda: _ProviderFailedPipeline())
 
     generator = LLMProxyStrategyGenerator()
     generator.external_provider = _EnabledProvider()
@@ -737,7 +727,6 @@ def test_generator_allow_override_runs_monolithic_after_empty_pipeline(monkeypat
     import pandas as pd
 
     import akshare_mcp.services._strategy_generators_generate as generate_module
-    import akshare_mcp.services.strategy_generators as public_generators
     from akshare_mcp.services.strategy_generators import LLMProxyStrategyGenerator
     from akshare_mcp.services.strategy_pipeline import PipelineResult
     from akshare_mcp.services.strategy_spec import StrategySpec
@@ -786,10 +775,9 @@ def test_generator_allow_override_runs_monolithic_after_empty_pipeline(monkeypat
 
     monkeypatch.setenv("STRATEGY_FACTORY_ALLOW_PIPELINE_EMPTY_MONOLITHIC_FALLBACK", "1")
     monkeypatch.setenv("STRATEGY_FACTORY_PIPELINE_EMPTY_SKIP_MONOLITHIC_FALLBACK", "1")
-    monkeypatch.setattr(public_generators, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(generate_module, "LLM_FAN_OUT_COUNT", 1, raising=False)
-    monkeypatch.setattr(public_generators, "get_strategy_pipeline", lambda: _EmptyPipeline(), raising=False)
+    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged")
+    monkeypatch.setattr(generate_module, "LLM_FAN_OUT_COUNT", 1)
+    monkeypatch.setattr(generate_module, "get_strategy_pipeline", lambda: _EmptyPipeline())
 
     generator = LLMProxyStrategyGenerator()
     generator.external_provider = _EnabledProvider()
@@ -870,7 +858,6 @@ def test_generator_allow_override_times_out_monolithic_and_uses_local_after_empt
     import pandas as pd
 
     import akshare_mcp.services._strategy_generators_generate as generate_module
-    import akshare_mcp.services.strategy_generators as public_generators
     from akshare_mcp.services.strategy_generators import LLMProxyStrategyGenerator
     from akshare_mcp.services.strategy_pipeline import PipelineResult
     from akshare_mcp.services.strategy_spec import StrategySpec
@@ -915,10 +902,9 @@ def test_generator_allow_override_times_out_monolithic_and_uses_local_after_empt
     monkeypatch.setenv("STRATEGY_FACTORY_ALLOW_PIPELINE_EMPTY_MONOLITHIC_FALLBACK", "1")
     monkeypatch.setenv("STRATEGY_FACTORY_PIPELINE_EMPTY_SKIP_MONOLITHIC_FALLBACK", "1")
     monkeypatch.setenv("STRATEGY_FACTORY_PIPELINE_EMPTY_MONOLITHIC_TIMEOUT_SEC", "0.01")
-    monkeypatch.setattr(public_generators, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(generate_module, "LLM_FAN_OUT_COUNT", 1, raising=False)
-    monkeypatch.setattr(public_generators, "get_strategy_pipeline", lambda: _EmptyPipeline(), raising=False)
+    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged")
+    monkeypatch.setattr(generate_module, "LLM_FAN_OUT_COUNT", 1)
+    monkeypatch.setattr(generate_module, "get_strategy_pipeline", lambda: _EmptyPipeline())
 
     generator = LLMProxyStrategyGenerator()
     generator.external_provider = _EnabledProvider()
@@ -984,7 +970,6 @@ def test_generator_keeps_local_fallback_after_pipeline_timeout(monkeypatch):
     import pandas as pd
 
     import akshare_mcp.services._strategy_generators_generate as generate_module
-    import akshare_mcp.services.strategy_generators as public_generators
     from akshare_mcp.services.strategy_generators import LLMProxyStrategyGenerator
     from akshare_mcp.services.strategy_spec import StrategySpec
 
@@ -1008,9 +993,8 @@ def test_generator_keeps_local_fallback_after_pipeline_timeout(monkeypatch):
                 }
             ]
 
-    monkeypatch.setattr(public_generators, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged", raising=False)
-    monkeypatch.setattr(public_generators, "get_strategy_pipeline", lambda: _TimeoutPipeline(), raising=False)
+    monkeypatch.setattr(generate_module, "PIPELINE_MODE", "staged")
+    monkeypatch.setattr(generate_module, "get_strategy_pipeline", lambda: _TimeoutPipeline())
 
     generator = LLMProxyStrategyGenerator()
     generator.external_provider = _EnabledProvider()

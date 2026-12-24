@@ -9,7 +9,7 @@ import json
 import logging
 import os
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
 from .base import EngineStatus, FactorCandidate, SearchBudget
 
@@ -26,7 +26,8 @@ class LLMSearchEngine:
     engine_id: str
     engine_type: str = "llm"
 
-    def __init__(self, engine_id: str = "llm_primary"):
+    def __init__(self, engine_id: str = "llm_primary", *, db_provider: Callable[[], Any] | None = None):
+        self._db_provider = db_provider
         self.engine_id = engine_id
         self._success_count = 0
         self._failure_count = 0
@@ -64,7 +65,7 @@ class LLMSearchEngine:
         from ...factor_llm_provider import get_factor_llm_provider
         from ....storage import get_db
 
-        db = get_db()
+        db = self._db_provider() if self._db_provider is not None else get_db()
         provider = get_factor_llm_provider()
 
         if not provider.is_enabled():

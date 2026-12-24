@@ -9,6 +9,8 @@ from __future__ import annotations
 from datetime import date, time as dt_time
 from typing import Any
 
+from ..contracts.dependencies import RuntimeProviders, require_provider
+
 from ..application.signal_tracker import SignalTrackerOrchestrator
 from ..infrastructure.runtime_services import (
     get_signal_tracker_runtime_factory,
@@ -24,11 +26,11 @@ class SignalTrackerRuntime:
     phase execution logic. The support object is wrapped as a provider.
     """
 
-    def __init__(self, support: Any):
+    def __init__(self, support: Any, *, providers: RuntimeProviders | None = None):
         self._support = support
         provider = support
         if support is not None and not callable(getattr(support, "get_db", None)):
-            provider = LegacySignalTrackerProvider(support)
+            provider = LegacySignalTrackerProvider(support, providers=providers)
         self._orchestrator = SignalTrackerOrchestrator(provider) if provider else None
 
     def preflight(self) -> dict[str, Any]:
@@ -116,11 +118,12 @@ def build_signal_tracker_runtime(
     *,
     run_time: dt_time | None = None,
     support: Any | None = None,
+    providers: RuntimeProviders | None = None,
 ) -> SignalTrackerRuntime:
     if support is None:
-        support_factory = get_signal_tracker_runtime_support_factory()
+        support_factory = require_provider(providers.signal_tracker_runtime_support_factory, "signal_tracker_runtime_support_factory") if providers is not None else get_signal_tracker_runtime_support_factory()
         support = support_factory(run_time=run_time) if run_time else support_factory()
-    return SignalTrackerRuntime(support)
+    return SignalTrackerRuntime(support, providers=providers)
 
 
 def get_signal_tracker_runtime() -> SignalTrackerRuntime:

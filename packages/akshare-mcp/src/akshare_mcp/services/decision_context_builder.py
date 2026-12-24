@@ -9,12 +9,12 @@ from datetime import datetime, timezone
 from typing import Any
 
 from ..storage import get_db
-from ..tools.finance import get_stock_info
-from ..tools.fund_flow import get_north_fund_holding, get_stock_fund_flow
-from ..tools.investment_analysis import get_investment_analysis
-from ..tools.market.order_book import get_order_book
-from ..tools.semantic.diagnosis import _build_evidence
-from ..tools.semantic.industry_chain import get_industry_chain
+from akshare_mcp.services.market.finance import get_stock_info
+from akshare_mcp.services.market.fund_flow import get_north_fund_holding, get_stock_fund_flow
+from akshare_mcp.services.analysis.investment_analysis import get_investment_analysis
+from akshare_mcp.services.market.order_book import get_order_book
+from akshare_mcp.services.analysis.diagnosis import _build_evidence
+from akshare_mcp.services.analysis.industry_chain import get_industry_chain
 from ..utils import resolve_security_code
 from .market_data_access import FALLBACK_DB_ONLY, get_quote_snapshot_response
 from .decision_pipeline_shared import build_context_meta, clamp, latest_timestamp, safe_float, safe_int, unique_texts

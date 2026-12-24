@@ -13,8 +13,6 @@ which compares a fallback against stored history before writing and refused 57
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -25,17 +23,10 @@ from akshare_mcp.data_source.volume_units import (
     tencent_volume_to_shares,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
-
 @pytest.fixture(scope="module")
 def daily_sync():
-    spec = importlib.util.spec_from_file_location(
-        "daily_sync_units_under_test", REPO_ROOT / "scripts" / "free_data_daily_sync.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    from akshare_mcp.services.market_data_sync import daily
+    return daily
 
 
 def _response(payload: dict) -> MagicMock:
@@ -108,7 +99,11 @@ class TestFetchersApplyIt:
             rows = daily_sync._fetch_tencent_kline("688079", datalen=1)
 
         assert rows[0]["volume"] == 10_653_233
-        assert rows[0]["amount"] == pytest.approx(12.63 * 10_653_233)
+        # Tencent's daily row reports volume, not actual turnover. Close ×
+        # shares would be a fabricated price for every trade of the day.
+        assert rows[0]["close"] == pytest.approx(12.63)
+        assert rows[0]["amount"] is None
+        assert rows[0]["amount_unavailable_reason"] == "source_does_not_publish_amount"
 
     def test_tencent_daily_still_scales_other_markets(self, daily_sync):
         payload = {"data": {"sh600519": {"day": [["2026-10-15", "1300", "1312.97", "1320", "1295", "57677"]]}}}
@@ -120,7 +115,7 @@ class TestFetchersApplyIt:
     def test_tencent_minute_does_not_scale_kechuang(self):
         """The same rule on the minute path, which had the same blanket ×100."""
 
-        from akshare_mcp.tools.market.kline.kline_minute import _get_minute_kline_from_tencent
+        from akshare_mcp.services.market.kline.kline_minute import _get_minute_kline_from_tencent
 
         payload = {
             "code": 0,
@@ -132,7 +127,7 @@ class TestFetchersApplyIt:
         assert rows and rows[0]["volume"] == 177_698
 
     def test_tencent_minute_still_scales_other_markets(self):
-        from akshare_mcp.tools.market.kline.kline_minute import _get_minute_kline_from_tencent
+        from akshare_mcp.services.market.kline.kline_minute import _get_minute_kline_from_tencent
 
         payload = {
             "code": 0,

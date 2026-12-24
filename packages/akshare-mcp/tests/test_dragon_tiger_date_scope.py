@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-from akshare_mcp.tools import fund_flow_market
+from akshare_mcp.services.market import fund_flow_market
 
 
 class _FakeAcquire:

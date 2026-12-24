@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Iterable
 
-from ..tools.data_quality import build_quality_meta, normalize_reason_list, parse_asof_time
+from akshare_mcp.services.market.data_quality import build_quality_meta, normalize_reason_list, parse_asof_time
 from ..utils import now_iso
 import logging
 

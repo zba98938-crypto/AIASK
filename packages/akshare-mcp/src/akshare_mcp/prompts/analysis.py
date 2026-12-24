@@ -26,7 +26,7 @@ from ..storage import get_db
 from ..resources.strategy import build_strategy_review_payload
 from ..resources.stock_and_watchlist import build_stock_profile_resource_payload
 from ..tools._decision_unified import get_unified_decision_summary
-from ..tools.finance import get_financials
+from akshare_mcp.services.market.finance import get_financials
 import logging
 
 logger = logging.getLogger(__name__)

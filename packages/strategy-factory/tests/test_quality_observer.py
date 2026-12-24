@@ -10,7 +10,7 @@ import pytest
 
 @pytest.fixture
 def observer():
-    path = Path(__file__).resolve().parents[3] / 'scripts/factories/monitor_factory_quality.py'
+    path = Path(__file__).resolve().parents[3] / 'scripts/monitoring/monitor_factory_quality.py'
     spec = importlib.util.spec_from_file_location('quality_observer_test', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

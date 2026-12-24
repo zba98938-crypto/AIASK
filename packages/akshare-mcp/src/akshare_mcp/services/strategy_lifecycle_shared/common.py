@@ -9,12 +9,11 @@ from this services-level module instead.
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timezone
 from typing import Any, Optional
 
 from strategy_factory.api.constants import (
-    DEPRECATION_THRESHOLDS,
-    PROMOTION_THRESHOLDS,
+    DEPRECATION_THRESHOLDS as DEPRECATION_THRESHOLDS,
+    PROMOTION_THRESHOLDS as PROMOTION_THRESHOLDS,
     STRATEGY_FACTORY_CONFIDENCE_DIAGNOSTICS_ENABLED,
     STRATEGY_FACTORY_EXECUTION_AUDIT_ENABLED,
     STRATEGY_FACTORY_PROMOTION_CROSS_REGIME_ENABLED,
@@ -82,40 +81,6 @@ def evaluate_cross_regime_skill(
 
 def _execution_audit_enabled() -> bool:
     return bool(STRATEGY_FACTORY_EXECUTION_AUDIT_ENABLED)
-
-# ── Lifecycle state machine ──────────────────────────────────────────────────
-
-LIFECYCLE_TRANSITIONS: dict[str, list[str]] = {
-    "draft": ["submitted"],
-    "submitted": ["incubating", "rejected"],
-    "rejected": ["draft"],
-    "incubating": ["listed", "deprecated", "suspended"],
-    "listed": ["deprecated", "suspended", "archived"],
-    "suspended": ["listed", "deprecated", "incubating"],
-    "deprecated": [],
-    "published": ["deprecated", "suspended", "archived", "listed"],
-    "archived": [],
-}
-
-
-def normalize_status_alias(status: str | None) -> str:
-    normalized = str(status or "").strip().lower()
-    return "listed" if normalized == "published" else normalized
-
-
-def validate_transition(current: str, target: str) -> bool:
-    current_normalized = normalize_status_alias(current)
-    target_normalized = normalize_status_alias(target)
-    return target_normalized in LIFECYCLE_TRANSITIONS.get(current_normalized, [])
-
-
-async def update_status(db, strategy_id: str, status: str, **kwargs) -> None:
-    normalized = normalize_status_alias(status)
-    try:
-        await db.update_strategy_status(strategy_id, normalized, **kwargs)
-    except TypeError:
-        await db.update_strategy_status(strategy_id, normalized)
-
 
 # ── Quality report helpers ───────────────────────────────────────────────────
 

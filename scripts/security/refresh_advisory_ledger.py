@@ -29,6 +29,9 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+from _integration_paths import project_path
+
 LEDGER_PATH = REPO_ROOT / "packages" / "agent" / "src" / "aiask_agent" / "data" / "known_advisories.json"
 OSV_VULN_URL = "https://api.osv.dev/v1/vulns/{advisory_id}"
 
@@ -152,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.write:
         updated["last_reviewed"] = __import__("datetime").date.today().isoformat()
-        LEDGER_PATH.write_text(
+        project_path(LEDGER_PATH, name="advisory ledger").write_text(
             json.dumps(updated, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )

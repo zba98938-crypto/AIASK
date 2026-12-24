@@ -14,11 +14,11 @@ import re
 import sqlite3
 import threading
 from collections.abc import Iterable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any, Optional
 
-from ...runtime_paths import resolve_sqlite_path
+from ...runtime_paths import project_database_path, resolve_sqlite_path
 
 logger = logging.getLogger(__name__)
 
@@ -454,6 +454,7 @@ class SQLiteConnection:
         self._conn = conn
         self._lock = lock
         self._transaction_depth = 0
+        self._transaction_owner: asyncio.Task | None = None
 
     def transaction(self) -> _SQLiteTransaction:
         return _SQLiteTransaction(self)
@@ -463,6 +464,7 @@ class SQLiteConnection:
         if kind not in {"VIEW", "INDEX"} or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", name):
             raise ValueError("invalid_schema_object_identity")
         with self._lock:
+            self._check_access()
             own_transaction = self._transaction_depth == 0
             if own_transaction:
                 self._conn.execute("BEGIN IMMEDIATE")
@@ -480,60 +482,130 @@ class SQLiteConnection:
                     self._conn.execute("RELEASE aiask_schema_object")
             except BaseException:
                 if own_transaction:
-                    self._conn.rollback()
+                    self._abort_transaction()
                 else:
                     self._conn.execute("ROLLBACK TO aiask_schema_object")
                     self._conn.execute("RELEASE aiask_schema_object")
                 raise
 
+    def _check_owner(self) -> None:
+        # A task can await other tasks while it owns this transaction. Waiting
+        # here for that owner would deadlock, and a thread lock alone cannot
+        # distinguish tasks running on the same event loop.
+        if self._transaction_owner is not None and self._transaction_owner is not asyncio.current_task():
+            raise RuntimeError("SQLite transaction belongs to another task")
+
+    def _check_access(self) -> None:
+        self._check_owner()
+        if self._transaction_depth and not self._conn.in_transaction:
+            # SQLite may roll back the whole transaction on a statement error
+            # (e.g. INSERT OR ROLLBACK). Refuse to start a new implicit one.
+            raise RuntimeError("SQLite transaction was aborted")
+
+    def _abort_transaction(self) -> None:
+        try:
+            self._conn.rollback()
+        except BaseException:
+            # A failed rollback leaves the connection unsafe to reuse.
+            self._conn.close()
+            raise
+
     def _begin(self) -> None:
         with self._lock:
+            self._check_access()
             if self._transaction_depth == 0:
+                owner = asyncio.current_task()
                 self._conn.execute("BEGIN")
+                self._transaction_owner = owner
+            else:
+                self._conn.execute(f"SAVEPOINT aiask_nested_{self._transaction_depth}")
             self._transaction_depth += 1
 
     def _commit(self) -> None:
-        with self._lock:
-            self._transaction_depth = max(0, self._transaction_depth - 1)
-            if self._transaction_depth == 0:
-                self._conn.commit()
+        self._finish_transaction(commit=True)
 
     def _rollback(self) -> None:
-        with self._lock:
-            self._transaction_depth = 0
-            self._conn.rollback()
+        self._finish_transaction(commit=False)
 
-    def _maybe_commit(self) -> None:
-        if self._transaction_depth == 0:
-            self._conn.commit()
+    def _finish_transaction(self, *, commit: bool) -> None:
+        with self._lock:
+            self._check_owner()
+            if not self._transaction_depth:
+                raise RuntimeError("No active SQLite transaction")
+            try:
+                if not self._conn.in_transaction:
+                    if commit:
+                        raise RuntimeError("SQLite transaction was aborted")
+                    return
+                if self._transaction_depth > 1:
+                    name = f"aiask_nested_{self._transaction_depth - 1}"
+                    if not commit:
+                        self._conn.execute(f"ROLLBACK TO {name}")
+                    self._conn.execute(f"RELEASE {name}")
+                elif commit:
+                    self._conn.commit()
+                else:
+                    self._conn.rollback()
+            except BaseException:
+                # Rejected COMMIT (e.g. a deferred FK) leaves SQLite's transaction
+                # open. A broken savepoint must also abort the entire unit.
+                if not commit and self._transaction_depth == 1:
+                    self._conn.close()
+                else:
+                    self._abort_transaction()
+                raise
+            finally:
+                self._transaction_depth -= 1
+                if not self._transaction_depth:
+                    self._transaction_owner = None
+
+    @contextmanager
+    def _statement(self):
+        """Protect one synchronous operation, including implicit commit failure."""
+        with self._lock:
+            self._check_access()
+            try:
+                yield
+                if not self._transaction_depth:
+                    self._conn.commit()
+            except BaseException:
+                if not self._transaction_depth:
+                    self._abort_transaction()
+                raise
 
     async def execute(self, sql: str, *args: Any) -> str:
         count = 0
-        with self._lock:
+        with self._statement():
             for statement in _split_sql(sql):
                 count += self._execute_one(statement, args)
-            self._maybe_commit()
         return f"SQLITE {count}"
+
+    async def execute_migration(self, sql: str) -> None:
+        """Versioned SQL must not use legacy best-effort DDL skips."""
+        with self._lock:
+            self._check_access()
+            if not self._transaction_depth:
+                raise RuntimeError("migration_requires_transaction")
+            for statement in _split_sql(sql):
+                self._execute_one(statement, (), strict=True)
 
     async def executemany(self, sql: str, args_iter: Iterable[Iterable[Any]]) -> str:
         prepared_rows = [_prepare_statement(sql, tuple(row)) for row in args_iter]
         statement = prepared_rows[0][0] if prepared_rows else _prepare_statement(sql, ())[0]
         rows = [row for _, row in prepared_rows]
-        with self._lock:
+        with self._statement():
             if rows:
                 self._conn.executemany(statement, rows)
-            self._maybe_commit()
         return f"SQLITE {len(rows)}"
 
     async def fetch(self, sql: str, *args: Any) -> list[dict[str, Any]]:
         special = self._special_fetch(sql, args, scalar=False)
         if special is not None:
             return special
-        with self._lock:
+        with self._statement():
             statement, ordered_args = _prepare_statement(sql, args)
             cursor = self._conn.execute(statement, ordered_args)
             rows = [dict(row) for row in cursor.fetchall()]
-            self._maybe_commit()
             return rows
 
     async def fetchrow(self, sql: str, *args: Any) -> Optional[dict[str, Any]]:
@@ -549,7 +621,7 @@ class SQLiteConnection:
             return None
         return next(iter(row.values()))
 
-    def _execute_one(self, statement: str, args: tuple[Any, ...]) -> int:
+    def _execute_one(self, statement: str, args: tuple[Any, ...], *, strict: bool = False) -> int:
         if not statement:
             return 0
         lowered = statement.lower()
@@ -557,6 +629,8 @@ class SQLiteConnection:
             return 0
         add_column = _ADD_COLUMN_RE.match(statement)
         if add_column:
+            if strict and not self._table_exists(_normalize_identifier(add_column.group("table"))):
+                raise sqlite3.OperationalError(f"no such table: {add_column.group('table')}")
             self._add_column_if_missing(add_column.group("table"), add_column.group("definition"))
             return 1
         prepared, ordered_args = _prepare_statement(statement, args)
@@ -564,7 +638,7 @@ class SQLiteConnection:
             self._conn.execute(prepared, ordered_args)
             return 1
         except sqlite3.OperationalError as exc:
-            if self._is_safe_schema_skip(prepared, exc):
+            if not strict and self._is_safe_schema_skip(prepared, exc):
                 logger.debug("Skipped SQLite-incompatible schema SQL: %s (%s)", prepared[:160], exc)
                 return 0
             raise
@@ -643,7 +717,13 @@ class SchemaBase:
     """SQLite connection management and schema bootstrap."""
 
     def __init__(self, path: str | Path | None = None, *, read_only: bool = False):
-        self.path = Path(path).expanduser() if path is not None else default_sqlite_path()
+        if path is None:
+            self.path = default_sqlite_path()
+        elif read_only:
+            # An explicit diagnostic input need not be a managed output.
+            self.path = Path(path).expanduser()
+        else:
+            self.path = project_database_path(path)
         self.read_only = read_only
         self.connection: Optional[sqlite3.Connection] = None
         self._connection_wrapper: Optional[SQLiteConnection] = None
@@ -651,6 +731,11 @@ class SchemaBase:
         self._init_lock: Optional[asyncio.Lock] = None
         self._init_lock_loop: Optional[asyncio.AbstractEventLoop] = None
         self._lock = threading.RLock()
+
+    @property
+    def requires_writable_bootstrap(self) -> bool:
+        """Whether even a first read would open a writable database and run migrations."""
+        return not self.read_only and not self._initialized
 
     def _get_init_lock(self) -> asyncio.Lock:
         loop = asyncio.get_running_loop()
@@ -688,6 +773,8 @@ class SchemaBase:
                 self._connection_wrapper = SQLiteConnection(conn, self._lock)
                 self._initialized = True
                 return
+            # A parent or journal link can change between construction and first use.
+            self.path = project_database_path(self.path)
             self.path.parent.mkdir(parents=True, exist_ok=True)
             conn = sqlite3.connect(str(self.path), timeout=_busy_timeout_ms() / 1000, check_same_thread=False)
             conn.row_factory = sqlite3.Row
@@ -704,9 +791,17 @@ class SchemaBase:
             conn.execute("PRAGMA synchronous = NORMAL")
             self.connection = conn
             self._connection_wrapper = SQLiteConnection(conn, self._lock)
+            try:
+                await self._init_tables()
+            except BaseException:
+                # Never publish an adapter whose migrations failed. Preserve the
+                # initialization lock so queued callers recheck the same gate.
+                self._connection_wrapper = None
+                self.connection = None
+                conn.close()
+                raise
             self._initialized = True
             logger.info("Connected to SQLite database %s", self.path)
-            await self._init_tables()
             # PR-S5: 新建 DB 时强制做一次 VACUUM 锁定 auto_vacuum=INCREMENTAL。
             # 因为 SQLite 的 auto_vacuum 设置在 DB header 的固定 byte，
             # 必须在写入第一个 page 之前（即 sqlite3.connect 创建文件那一瞬间）
@@ -733,54 +828,54 @@ class SchemaBase:
             record_schema_namespace_checkpoint,
             run_app_core_migrations,
         )
-        from .schema_market import init_market_tables
+        from .schema_market import backfill_signal_metadata, init_market_objects
         from .schema_providers import init_domain_schema
         from .schema_vector import init_vector_tables
 
-        async with self.acquire() as conn:
-            await run_app_core_migrations(conn)
-            await init_market_tables(conn)
+        # Initialization holds the lock. Calling acquire() here would recurse.
+        conn = self._require_wrapper()
+        await run_app_core_migrations(conn)
+        await init_market_objects(conn)
 
-            # The factory-domain schema is owned by Strategy Factory.  Resolve
-            # it through the registry; a standalone quant-core process may
-            # legitimately run without factory tables.
-            strategy_outcome = await init_domain_schema(
-                "strategy_runtime",
-                conn,
-                sqlite_python_enabled=False,
+        # The factory-domain schema is owned by Strategy Factory.  Resolve
+        # it through the registry; a standalone quant-core process may
+        # legitimately run without factory tables.
+        strategy_outcome = await init_domain_schema(
+            "strategy_runtime",
+            conn,
+            sqlite_python_enabled=False,
+        )
+        if not strategy_outcome.get("initialized"):
+            logger.warning(
+                "Factory-domain schema provider is not registered; "
+                "factory tables will not be created in this process"
             )
-            if not strategy_outcome.get("initialized"):
-                logger.warning(
-                    "Factory-domain schema provider is not registered; "
-                    "factory tables will not be created in this process"
-                )
 
-            await init_vector_tables(conn, False)
-            await record_schema_namespace_checkpoint(
-                conn,
-                namespace="market_runtime",
-                migration_key="sqlite_bootstrap_v1",
-                source_module="aiask_quant_core.storage.sqlite.schema_market",
-            )
+        await backfill_signal_metadata(conn)
+        await init_vector_tables(conn, False)
+        await record_schema_namespace_checkpoint(
+            conn,
+            namespace="market_runtime",
+            migration_key="sqlite_bootstrap_v1",
+            source_module="aiask_quant_core.storage.sqlite.schema_market",
+        )
+        if strategy_outcome.get("initialized"):
             await record_schema_namespace_checkpoint(
                 conn,
                 namespace="strategy_runtime",
                 migration_key="sqlite_bootstrap_v1",
-                # Record who actually created the tables, not who used to.
-                source_module=str(
-                    strategy_outcome.get("source_module") or "unregistered"
-                ),
+                source_module=str(strategy_outcome["source_module"]),
             )
-            await record_schema_namespace_checkpoint(
-                conn,
-                namespace="vector_runtime",
-                migration_key="sqlite_bootstrap_v1",
-                source_module="aiask_quant_core.storage.sqlite.schema_vector",
-            )
+        await record_schema_namespace_checkpoint(
+            conn,
+            namespace="vector_runtime",
+            migration_key="sqlite_bootstrap_v1",
+            source_module="aiask_quant_core.storage.sqlite.schema_vector",
+        )
 
         logger.info(
             "SQLite tables initialized successfully (strategy schema from %s)",
-            strategy_outcome.get("source_module") or "bundled",
+            strategy_outcome.get("source_module") or "not registered",
         )
 
     def supports_sqlite_python(self) -> bool:
@@ -790,15 +885,10 @@ class SchemaBase:
         return "sqlite_python"
 
     def status(self) -> dict[str, Any]:
-        writable = False
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            probe = self.path.parent / ".sqlite_write_probe"
-            probe.write_text("ok", encoding="utf-8")
-            probe.unlink(missing_ok=True)
-            writable = True
-        except Exception:
-            writable = False
+        # Diagnostic and status calls must not create directories or clobber
+        # a pre-existing probe file. This is a permission hint only.
+        target = self.path if self.path.exists() else self.path.parent
+        writable = not self.read_only and os.access(target, os.W_OK)
         return {
             "backend": "sqlite",
             "path": str(self.path),
@@ -808,21 +898,31 @@ class SchemaBase:
             "busy_timeout_ms": _busy_timeout_ms(),
         }
 
+    def _check_can_close(self) -> None:
+        with self._lock:
+            if self._connection_wrapper is not None and self._connection_wrapper._transaction_depth:
+                raise RuntimeError("Cannot close SQLite connection during an active transaction")
+
     async def close(self) -> None:
-        if self.connection is not None:
-            with self._lock:
-                self.connection.commit()
-                self.connection.close()
-            self._reset_connection_state()
-            logger.info("SQLite connection closed")
+        with self._lock:
+            if self.connection is not None:
+                self._check_can_close()
+                try:
+                    # Legacy callers can write through the raw SQLite handle.
+                    self.connection.commit()
+                finally:
+                    self.connection.close()
+                    self._reset_connection_state()
+                logger.info("SQLite connection closed")
 
     @asynccontextmanager
     async def acquire(self):
         if not self._initialized:
             await self.initialize()
-        if self._connection_wrapper is None:
-            raise RuntimeError("SQLite connection is not initialized")
-        yield self._connection_wrapper
+        wrapper = self._require_wrapper()
+        with self._lock:
+            wrapper._check_access()
+        yield wrapper
 
     # -- async convenience proxies -----------------------------------------
     # The adapter instance is handed across package boundaries (strategy
@@ -861,10 +961,9 @@ class SchemaBase:
 
     def _run_fetch_native(self, sql: str, args: tuple[Any, ...]) -> list[dict[str, Any]]:
         wrapper = self._require_wrapper()
-        with wrapper._lock:
+        with wrapper._statement():
             cursor = wrapper._conn.execute(sql, args)
             rows = [dict(row) for row in cursor.fetchall()]
-            wrapper._maybe_commit()
             return rows
 
     async def fetch(self, sql: str, *args: Any) -> list[dict[str, Any]]:
@@ -898,7 +997,7 @@ class SchemaBase:
         """
         await self._ensure_initialized()
         wrapper = self._require_wrapper()
-        with self._lock:
+        with wrapper._statement():
             args = self._normalize_bind_args(args)
             if self._uses_native_placeholders(sql):
                 prepared_sql, ordered_args = sql, args
@@ -907,7 +1006,6 @@ class SchemaBase:
             cursor = wrapper._conn.execute(prepared_sql, ordered_args)
             is_select = prepared_sql.lstrip().upper().startswith("SELECT")
             rows = [tuple(row) for row in cursor.fetchall()] if is_select else []
-            wrapper._maybe_commit()
         return SQLiteCursorHandle(rows)
 
 

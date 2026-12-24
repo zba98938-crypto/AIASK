@@ -14,7 +14,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-from ..api.runtime import build_scheduler_runtime_kwargs
+from .composition import build_scheduler_runtime_kwargs
 from ..infrastructure.runtime_services import (
     get_registered_runtime_provider_names,
     has_runtime_provider,
@@ -32,7 +32,7 @@ DEFAULT_REQUIRED_RUNTIME_PROVIDERS: tuple[str, ...] = (
     "factor_mining_factory",
     "factor_mining_support_factory",
     "factor_pool_gateway",
-    "quant_manager_callable",
+    "factor_research_queries",
     "runtime_warmup_runner",
     "signal_tracker_runtime_factory",
     "signal_tracker_runtime_support_factory",

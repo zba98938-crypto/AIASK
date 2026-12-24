@@ -7,7 +7,7 @@ from typing import Any, Awaitable, Callable
 from uuid import uuid4
 
 from .mcp_client import MCPAggregator
-from .session_store import AgentSessionStore, now_iso, sanitize_for_audit
+from .sessions.store import AgentSessionStore, now_iso, sanitize_for_audit
 import logging
 
 logger = logging.getLogger(__name__)

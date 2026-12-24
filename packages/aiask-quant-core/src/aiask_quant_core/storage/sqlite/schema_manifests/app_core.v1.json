@@ -1,0 +1,46 @@
+{
+  "001_p0_auth_audit": {
+    "objects": {
+      "index:idx_app_sessions_access_jti": "e4297337424a0ef0aa0f1ef874dfb4b6b54e514ffc1c34d3b1968430aadf2ca0",
+      "index:idx_app_sessions_refresh_hash": "237aedc8bd98e2771983449ff6e9efe5459bbc2ec203ed59f064d41d85d32521",
+      "index:idx_app_sessions_user_id": "953ce1cea0551918e75d21a9ca6f4315b6fb1d8f9c7279c92d2ef455dc45c152",
+      "index:idx_audit_logs_ts": "9383fd6f7a31ebf97a04ca122406fcc50aa41e820ee33c5f79f3dabf7826a096",
+      "table:app_sessions": "150ace08e5d9e49b47419656d37405f3a21891f7c0526f6006bb9f109967dca2",
+      "table:app_users": "ddd196243ac4595e6d0f0061ba3fd55ebc6742d2e9157917eddbd12f2e09553f",
+      "table:audit_logs": "6d4bbf250df33448427c711f55a837de51a73bb4a31ee10942dfce0d40febea8",
+      "table:permissions": "6590421862246620b3d6195cb06cd675aeb69e6e4da64af0b9ca546c64ef4885",
+      "table:roles": "4956b7f676b87a1cab8b499cbbe6381560d2ab7247eb5320e3eb24aeb9956f65",
+      "table:user_roles": "8e2f473d01a696ebded1a0acd163a313a0f37368454ff289e89b02079f7bb06b"
+    },
+    "sha256": "3fee49a9d89bd421e6894804e37ad4763ebd94d26f6bf81a7244778170aed226"
+  },
+  "002_user_preferences": {
+    "objects": {
+      "table:app_users": "0b655076a124c1fa69b3c2bda92a3c20c9214136d341d0250b5e865fdd4d863f"
+    },
+    "sha256": "dfec9721958b8d14e26f231021d37b31a3fd10969c923f1195e20d59daa1e195"
+  },
+  "003_unified_decision_diff_audit": {
+    "objects": {
+      "index:idx_unified_decision_diff_audit_stock_created": "5d05c64d0f335920ab9c1fd612b9cae4fbca8a6b0f9e23be0cd9af242bc84a35",
+      "index:idx_unified_decision_diff_audit_user_created": "412dfc8e849449191bdf16f05f86af956062ff3012f313aaa213d33612023862",
+      "table:unified_decision_diff_audit": "7f28abbdb921361108aa217cbce7df676f87f9c3d50ab2c1792972a818b00503"
+    },
+    "sha256": "85110356fccb7a173b25fc5bdd61a46aab61a4a1934b38df9da607848993fbfd"
+  },
+  "004_session_mfa_verified": {
+    "objects": {
+      "table:app_sessions": "8e65b124f99cde8eb7e1e3c9c4c572a4f398ef95fb9ca67621356b84a0649dc8"
+    },
+    "sha256": "be91c7b3d2131b9042c612142d5fb2d63bd1d53022bb78cba658721061a4292c"
+  },
+  "005_frontend_behavior_events": {
+    "objects": {
+      "index:idx_frontend_behavior_events_page_key_created_at": "8a9e9aeaa9e0bffd89d61a74af6890624e4d402647834b2cfe79b83772dcf7e0",
+      "index:idx_frontend_behavior_events_session_created_at": "79874851d881dbb5a425b96d6f40235d54141e56496e89992b80b34653233d1e",
+      "index:idx_frontend_behavior_events_user_created_at": "c5ae9a39786883a97225f8ed940a58a08d3e3bc99afa136aa2a93c3b98834a1b",
+      "table:frontend_behavior_events": "1d88f2c2369a577228b9d22c3e09950a9209188be36797d70624ec82e4a3f7f9"
+    },
+    "sha256": "a5a766fed3da3e62f67367bafb61aa24934fff07bcb88cf80265d62c1118510b"
+  }
+}

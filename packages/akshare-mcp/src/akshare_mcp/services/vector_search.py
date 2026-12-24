@@ -10,12 +10,14 @@
 import json as _json
 import logging
 import numpy as np
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Dict, Any, Optional
 from pathlib import Path
 from scipy.spatial.distance import cosine, euclidean
 from sklearn.preprocessing import StandardScaler
 import hashlib
 import os
+
+from aiask_quant_core.runtime_paths import project_path
 
 _vs_logger = logging.getLogger(__name__)
 
@@ -555,9 +557,9 @@ class VectorSearchEngine:
         cache_dir = os.getenv("VECTOR_SEARCH_CACHE_DIR", "").strip()
         if not cache_dir:
             return None
-        p = Path(cache_dir)
-        p.mkdir(parents=True, exist_ok=True)
-        return p / "kline_pattern_index.json"
+        path = project_path(Path(cache_dir) / "kline_pattern_index.json", name="VECTOR_SEARCH_CACHE_DIR")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        return path
 
     def _save_index_cache(self, index: Dict[str, np.ndarray]) -> None:
         path = self._index_cache_path()

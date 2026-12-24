@@ -2,9 +2,28 @@
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 
+def summarize_intake(result: dict[str, Any]) -> dict[str, Any]:
+    """Retain source details and expose the protocol's count names."""
+    partial = bool(result.get("errors")) or result.get("status") in {"partial", "failed", "error"}
+    accepted = result.get("accepted_count", result.get("accepted", None if partial else 0))
+    rejected = result.get("rejected_count", result.get("rejected", None if partial else 0))
+    summary = {
+        **result,
+        "accepted_count": accepted,
+        "rejected_count": rejected,
+        "strategies_processed": accepted + rejected if accepted is not None and rejected is not None else None,
+    }
+    if result.get("errors"):
+        if result.get("status") not in {"failed", "error"}:
+            summary["status"] = "partial"
+        summary.setdefault("reason", "incubation_intake_errors")
+    return summary
+
+
+@runtime_checkable
 class IncubationRuntimeSupport(Protocol):
     """Protocol defining the support services required by incubation orchestrator.
 
@@ -20,6 +39,30 @@ class IncubationRuntimeSupport(Protocol):
         Public counterpart to the legacy ``_get_db``. Declaring it here removes
         the last private reach-through from the incubation orchestration path.
         """
+        ...
+
+    async def start_paper_runtime(self) -> None:
+        """Start owned paper engines when enabled."""
+        ...
+
+    async def stop_paper_runtime(self) -> None:
+        """Stop only the engines started by this host."""
+        ...
+
+    async def cleanup_rejected_positions(self, db: Any) -> dict[str, Any]:
+        """Close rejected strategies' paper positions."""
+        ...
+
+    async def close_stale_paper_positions(
+        self, db: Any, strategies: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Apply existing holding windows to open paper positions."""
+        ...
+
+    async def run_execution_audit_acceptance(
+        self, db: Any, strategies: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Refresh execution verdicts before the pipeline."""
         ...
 
     async def scan_and_accept_strategies(self, db: Any) -> dict[str, Any]:
@@ -168,4 +211,4 @@ class IncubationRuntimeSupport(Protocol):
         ...
 
 
-__all__ = ["IncubationRuntimeSupport"]
+__all__ = ["IncubationRuntimeSupport", "summarize_intake"]

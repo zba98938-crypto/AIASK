@@ -4,7 +4,7 @@ import logging
 
 import numpy as np
 
-from .quant_mgr_helpers import (
+from akshare_mcp.services.factors.alternatives import (
     _clip,
     _compute_alternative_factors_for_code,
     _rank_transform,

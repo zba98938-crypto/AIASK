@@ -7,15 +7,23 @@ import asyncio
 import logging
 import inspect
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Any
+from typing import Any, Awaitable, Callable
+
+from .services.cycle_artifacts import (
+    aggregate_vector_submission_metrics, apply_run_audit, compact_factor_research_snapshot, with_stage_meta,
+)
+from .services.cycle_audit import (
+    aggregate_backtest_audit_metrics, aggregate_submission_audit_metrics, build_layered_run_summary,
+)
 
 from ._cycle_success_summary import build_success_run_summary
 from .factory_market_views import build_research_window_status
 from .factory_execution import (
     DEFAULT_FACTORY_EXECUTION_MODE,
     FACTORY_ENGINE_VERSION,
+    FactoryExecutionMode,
     build_artifact_refs,
     build_run_artifacts,
     build_run_header,
@@ -27,10 +35,10 @@ from .candidate_archive import (
     recording_artifact,
     write_candidate_archive,
 )
-from .governance_plane_contract import build_governance_plane_artifact
+from ..contracts.governance_plane_contract import build_governance_plane_artifact
 from .tradeability_gate import build_a_share_tradeability_profile, build_tradeability_certificate
-from .research.runner import ResearchPlaneRunner
-from .services.candidate_pipeline import CandidatePipeline
+from .research.runner import ResearchPlaneRunner, ResearchServices
+from .services.candidate_pipeline import CandidatePipeline, CandidateServices
 from .cycle_pipeline import FactoryCyclePipeline, FactoryStageResult
 from .run_models import FactoryRunStatus, StageStatus, summarize_stage_results
 from .services.readiness_service import (
@@ -62,12 +70,36 @@ class FactoryRunContext:
     parity_role: str = "primary"
     read_only: bool = False
     target_codes: list[str] = field(default_factory=list)
+    family_gate_feedback: dict[str, Any] = field(default_factory=dict)
+
+
+def _not_cancelled() -> None:
+    pass
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
+class FactoryCycleDependencies:
+    """Only the capabilities needed during a single run, with no scheduler callbacks."""
+
+    now: Callable[[], datetime]
+    collector: Callable[[Any], Any]
+    candidates: CandidateServices
+    research: ResearchServices
+    factor_gateway: Any
+    readiness: ReadinessService = field(default_factory=ReadinessService)
+    warmup: Callable[[], Awaitable[dict[str, Any]]] | None = None
+    check_cancelled: Callable[[], None] = _not_cancelled
 
 
 @dataclass(slots=True)
 class FactoryCycleOutcome:
     result: FactoryRunResult
     persistence_failures: list[dict[str, Any]] = field(default_factory=list)
+
+
+def factor_refresh_snapshot(snapshot: dict[str, Any], *, read_only: bool) -> dict[str, Any]:
+    requested = str(os.getenv("STRATEGY_FACTORY_FACTOR_REFRESH_SELF_HEAL", "0") or "0").strip().lower()
+    return {**snapshot, "_factor_refresh_self_heal": not read_only and requested in {"1", "true", "yes", "on"}}
 
 
 def _build_warmup_error_topn(
@@ -132,14 +164,31 @@ def _build_warmup_error_topn(
 class FactoryCycleRunner:
     """Runs one strategy factory cycle without owning scheduling state."""
 
-    def __init__(self, scheduler: "StrategyFactoryScheduler", context: FactoryRunContext):
-        self._scheduler = scheduler
+    def __init__(self, dependencies: FactoryCycleDependencies, context: FactoryRunContext):
+        if context.execution_mode == FactoryExecutionMode.STOCK_FIRST_OBSERVE_SHADOW:
+            context = replace(context, read_only=True, parity_role="shadow")
+        # Enforce the request's write boundary even when a caller reuses
+        # dependencies originally assembled for a primary cycle.
+        if context.read_only:
+            tasks = dependencies.research.tasks
+            dependencies = replace(
+                dependencies,
+                candidates=replace(dependencies.candidates, task_board=None),
+                research=replace(
+                    dependencies.research,
+                    tasks=replace(tasks, read_only=True) if tasks is not None else None,
+                    read_only=True,
+                ),
+            )
+        self._dependencies = dependencies
         self._context = context
-        self._readiness_service = getattr(self._scheduler, "_readiness_service", ReadinessService())
-        self._research_runner = ResearchPlaneRunner(
-            self._scheduler,
-            self._context.factory_pkg,
-        )
+        self._readiness_service = dependencies.readiness
+        self._research_runner = ResearchPlaneRunner(dependencies.research, context.factory_pkg)
+
+    async def run(self) -> FactoryCycleOutcome:
+        self._dependencies.check_cancelled()
+        pipeline = FactoryCyclePipeline(self._context, self._dependencies.now)
+        return await pipeline.run(self._run_stages)
 
     async def _build_factor_research_artifact(self, factor_gateway, db, snapshot: dict[str, Any]) -> dict[str, Any]:
         return await self._research_runner.build_factor_research_artifact(
@@ -181,7 +230,7 @@ class FactoryCycleRunner:
             return None
         try:
             result = method(
-                snapshot.get("date") or self._scheduler._now().date(),
+                snapshot.get("date") or self._dependencies.now().date(),
                 snapshot,
             )
             if inspect.isawaitable(result):
@@ -561,8 +610,8 @@ class FactoryCycleRunner:
             }
         )
         return payload
-    async def run(self) -> FactoryCycleOutcome:
-        scheduler = self._scheduler
+    async def _run_stages(self) -> FactoryCycleOutcome:
+        services = self._dependencies
         db = self._context.db
         factory_pkg = self._context.factory_pkg
         start = self._context.start
@@ -590,9 +639,9 @@ class FactoryCycleRunner:
                 skip_reason="runtime_disabled",
             )
             results["status"] = FactoryRunStatus.SKIPPED.value
-            results["completed_at"] = scheduler._now().isoformat()
+            results["completed_at"] = services.now().isoformat()
             results["elapsed_seconds"] = 0.0
-            results["stages"]["readiness"] = scheduler._with_stage_meta(
+            results["stages"]["readiness"] = with_stage_meta(
                 "readiness",
                 trace_id,
                 {
@@ -675,14 +724,15 @@ class FactoryCycleRunner:
                 results["summary"],
                 governance_plane,
             )
-            results["summary"].update(getattr(scheduler, "_build_layered_run_summary", lambda summary, _submit=None: dict(summary or {}))(results["summary"], None))
-            scheduler._apply_run_audit(results, persistence_failures=persistence_failures)
+            results["summary"].update(build_layered_run_summary(results["summary"], None))
+            apply_run_audit(results, persistence_failures=persistence_failures)
             return FactoryCycleOutcome(self._attach_result_contracts(results), persistence_failures)
 
         try:
-            warmup_fn = getattr(scheduler, "_run_startup_warmup", None)
-            if callable(warmup_fn):
-                warmup_result = await warmup_fn()
+            if self._context.read_only:
+                warmup_result = {"status": "skipped", "ok": True, "failed": 0, "reason": "read_only"}
+            elif services.warmup is not None:
+                warmup_result = await services.warmup()
             else:
                 warmup_result = {"status": "skipped", "ok": True, "failed": 0, "reason": "warmup_not_supported"}
             warmup_status = StageStatus.COMPLETED
@@ -692,7 +742,7 @@ class FactoryCycleRunner:
                 warmup_status = StageStatus.FAILED
             elif int(warmup_result.get("failed") or 0) > 0:
                 warmup_status = StageStatus.PARTIAL
-            results["stages"]["warmup"] = scheduler._with_stage_meta(
+            results["stages"]["warmup"] = with_stage_meta(
                 "warmup",
                 trace_id,
                 warmup_result,
@@ -722,8 +772,11 @@ class FactoryCycleRunner:
                         (entry.get("error_message") or "")[:200],
                     )
 
-            collector = factory_pkg.DataCollector()
-            snapshot = await collector.collect(db)
+            services.check_cancelled()
+            collector = services.collector(factory_pkg)
+            read_options = {"read_only": True} if self._context.read_only else {}
+            snapshot = await collector.collect(db, **read_options)
+            services.check_cancelled()
             snapshot["factory_run_id"] = results["run_id"]
             snapshot["trace_id"] = trace_id
             snapshot["factory_execution_mode"] = self._context.execution_mode
@@ -745,7 +798,7 @@ class FactoryCycleRunner:
                     "count": len(target_codes),
                 }
             # P2-D：将调度器累积的 family 历史表现注入 snapshot
-            _family_feedback = dict(getattr(scheduler, "_family_gate_feedback", {}) or {})
+            _family_feedback = dict(self._context.family_gate_feedback)
             if _family_feedback:
                 snapshot["family_gate_feedback"] = _family_feedback
             results["snapshot_summary"] = {
@@ -764,7 +817,7 @@ class FactoryCycleRunner:
                 "failure_reason_count": len(snapshot.get("failure_reasons") or []),
                 "target_scope": dict(snapshot.get("target_scope") or {}),
             }
-            results["stages"]["collect"] = scheduler._with_stage_meta(
+            results["stages"]["collect"] = with_stage_meta(
                 "collect",
                 trace_id,
                 {
@@ -776,14 +829,8 @@ class FactoryCycleRunner:
 
             factor_research = {}
             try:
-                factor_gateway = scheduler._get_factor_research_gateway()
-                factor_refresh_self_heal = str(
-                    os.getenv("STRATEGY_FACTORY_FACTOR_REFRESH_SELF_HEAL", "0") or "0"
-                ).strip().lower() in {"1", "true", "yes", "on"}
-                factor_research_snapshot = {
-                    **snapshot,
-                    "_factor_refresh_self_heal": factor_refresh_self_heal,
-                }
+                factor_gateway = services.factor_gateway
+                factor_research_snapshot = factor_refresh_snapshot(snapshot, read_only=self._context.read_only)
                 factor_research = await self._build_factor_research_artifact(
                     factor_gateway,
                     db,
@@ -791,8 +838,8 @@ class FactoryCycleRunner:
                 )
                 snapshot["factor_research"] = dict(factor_research or {})
                 factor_summary = dict((snapshot.get("factor_research") or {}).get("summary") or {})
-                compact_factor_research = scheduler._compact_factor_research_snapshot(snapshot.get("factor_research"))
-                results["stages"]["factor_research"] = scheduler._with_stage_meta(
+                compact_factor_research = compact_factor_research_snapshot(snapshot.get("factor_research"))
+                results["stages"]["factor_research"] = with_stage_meta(
                     "factor_research",
                     trace_id,
                     {
@@ -908,7 +955,7 @@ class FactoryCycleRunner:
                         "quality_flags": ["failed"],
                     },
                 }
-                results["stages"]["factor_research"] = scheduler._with_stage_meta(
+                results["stages"]["factor_research"] = with_stage_meta(
                     "factor_research",
                     trace_id,
                     {
@@ -940,7 +987,7 @@ class FactoryCycleRunner:
 
             results["snapshot_summary"] = {
                 **dict(results.get("snapshot_summary") or {}),
-                "factor_research": scheduler._compact_factor_research_snapshot(snapshot.get("factor_research")),
+                "factor_research": compact_factor_research_snapshot(snapshot.get("factor_research")),
             }
 
             readiness = self._build_factory_readiness(snapshot, snapshot.get("factor_research"))
@@ -975,7 +1022,7 @@ class FactoryCycleRunner:
                 )
             snapshot["factory_readiness"] = readiness
             readiness_status = self._resolve_readiness_stage_status(readiness)
-            results["stages"]["readiness"] = scheduler._with_stage_meta(
+            results["stages"]["readiness"] = with_stage_meta(
                 "readiness",
                 trace_id,
                 readiness,
@@ -1003,11 +1050,11 @@ class FactoryCycleRunner:
                 persistence_failures.append(snapshot_persist_failure)
 
             if not bool(readiness.get("can_proceed")):
-                elapsed = (scheduler._now() - start).total_seconds()
+                elapsed = (services.now() - start).total_seconds()
                 factor_research_summary = dict((snapshot.get("factor_research") or {}).get("summary") or {})
                 factor_refresh_summary = dict((snapshot.get("factor_research") or {}).get("freshness_repair") or {})
                 results["status"] = FactoryRunStatus.SKIPPED.value
-                results["completed_at"] = scheduler._now().isoformat()
+                results["completed_at"] = services.now().isoformat()
                 results["elapsed_seconds"] = round(elapsed, 1)
                 results["summary"] = {
                     "trace_id": trace_id,
@@ -1082,13 +1129,13 @@ class FactoryCycleRunner:
                     results["summary"],
                     governance_plane,
                 )
-                results["summary"].update(getattr(scheduler, "_build_layered_run_summary", lambda summary, _submit=None: dict(summary or {}))(results["summary"], None))
+                results["summary"].update(build_layered_run_summary(results["summary"], None))
                 logger.warning(
                     "StrategyFactory: run %s blocked by readiness controls: %s",
                     results.get("run_id"),
                     readiness.get("blockers"),
                 )
-                scheduler._apply_run_audit(results, persistence_failures=persistence_failures)
+                apply_run_audit(results, persistence_failures=persistence_failures)
                 return FactoryCycleOutcome(self._attach_result_contracts(results), persistence_failures)
 
             generation = await self._research_runner.run_generation(db, snapshot)
@@ -1103,7 +1150,7 @@ class FactoryCycleRunner:
                 },
             )
             spawn_report = dict(generation.local_spawn_report or {})
-            results["stages"]["spawn"] = scheduler._with_stage_meta(
+            results["stages"]["spawn"] = with_stage_meta(
                 "spawn",
                 trace_id,
                 {"count": len(generation.local_candidates), **spawn_report},
@@ -1133,7 +1180,7 @@ class FactoryCycleRunner:
                     autonomy_stage_status = StageStatus.PARTIAL
                 elif external_llm_status == "skipped":
                     autonomy_stage_status = StageStatus.SKIPPED
-            results["stages"]["autonomy"] = scheduler._with_stage_meta(
+            results["stages"]["autonomy"] = with_stage_meta(
                 "autonomy",
                 trace_id,
                 autonomy_stage,
@@ -1172,7 +1219,8 @@ class FactoryCycleRunner:
                     research_plane.get("evidence_artifact") or {}
                 )
 
-            pipeline_run = await CandidatePipeline(factory_pkg, scheduler).run(
+            services.check_cancelled()
+            pipeline_run = await CandidatePipeline(factory_pkg, services.candidates).run(
                 candidates,
                 snapshot,
                 db,
@@ -1190,13 +1238,13 @@ class FactoryCycleRunner:
             submit_result = dict(pipeline_run.submit_result or {})
 
             backtest_summary = backtest_report.get("summary") or {}
-            results["stages"]["quality_gate"] = scheduler._with_stage_meta(
+            results["stages"]["quality_gate"] = with_stage_meta(
                 "quality_gate",
                 trace_id,
                 quality_gate_report,
                 status=StageStatus.COMPLETED,
             )
-            results["stages"]["backtest"] = scheduler._with_stage_meta(
+            results["stages"]["backtest"] = with_stage_meta(
                 "backtest",
                 trace_id,
                 {
@@ -1207,13 +1255,13 @@ class FactoryCycleRunner:
                 },
                 status=StageStatus.COMPLETED,
             )
-            results["stages"]["deduplicate"] = scheduler._with_stage_meta(
+            results["stages"]["deduplicate"] = with_stage_meta(
                 "deduplicate",
                 trace_id,
                 pipeline_run.deduplicator_report(),
                 status=StageStatus.COMPLETED,
             )
-            results["stages"]["submit"] = scheduler._with_stage_meta(
+            results["stages"]["submit"] = with_stage_meta(
                 "submit",
                 trace_id,
                 submit_result,
@@ -1256,7 +1304,7 @@ class FactoryCycleRunner:
                         if isinstance(candidate.get("tradeability_paper_evidence"), dict)
                         else None
                     ),
-                    issued_at=scheduler._now().isoformat(),
+                    issued_at=services.now().isoformat(),
                 )
                 tradeability_certificates.append(certificate)
             results["tradeability_certificates"] = tradeability_certificates
@@ -1296,21 +1344,22 @@ class FactoryCycleRunner:
                 "live_trading_enabled": False,
             }
 
+            services.check_cancelled()
             eliminator = factory_pkg.EliminationChecker()
-            eliminated = await eliminator.check(db, snapshot.get("fg_level", "neutral"))
-            results["stages"]["elimination"] = scheduler._with_stage_meta(
+            eliminated = await eliminator.check(db, snapshot.get("fg_level", "neutral"), **read_options)
+            results["stages"]["elimination"] = with_stage_meta(
                 "elimination",
                 trace_id,
                 {"count": len(eliminated), "items": eliminated},
                 status=StageStatus.COMPLETED,
             )
 
-            elapsed = (scheduler._now() - start).total_seconds()
+            elapsed = (services.now() - start).total_seconds()
             results["status"] = FactoryRunStatus.SUCCESS.value
-            results["completed_at"] = scheduler._now().isoformat()
+            results["completed_at"] = services.now().isoformat()
             results["elapsed_seconds"] = round(elapsed, 1)
             autonomy_summary = results.get("stages", {}).get("autonomy") or {}
-            vector_summary = scheduler._aggregate_vector_submission_metrics(submit_result)
+            vector_summary = aggregate_vector_submission_metrics(submit_result)
             task_scan_summary = dict((autonomy_summary.get("task_scan") or {}).get("summary") or {})
             task_source_counts = dict(
                 autonomy_summary.get("task_source_counts")
@@ -1327,8 +1376,8 @@ class FactoryCycleRunner:
             factor_refresh_summary = dict((snapshot.get("factor_research") or {}).get("freshness_repair") or {})
             readiness_summary = dict(results.get("stages", {}).get("readiness") or {})
             warmup_summary = dict(results.get("stages", {}).get("warmup") or {})
-            backtest_audit_summary = scheduler._aggregate_backtest_audit_metrics(backtest_report)
-            submission_audit_summary = scheduler._aggregate_submission_audit_metrics(submit_result)
+            backtest_audit_summary = aggregate_backtest_audit_metrics(backtest_report)
+            submission_audit_summary = aggregate_submission_audit_metrics(submit_result)
             results["summary"] = build_success_run_summary(
                 trace_id=trace_id,
                 snapshot=snapshot,
@@ -1408,8 +1457,8 @@ class FactoryCycleRunner:
                         "stock_first_flow": "observe_first",
                     }
                 )
-            results["summary"].update(getattr(scheduler, "_build_layered_run_summary", lambda summary, _submit=None: dict(summary or {}))(results["summary"], submit_result))
-            scheduler._apply_run_audit(results, persistence_failures=persistence_failures)
+            results["summary"].update(build_layered_run_summary(results["summary"], submit_result))
+            apply_run_audit(results, persistence_failures=persistence_failures)
             submit_log_summary = {
                 "created": submit_result.get("created", 0),
                 "created_total": submit_result.get("created_total", 0),
@@ -1449,39 +1498,22 @@ class FactoryCycleRunner:
                 len(eliminated),
             )
         except Exception as exc:
-            elapsed = (scheduler._now() - start).total_seconds()
+            elapsed = (services.now() - start).total_seconds()
             logger.error("StrategyFactory: run_once failed: %s", exc, exc_info=True)
             results["status"] = FactoryRunStatus.FAILED.value
-            results["completed_at"] = scheduler._now().isoformat()
+            results["completed_at"] = services.now().isoformat()
             results["elapsed_seconds"] = round(elapsed, 1)
             results["error"] = str(exc)
             results["summary"] = {"trace_id": trace_id, "elapsed_seconds": round(elapsed, 1), "error": str(exc)}
-            results["summary"].update(getattr(scheduler, "_build_layered_run_summary", lambda summary, _submit=None: dict(summary or {}))(results["summary"], None))
-            scheduler._apply_run_audit(results, persistence_failures=persistence_failures)
+            results["summary"].update(build_layered_run_summary(results["summary"], None))
+            apply_run_audit(results, persistence_failures=persistence_failures)
 
         return FactoryCycleOutcome(self._attach_result_contracts(results), persistence_failures)
 
 
 
-async def _legacy_factory_cycle_runner_run(self) -> FactoryCycleOutcome:
-    """Original cycle body used as pipeline legacy delegate."""
-    return await FactoryCycleRunner._legacy_run_impl(self)
-
-
-async def _pipeline_factory_cycle_runner_run(self) -> FactoryCycleOutcome:
-    return await FactoryCyclePipeline(
-        self,
-        legacy_run=getattr(self, "_run_legacy_cycle", _legacy_factory_cycle_runner_run),
-    ).run()
-
-
-# Preserve the concrete cycle body under a stable legacy name, then route run()
-# through the explicit pipeline preflight/compat wrapper.
-FactoryCycleRunner._legacy_run_impl = FactoryCycleRunner.run
-FactoryCycleRunner._run_legacy_cycle = _legacy_factory_cycle_runner_run
-FactoryCycleRunner.run = _pipeline_factory_cycle_runner_run
-
 __all__ = [
+    "FactoryCycleDependencies",
     "FactoryCycleOutcome",
     "FactoryCyclePipeline",
     "FactoryCycleRunner",

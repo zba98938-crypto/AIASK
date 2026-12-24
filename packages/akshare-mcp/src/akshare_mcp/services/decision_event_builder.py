@@ -9,9 +9,9 @@ from typing import Any
 from ..services.document_index import build_document_index
 from ..services.event_extraction import extract_events
 from ..services.llm_alpha import TextSignalPipeline
-from ..tools.news.news_feed import get_stock_news
-from ..tools.news.notices import get_stock_notices
-from ..tools.news.research import get_research_reports
+from akshare_mcp.services.news.news_feed import get_stock_news
+from akshare_mcp.services.news.notices import get_stock_notices
+from akshare_mcp.services.news.research import get_research_reports
 from ..utils import resolve_security_code
 from .decision_pipeline_shared import build_context_meta, clamp, unique_texts
 

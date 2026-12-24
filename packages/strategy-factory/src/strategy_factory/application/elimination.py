@@ -30,7 +30,7 @@ class EliminationChecker:
         "multi_factor": ("neutral", "fear", "greed", "extreme_fear", "extreme_greed"),
     }
 
-    async def check(self, db, current_fg_level: str = "neutral") -> List[dict]:
+    async def check(self, db, current_fg_level: str = "neutral", *, read_only: bool = False) -> List[dict]:
         eliminated: List[dict] = []
         try:
             listed = await db.list_strategies("listed", limit=500)
@@ -41,7 +41,7 @@ class EliminationChecker:
 
         async def _check_one(strategy: dict) -> dict | None:
             async with sem:
-                return await self._check_strategy(db, strategy, current_fg_level)
+                return await self._check_strategy(db, strategy, current_fg_level, read_only=read_only)
 
         results = await asyncio.gather(*[_check_one(strategy) for strategy in list(listed or [])], return_exceptions=True)
         for item in results:
@@ -52,7 +52,7 @@ class EliminationChecker:
                 eliminated.append(item)
         return eliminated
 
-    async def _check_strategy(self, db, strategy: dict, current_fg_level: str) -> dict | None:
+    async def _check_strategy(self, db, strategy: dict, current_fg_level: str, *, read_only: bool = False) -> dict | None:
         try:
             red_flags: List[str] = []
             evidence_warnings: List[str] = []
@@ -169,34 +169,36 @@ class EliminationChecker:
 
             if should_eliminate and red_flags:
                 reason = "淘汰: " + "; ".join(red_flags)
-                await _update_strategy_status(
-                    db,
-                    strategy["id"],
-                    "deprecated",
-                    actor_id="elimination_checker",
-                    reason="elimination_checker_triggered",
-                    metadata={"red_flags": red_flags, "fg_level": current_fg_level},
-                )
-                try:
-                    await db.save_elimination_log(strategy["id"], date.today(), red_flags, reason)
-                except Exception as exc:
-                    logger.debug("EliminationChecker: save_elimination_log failed for %s: %s", strategy.get("id"), exc)
-                return {"id": strategy["id"], "red_flags": red_flags, "reason": reason, "action": "deprecated"}
-            elif should_probation and red_flags:
-                reason = "观察期: " + "; ".join(red_flags)
-                # 进入观察期而非直接淘汰（如果 DB 支持 probation 状态）
-                try:
+                if not read_only:
                     await _update_strategy_status(
                         db,
                         strategy["id"],
-                        "probation",
+                        "deprecated",
                         actor_id="elimination_checker",
-                        reason="elimination_checker_probation",
+                        reason="elimination_checker_triggered",
                         metadata={"red_flags": red_flags, "fg_level": current_fg_level},
                     )
-                except Exception:
-                    # 如果 probation 状态不支持，降级为仅记录警告
-                    logger.info("EliminationChecker: probation status not supported for %s, logging warning only", strategy.get("id"))
+                    try:
+                        await db.save_elimination_log(strategy["id"], date.today(), red_flags, reason)
+                    except Exception as exc:
+                        logger.debug("EliminationChecker: save_elimination_log failed for %s: %s", strategy.get("id"), exc)
+                return {"id": strategy["id"], "red_flags": red_flags, "reason": reason, "action": "deprecated"}
+            elif should_probation and red_flags:
+                reason = "观察期: " + "; ".join(red_flags)
+                if not read_only:
+                    # 进入观察期而非直接淘汰（如果 DB 支持 probation 状态）
+                    try:
+                        await _update_strategy_status(
+                            db,
+                            strategy["id"],
+                            "probation",
+                            actor_id="elimination_checker",
+                            reason="elimination_checker_probation",
+                            metadata={"red_flags": red_flags, "fg_level": current_fg_level},
+                        )
+                    except Exception:
+                        # 如果 probation 状态不支持，降级为仅记录警告
+                        logger.info("EliminationChecker: probation status not supported for %s, logging warning only", strategy.get("id"))
                 return {
                     "id": strategy["id"],
                     "red_flags": red_flags,

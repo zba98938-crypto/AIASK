@@ -3,7 +3,7 @@ from pathlib import Path
 
 
 def _module():
-    path = Path(__file__).resolve().parents[3] / "scripts/check_paper_evidence_independence.py"
+    path = Path(__file__).resolve().parents[3] / "scripts/diagnostics/check_paper_evidence_independence.py"
     spec = importlib.util.spec_from_file_location("_paper_evidence_independence", path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None

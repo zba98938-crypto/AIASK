@@ -7,8 +7,7 @@ import logging
 import threading
 import time
 from collections import deque
-from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
 from .base import FactorCandidate, SearchBudget, SearchEngine
 from ..._factor_search_budget import SearchRunControl, active_search_control
@@ -25,7 +24,8 @@ class EngineScheduler:
     - 衰减期（活跃因子衰减 > 30%）：LLM 30% + GP 30% + MCTS 30% + Rule 10%
     """
 
-    def __init__(self):
+    def __init__(self, *, db_provider: Callable[[], Any] | None = None):
+        self._db_provider = db_provider
         self._engines: dict[str, SearchEngine] = {}
         self._last_engines_used: list[str] = []
         self._last_runs: dict[str, dict[str, Any]] = {}
@@ -45,7 +45,7 @@ class EngineScheduler:
         from .rule_engine import RuleSeedEngine
 
         self._engines = {
-            "llm_primary": LLMSearchEngine(engine_id="llm_primary"),
+            "llm_primary": LLMSearchEngine(engine_id="llm_primary", db_provider=self._db_provider),
             "gp_classic": GeneticProgrammingEngine(engine_id="gp_classic"),
             "mcts_guided": MCTSSearchEngine(engine_id="mcts_guided"),
             "rl_alphagen": RLAlphaGenEngine(engine_id="rl_alphagen"),

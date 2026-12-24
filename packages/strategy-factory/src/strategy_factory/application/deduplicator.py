@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from .candidate_contract import build_candidate_identity_signature, build_tested_object_hash
+from ..contracts.candidate_contract import build_candidate_identity_signature, build_tested_object_hash
 from .runtime import get_strategy_factory_package as _runtime_get_strategy_factory_package
 from .utils import _extract_event_context as _local_extract_event_context
 from ..domain.constants import DEDUP_CONCURRENCY
@@ -19,7 +19,7 @@ from ..domain.strategy_profile import infer_candidate_strategy_profile
 from ..domain.targets import _build_task_signature, _extract_target_codes_from_payload, _normalize_research_task_contract
 
 if TYPE_CHECKING:
-    from ..api.contracts import VectorSearchGateway
+    from ..contracts.factory import VectorSearchGateway
 
 def _compat_setting(name: str, default):
     return default

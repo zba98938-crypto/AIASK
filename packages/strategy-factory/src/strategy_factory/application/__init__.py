@@ -17,7 +17,7 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "DataCollector": (".collect", "DataCollector"),
     "Deduplicator": (".deduplicator", "Deduplicator"),
     "EliminationChecker": (".elimination", "EliminationChecker"),
-    "FactorResearchBuilder": (".research.factor_research", "FactorResearchBuilder"),
+    "FactorResearchBuilder": (".research.factor_research_builder", "FactorResearchBuilder"),
     "GateResult": (".quality_gates", "GateResult"),
     "LOCAL_EVENT_ENGINE_NAME": (".event_engine", "LOCAL_EVENT_ENGINE_NAME"),
     "LocalEventDrivenResearchEngine": (".event_engine", "LocalEventDrivenResearchEngine"),

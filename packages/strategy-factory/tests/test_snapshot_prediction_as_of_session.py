@@ -8,7 +8,7 @@ the newest synced ``kline_1d`` session, and contract derivation prefers it.
 
 from __future__ import annotations
 
-from strategy_factory.application.trade_prediction_contract import attach_trade_prediction_context
+from strategy_factory.contracts.trade_prediction_contract import attach_trade_prediction_context
 
 
 def test_session_as_of_wins_over_collection_day():

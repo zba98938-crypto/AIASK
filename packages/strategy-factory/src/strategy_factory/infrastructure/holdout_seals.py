@@ -12,6 +12,8 @@ from pathlib import Path
 import sqlite3
 from typing import Any
 
+from aiask_quant_core.runtime_paths import project_database_path
+
 
 TABLE = "strategy_holdout_seals"
 SCHEMA = """
@@ -53,7 +55,7 @@ def json_digest(value: Any) -> str:
 
 
 def open_seal_writer(path: str | Path) -> sqlite3.Connection:
-    connection = sqlite3.connect(str(Path(path).expanduser().resolve()), timeout=30)
+    connection = sqlite3.connect(str(project_database_path(path, name="holdout seals")), timeout=30)
     connection.row_factory = sqlite3.Row
     try:
         connection.executescript(SCHEMA)

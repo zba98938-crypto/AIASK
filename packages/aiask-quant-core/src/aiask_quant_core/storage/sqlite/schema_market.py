@@ -15,7 +15,7 @@ from ._schema_market_phase_3 import init_market_tables_phase_3
 from ._schema_market_phase_4 import init_market_tables_phase_4
 from ._schema_market_phase_5 import init_market_tables_phase_5
 from ._schema_market_phase_6 import init_market_tables_phase_6
-from ._schema_market_phase_7 import init_market_tables_phase_7
+from ._schema_market_phase_7 import backfill_signal_metadata, init_market_tables_phase_7
 from ._schema_market_phase_8 import init_market_tables_phase_8
 from ._schema_market_phase_9 import init_market_tables_phase_9
 from ._schema_market_phase_10 import init_market_tables_phase_10
@@ -23,6 +23,12 @@ from ._schema_market_phase_10 import init_market_tables_phase_10
 
 async def init_market_tables(conn) -> None:
     """Create / migrate all market-data tables."""
+    await init_market_objects(conn)
+    await backfill_signal_metadata(conn)
+
+
+async def init_market_objects(conn) -> None:
+    """Install market objects before any optional domain initializers."""
     await init_market_tables_phase_1(conn)
     await init_market_tables_phase_2(conn)
     await init_market_tables_phase_3(conn)

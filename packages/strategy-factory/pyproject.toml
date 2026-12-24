@@ -7,6 +7,7 @@ dependencies = [
     "aiask-quant-core",
     "numpy==2.2.6",
     "pandas==2.3.3",
+    "scipy==1.17.1",
     "mcp>=2.0,<3.0",
 ]
 
@@ -24,6 +25,7 @@ build-backend = "hatchling.build"
 packages = ["src/strategy_factory"]
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
 pythonpath = [
     "src",

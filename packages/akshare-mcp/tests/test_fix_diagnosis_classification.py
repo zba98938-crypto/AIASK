@@ -2,7 +2,7 @@
 
 import pytest
 
-from akshare_mcp.tools.semantic.diagnosis import _build_evidence
+from akshare_mcp.services.analysis.diagnosis import _build_evidence
 
 
 def _ctx(**over):

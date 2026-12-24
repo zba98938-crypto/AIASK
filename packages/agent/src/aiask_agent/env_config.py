@@ -7,6 +7,10 @@ from pathlib import Path
 from typing import Any
 import logging
 
+from aiask_quant_core.runtime_paths import project_directory, project_path
+
+from .paths import explicit_store_path
+
 logger = logging.getLogger(__name__)
 
 
@@ -185,7 +189,7 @@ def project_env_candidates(explicit_path: str | None = None) -> list[tuple[Path,
         configured_path = explicit_path or os.getenv("AIASK_AGENT_ENV_FILE", "").strip() or os.getenv("AIASK_ENV_FILE", "").strip()
     candidates: list[tuple[Path, str]] = []
     if configured_path:
-        candidates.append((Path(configured_path), "explicit"))
+        candidates.append((explicit_store_path(configured_path), "explicit"))
     if implicit_env_discovery_disabled():
         return _dedupe(candidates)
     root = discover_project_root()
@@ -243,18 +247,18 @@ def _quote_env_value(value: str) -> str:
 
 def writable_project_env_path(explicit_path: str | None = None) -> tuple[Path, str]:
     candidates = project_env_candidates(explicit_path=explicit_path)
-    for env_path, source in candidates:
-        if env_path.exists() and env_path.is_file():
-            return env_path, source
-    if candidates:
+    if candidates and candidates[0][1] == "explicit":
         return candidates[0]
     if implicit_env_discovery_disabled():
         # Nothing was named and guessing is off: there is no file to write.
         return Path(os.devnull), "discovery_disabled"
-    root = discover_project_root()
-    if root is not None:
-        return root / ".env", "project_root"
-    return Path.cwd() / ".env", "cwd"
+    # Reading settings can include another working directory. Only choose a
+    # writable default within this project, even when it has no .env yet.
+    root = project_directory()
+    for path, source in candidates:
+        if path.is_relative_to(root) and path.is_file():
+            return path, source
+    return root / ".env", "project_root"
 
 
 def update_project_env_values(
@@ -271,6 +275,7 @@ def update_project_env_values(
             "turned guessing off; name the file with AIASK_AGENT_ENV_FILE and leave "
             "AIASK_LOAD_PROJECT_ENV unset"
         )
+    env_path = project_path(env_path, name="Agent settings")
     normalized: dict[str, str] = {}
     for key, value in dict(updates or {}).items():
         name = str(key or "").strip().upper()

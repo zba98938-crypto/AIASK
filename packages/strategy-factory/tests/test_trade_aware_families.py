@@ -6,23 +6,11 @@ import pytest
 
 
 def _import_proxy_and_constants():
-    """父模块命名空间下的间接引用。
-
-    `_TRADE_AWARE_VALIDATION_GRADE_FAMILIES` 实际定义在
-    `strategy_factory.application.submission_gate.runner` 模块里
-    `strategy_factory.application.submission_gate.runner` 的 globals 中。
-
-    历史 fragment 路径已合并进父模块,
-    必须从被注入的父模块读取。
-    """
-    import importlib
-    parent = importlib.import_module(
-        "strategy_factory.application.submission_gate.runner"
-    )
+    from strategy_factory.application.submission_gate import policy
     return (
-        parent._TRADE_AWARE_VALIDATION_GRADE_FAMILIES,
-        parent._BASE_TRADE_AWARE_FAMILIES,
-        parent._CANDIDATE_EXTRA_FAMILIES,
+        policy._TRADE_AWARE_VALIDATION_GRADE_FAMILIES,
+        policy._BASE_TRADE_AWARE_FAMILIES,
+        policy._CANDIDATE_EXTRA_FAMILIES,
     )
 
 

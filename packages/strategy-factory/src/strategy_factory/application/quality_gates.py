@@ -9,7 +9,7 @@ Gate-3: 提交门禁 — 质量报告 + 风险报告 + 去重（委托 submissio
 from __future__ import annotations
 
 from .precompile_contract import validate_precompile_candidate_contract
-from .trade_prediction_contract import attach_trade_prediction_context
+from ..contracts.trade_prediction_contract import attach_trade_prediction_context
 from strategy_factory.domain.target_count_resolver import resolve_target_symbol_limit  # noqa: F401
 
 
@@ -38,9 +38,9 @@ from ..domain.targets import _build_target_alignment_contract
 from ..domain.targets import _extract_target_codes_from_payload
 from ..domain.targets import _normalize_target_codes
 from ..domain.targets import _normalize_research_task_contract
-from ..infrastructure.mcp_services import get_strategy_dsl_compiler
+from aiask_quant_core.strategy_dsl import compile_strategy_blueprint
 from .backtest_filter import build_target_quality_gate_summary
-from .candidate_contract import (
+from ..contracts.candidate_contract import (
     apply_resolved_candidate_envelope,
     build_candidate_contract_hash,
     build_factory_backtest_assumptions,
@@ -132,6 +132,9 @@ def build_pending_gate_3_report(pending_count: int) -> Dict[str, Any]:
 def build_completed_gate_3_report(submission_result: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     payload = dict(submission_result or {})
     counts = _normalized_gate_3_counts(payload)
+    evidence = {}
+    if "gate3_audit_evidence_counts" in payload:
+        evidence = {"gate3_audit_evidence_counts": dict(payload["gate3_audit_evidence_counts"] or {})}
     return {
         "gate_3": {
             "status": "completed_submission_gate",
@@ -149,6 +152,7 @@ def build_completed_gate_3_report(submission_result: Optional[Dict[str, Any]] = 
             "diagnostic_recorded_count": int(payload.get("gate3_record_diagnostic_only_count") or 0),
             "failure_reason_topn": list(payload.get("gate_3_failure_reason_topn") or []),
             "gate3_audit_failed_count": int(payload.get("gate3_audit_failed_count") or counts["failed_count"]),
+            **evidence,
             "observe_admitted_count": int(payload.get("observe_admitted_count") or 0),
             "pre_observe_hard_reject_count": int(payload.get("pre_observe_hard_reject_count") or 0),
             "formal_incubation_count": int(payload.get("formal_incubation_count") or 0),
@@ -172,6 +176,7 @@ def build_completed_gate_3_report(submission_result: Optional[Dict[str, Any]] = 
             ),
             "diagnostic_recorded_count": int(payload.get("gate3_record_diagnostic_only_count") or 0),
             "gate3_audit_failed_count": int(payload.get("gate3_audit_failed_count") or counts["failed_count"]),
+            **evidence,
             "observe_admitted_count": int(payload.get("observe_admitted_count") or 0),
             "pre_observe_hard_reject_count": int(payload.get("pre_observe_hard_reject_count") or 0),
             "formal_incubation_count": int(payload.get("formal_incubation_count") or 0),
@@ -497,7 +502,6 @@ def _gate_2_selection_signature(candidate: dict) -> str:
 def _gate_2_priority_adjustments(candidate: dict, research_task: dict, gate_1_score: float) -> dict[str, Any]:
     payload = dict(candidate or {})
     tags = _candidate_tags(payload)
-    strategy_type = str(payload.get("strategy_type") or "").strip().lower()
     target_codes = _extract_target_codes_from_payload(payload, limit=12)
     target_count = len(target_codes)
     validation_focus = str(research_task.get("validation_focus") or "").strip().lower()
@@ -909,8 +913,8 @@ def _estimate_liquidity_proxy(candidate: dict, research_task: dict, target_codes
 
     turnover_values = []
     for summary in matched:
-        for field in ("avg_daily_turnover", "daily_turnover", "avg_turnover", "turnover", "amount"):
-            value = _safe_float(summary.get(field), 0.0)
+        for metric in ("avg_daily_turnover", "daily_turnover", "avg_turnover", "turnover", "amount"):
+            value = _safe_float(summary.get(metric), 0.0)
             if value > 0:
                 turnover_values.append(value)
                 break
@@ -1043,7 +1047,7 @@ def _enrich_legacy_gate_0_candidate(candidate: dict) -> dict:
     return enriched
 
 
-def gate_0_structural(candidate: dict) -> GateResult:
+def gate_0_structural(candidate: dict, *, dsl_compiler=None) -> GateResult:
     """纯同步结构校验。"""
     reasons: list[str] = []
     strategy_type = str(candidate.get("strategy_type") or "").strip()
@@ -1121,8 +1125,8 @@ def gate_0_structural(candidate: dict) -> GateResult:
             reasons.append("dsl_rule_missing_dsl_payload")
         else:
             try:
-                compile_strategy_blueprint = get_strategy_dsl_compiler()
-                compile_strategy_blueprint(candidate, tune_for_factory=True)
+                compiler = dsl_compiler or compile_strategy_blueprint
+                compiler(candidate, tune_for_factory=True)
             except Exception as exc:
                 reasons.append(f"dsl_compile_failed:{type(exc).__name__}")
 
@@ -1818,6 +1822,7 @@ async def run_gated_filter(
     db,
     backtest_filter,
     *,
+    dsl_compiler=None,
     kline_cache: Optional[Dict[str, list]] = None,
 ) -> Dict[str, Any]:
     """执行 Gate-0 → Gate-1 → Gate-2 全流程。
@@ -1840,7 +1845,7 @@ async def run_gated_filter(
             )
             candidate.clear()
             candidate.update(prepared_candidate)
-            result = gate_0_structural(candidate)
+            result = gate_0_structural(candidate, dsl_compiler=dsl_compiler) if dsl_compiler else gate_0_structural(candidate)
             candidate["gate_0_result"] = {"passed": result.passed, "reasons": result.reasons}
             if result.passed:
                 gate_0_passed.append(candidate)
@@ -1904,7 +1909,7 @@ async def run_gated_filter(
             except Exception as exc:
                 # Retry with reduced scope (representative stocks only)
                 try:
-                    from ...domain.constants import REPRESENTATIVE_STOCKS as _REPR_STOCKS
+                    from ..domain.constants import REPRESENTATIVE_STOCKS as _REPR_STOCKS
                     await backtest_filter.preload_klines(db, list(_REPR_STOCKS))
                     refreshed_cache = getattr(backtest_filter, "_kline_cache", None)
                     if refreshed_cache is not None:
@@ -2105,6 +2110,7 @@ async def run_gated_submission_pipeline(
     deduplicator=None,
     submitter=None,
     gated_runner=None,
+    dsl_compiler=None,
     kline_cache: Optional[Dict[str, list]] = None,
 ) -> Dict[str, Any]:
     """执行 Gate-0/1/2 → 去重 → Gate-3 的统一工厂门禁编排。"""
@@ -2124,6 +2130,7 @@ async def run_gated_submission_pipeline(
         db,
         backtest_filter,
         kline_cache=kline_cache,
+        **({"dsl_compiler": dsl_compiler} if dsl_compiler is not None and gated_runner is None else {}),
     )
     gate_report = _compact_quality_gate_report(
         gate_run.get("gate_report") or gate_run.get("quality_gate") or {}

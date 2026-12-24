@@ -15,7 +15,7 @@
     "Decoupling claims must be backed by an executable test, not only by an import scan."
   ],
   "package_dag": {
-    "notes": "Verified 2026-08-28 by import scan: acyclic, and akshare_mcp reaches strategy_factory only through .api.*/.runtime.* public surfaces (zero application/infrastructure/domain references).",
+    "notes": "Direct local dependencies from the eight package manifests. The DAG test checks all source directories, relative import targets and the optional runtime configurator separately.",
     "order": [
       "aiask-quant-core",
       "strategy-factory",
@@ -27,18 +27,19 @@
       "aiask-agent"
     ],
     "allowed_edges": {
+      "aiask-quant-core": [],
       "strategy-factory": ["aiask-quant-core"],
       "akshare-mcp": ["aiask-quant-core", "strategy-factory"],
       "aiask-data-mcp": ["aiask-quant-core", "strategy-factory", "akshare-mcp"],
-      "aiask-finance-mcp-servers": ["aiask-quant-core"],
+      "aiask-finance-mcp-servers": [],
       "aiask-skills": [],
-      "aiask-agent-reference": ["strategy-factory", "aiask-skills"],
-      "aiask-agent": ["aiask-quant-core", "strategy-factory", "akshare-mcp", "aiask-data-mcp", "aiask-skills"]
+      "aiask-agent-reference": ["aiask-quant-core", "strategy-factory", "aiask-skills"],
+      "aiask-agent": ["aiask-quant-core", "strategy-factory", "akshare-mcp", "aiask-agent-reference"]
     },
     "forbidden": [
       "aiask-quant-core must not import strategy_factory, akshare_mcp or aiask_agent.",
       "strategy-factory must not statically import akshare_mcp. The single dynamic configurator hook in runtime/default_bootstrap.py is the documented exception and is scheduled for removal.",
-      "No package may import strategy_factory.application, strategy_factory.infrastructure or strategy_factory.domain from outside strategy-factory."
+      "No package may import strategy_factory.application, strategy_factory.infrastructure, strategy_factory.contracts or strategy_factory.domain from outside strategy-factory."
     ]
   },
   "four_factories": [

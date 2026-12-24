@@ -36,9 +36,18 @@ import argparse
 import json
 import os
 import subprocess
+from contextlib import closing
 import sys
 from pathlib import Path
 import logging
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _integration_paths import (
+    project_directory,
+    resolve_sqlite_path_with_source,
+    resolve_task_board_path_with_source,
+    runtime_home as resolve_runtime_home,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +75,7 @@ def _probe(python: Path, source: str) -> tuple[int, str, str]:
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     try:
         completed = subprocess.run(
-            [str(python), "-B", "-c", source],
+            [str(python), "-I", "-B", "-c", source],
             capture_output=True,
             text=True,
             env=env,
@@ -80,14 +89,14 @@ def _probe(python: Path, source: str) -> tuple[int, str, str]:
     return completed.returncode, completed.stdout, completed.stderr
 
 
-def _classify(module_file: str | None) -> str:
+def _classify(module_file: str | None, python: Path) -> str:
     if not module_file:
         return "missing"
-    try:
-        Path(module_file).resolve().relative_to(REPO_ROOT)
-    except ValueError:
-        return "stale"
-    return "ok"
+    module = Path(module_file).resolve()
+    prefix = python.absolute().parent.parent.resolve()
+    if prefix.is_relative_to(project_directory() / ".aiask-local") and module.is_relative_to(prefix):
+        return "ok"
+    return "ok" if module.is_relative_to(REPO_ROOT / "packages") else "stale"
 
 
 def check_packages(python: Path) -> list[tuple[str, str, str]]:
@@ -111,7 +120,7 @@ def check_packages(python: Path) -> list[tuple[str, str, str]]:
             rows.append((dist_name, "missing", "probe produced no parsable output"))
             continue
         module_file = payload.get("file")
-        rows.append((dist_name, _classify(module_file), module_file or "no __file__"))
+        rows.append((dist_name, _classify(module_file, python), module_file or "no __file__"))
     return rows
 
 
@@ -165,9 +174,7 @@ def check_isolated_venv() -> list[tuple[str, str, str]]:
     mutate what it measures.
     """
 
-    runtime_home = Path(
-        os.getenv("AIASK_RUNTIME_HOME") or (Path.home() / ".aiask")
-    ).expanduser()
+    runtime_home = resolve_runtime_home()
     venv = runtime_home / "venv"
     rows: list[tuple[str, str, str]] = []
 
@@ -244,36 +251,32 @@ def check_databases() -> list[tuple[str, str, str]]:
 
     import sqlite3
 
-    runtime_home = Path(
-        os.getenv("AIASK_RUNTIME_HOME") or (Path.home() / ".aiask")
-    ).expanduser()
+    runtime_home = resolve_runtime_home()
+    market, market_source = resolve_sqlite_path_with_source()
+    board, board_source = resolve_task_board_path_with_source()
     candidates = [
-        runtime_home / "data" / "db" / "akshare_mcp.sqlite3",  # canonical default
-        runtime_home / "akshare_mcp.sqlite3",  # pre-runtime-layout leftover
-        runtime_home / "strategy_factory_task_board.sqlite3",
+        (market, market_source, "strategy_quality_reports"),
+        (board, board_source, "factory_tasks"),
     ]
-    rows: list[tuple[str, str, str]] = []
-    for path in candidates:
+    for legacy, table in (
+        (runtime_home / "akshare_mcp.sqlite3", "strategy_quality_reports"),
+        (runtime_home / "strategy_factory_task_board.sqlite3", "factory_tasks"),
+    ):
+        if legacy.is_file() and legacy not in {market, board}:
+            candidates.append((legacy, "legacy", table))
+    rows = []
+    for path, source, table in candidates:
+        label = f"db: {path.name}"
+        detail = f"{path} (source: {source})"
         if not path.is_file():
-            rows.append((f"db: {path.name}", "missing", str(path)))
+            rows.append((label, "missing", detail))
             continue
-        size_mb = path.stat().st_size / (1024 * 1024)
-        detail = f"{path} ({size_mb:.1f} MB)"
         try:
-            conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
-            try:
-                rows_in = conn.execute(
-                    "SELECT COUNT(*) FROM strategy_quality_reports"
-                ).fetchone()[0]
-                detail += f", strategy_quality_reports={rows_in}"
-            except sqlite3.Error as _swallowed:
-                logger.warning("scripts/check_local_install.py:267: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-                pass
-            finally:
-                conn.close()
-        except sqlite3.Error as exc:
-            detail += f", unreadable: {exc}"
-        rows.append((f"db: {path.name}", "ok", detail))
+            with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+                count = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            rows.append((label, "ok", f"{detail}, {path.stat().st_size / 1048576:.1f} MB, {table}={count}"))
+        except (OSError, sqlite3.Error) as exc:
+            rows.append((label, "stale", f"{detail}, unreadable: {exc}"))
     return rows
 
 
@@ -299,7 +302,7 @@ def main() -> int:
         help="interpreter whose install layer is inspected (default: this one)",
     )
     args = parser.parse_args()
-    python = Path(args.python).expanduser().resolve()
+    python = Path(args.python).expanduser().absolute()
 
     print(f"checkout : {REPO_ROOT}")
     print(f"probe    : {python}")

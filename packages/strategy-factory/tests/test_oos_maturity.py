@@ -159,7 +159,7 @@ async def test_missing_database_not_created_and_missing_seal_is_audited(tmp_path
 def test_cli_is_read_only_unless_replay_explicitly_selected(experiment, capsys):
     import importlib.util
 
-    script = Path(__file__).resolve().parents[3] / "scripts/factories/check_strategy_holdout.py"
+    script = Path(__file__).resolve().parents[3] / "scripts/monitoring/check_strategy_holdout.py"
     spec = importlib.util.spec_from_file_location("holdout_check_cli", script)
     cli = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cli)

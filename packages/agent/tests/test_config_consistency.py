@@ -132,7 +132,7 @@ def test_install_hermes_plugin_root_stays_inside_the_tree() -> None:
     """parents[3] used to escape above the repo once the tree became standalone."""
     import importlib.util
 
-    path = AIASK_ROOT / "scripts" / "install_hermes_plugin.py"
+    path = AIASK_ROOT / "scripts" / "dependencies/install_hermes_plugin.py"
     spec = importlib.util.spec_from_file_location("_install_hermes_plugin_probe", path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)

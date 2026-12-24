@@ -14,11 +14,12 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
-from .candidate_origin import count_candidate_origins
-from ..candidate_contract import apply_resolved_candidate_envelope
+from ...contracts.candidate_origin import count_candidate_origins
+from ...contracts.candidate_contract import apply_resolved_candidate_envelope
 from ..semantic_contract import ensure_candidate_semantic_contract
 from .contracts import build_research_plane_artifact
 from ..services.task_orchestrator import TaskOrchestrator
+from ..services.cycle_artifacts import inject_factor_refresh_meta, summarize_refresh_result
 from ...domain.constants import (
     FACTORY_FACTOR_REFRESH_TIMEOUT_SEC,
     is_factory_factor_auto_refresh_enabled,
@@ -59,11 +60,24 @@ class ResearchGenerationResult:
         return int(self.candidate_origin_counts.get("governed_candidate_activation") or 0)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ResearchServices:
+    tasks: TaskOrchestrator | None = None
+    gateway_db: Any = None
+    read_only: bool = False
+
+
 class ResearchPlaneRunner:
     """Owns research-plane generation before governance begins."""
 
-    def __init__(self, scheduler: Any, factory_pkg: Any) -> None:
-        self._scheduler = scheduler
+    def __init__(self, scheduler: ResearchServices | Any, factory_pkg: Any) -> None:
+        # ResearchPlaneRunner is a public façade. Adapt a legacy scheduler at
+        # construction and retain only its per-run research dependencies.
+        if isinstance(scheduler, ResearchServices):
+            self._services = scheduler
+        else:
+            build = getattr(scheduler, "research_services", None)
+            self._services = build(factory_pkg) if callable(build) else ResearchServices()
         self._factory_pkg = factory_pkg
 
     async def build_factor_research_artifact(
@@ -72,7 +86,7 @@ class ResearchPlaneRunner:
         db: Any,
         snapshot: dict[str, Any],
     ) -> dict[str, Any]:
-        gateway_db = self._scheduler._adapt_gateway_repository(db)
+        gateway_db = self._services.gateway_db if self._services.gateway_db is not None else db
         auto_refresh_enabled = is_factory_factor_auto_refresh_enabled()
         self_heal_refresh_enabled = bool(snapshot.get("_factor_refresh_self_heal"))
         refresh_meta: dict[str, Any] = {
@@ -90,7 +104,10 @@ class ResearchPlaneRunner:
                 else ("self_heal_enabled" if self_heal_refresh_enabled else "manual_disabled")
             ),
         }
-        artifact = dict(await factor_gateway.build_artifact(gateway_db, snapshot) or {})
+        # The host must know a shadow is read-only before it inspects the
+        # factor pool. Loading the pool can otherwise run migrations.
+        options = {"read_only": True} if self._services.read_only else {}
+        artifact = dict(await factor_gateway.build_artifact(gateway_db, snapshot, **options) or {})
         summary = dict(artifact.get("summary") or {})
         refresh_trigger = resolve_factor_refresh_trigger(artifact, factor_summary=summary)
         refresh = getattr(factor_gateway, "refresh", None)
@@ -110,6 +127,9 @@ class ResearchPlaneRunner:
             and callable(refresh)
             and (auto_refresh_enabled or self_heal_refresh_allowed)
         )
+        if self._services.read_only and should_refresh:
+            refresh_meta["refresh_status"] = "skipped_read_only"
+            should_refresh = False
         if should_refresh:
             refresh_meta["refresh_attempted"] = True
             refresh_meta["refresh_trigger"] = refresh_trigger
@@ -124,7 +144,7 @@ class ResearchPlaneRunner:
                         timeout=FACTORY_FACTOR_REFRESH_TIMEOUT_SEC,
                     )
                 refresh_meta["refresh_status"] = "success"
-                refresh_meta["refresh_result"] = self._scheduler._summarize_refresh_result(
+                refresh_meta["refresh_result"] = summarize_refresh_result(
                     refresh_result
                 )
                 refresh_meta["refreshed_before_build"] = True
@@ -139,7 +159,7 @@ class ResearchPlaneRunner:
                 refresh_meta["refresh_error"] = str(exc)
         elif not auto_refresh_enabled:
             refresh_meta["refresh_status"] = "disabled"
-        return self._scheduler._inject_factor_refresh_meta(artifact, refresh_meta)
+        return inject_factor_refresh_meta(artifact, refresh_meta)
 
     def build_research_plane(
         self,
@@ -198,7 +218,9 @@ class ResearchPlaneRunner:
         experiments: list[dict[str, Any]] = []
         autonomy_error: str | None = None
         try:
-            autonomy_batch = await TaskOrchestrator(self._scheduler).run(db, snapshot)
+            if self._services.tasks is None:
+                raise RuntimeError("missing_provider=research_task_orchestrator")
+            autonomy_batch = await self._services.tasks.run(db, snapshot)
             autonomy_stage = autonomy_batch.to_stage_dict()
             autonomy_candidates = list(autonomy_batch.generated_candidates or [])
             experiments = list(autonomy_batch.experiments or [])

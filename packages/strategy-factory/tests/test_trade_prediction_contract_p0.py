@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from strategy_factory.application.candidate_contract import apply_resolved_candidate_envelope
-from strategy_factory.application.trade_prediction_contract import (
+from strategy_factory.contracts.candidate_contract import apply_resolved_candidate_envelope
+from strategy_factory.contracts.trade_prediction_contract import (
     DERIVED_FROM_LEGACY_CONTRACT,
     TRADE_PREDICTION_CONTRACT_READY,
     TRADE_PREDICTION_CONTRACT_REJECTED,
@@ -13,6 +13,8 @@ from strategy_factory.application.trade_prediction_contract import (
     freeze_trade_prediction_contract,
 )
 
+
+from strategy_factory.application.submission.identity import CandidateIdentity
 
 def _explicit_contract() -> dict:
     return {
@@ -286,7 +288,7 @@ def test_topn_injection_offset_is_reproducible_and_rotates_across_runs() -> None
 
 
 def test_apply_resolved_candidate_envelope_attaches_trade_prediction_fields() -> None:
-    from strategy_factory.application.candidate_contract import build_logic_signature
+    from strategy_factory.contracts.candidate_contract import build_logic_signature
 
     candidate = {
         "id": "candidate-1",
@@ -310,9 +312,9 @@ def test_apply_resolved_candidate_envelope_attaches_trade_prediction_fields() ->
 
 
 def test_submission_runtime_context_hard_fails_missing_trade_prediction_contract() -> None:
-    from strategy_factory.application.submission_gate import runner
+    from strategy_factory.application.submission_gate import normalize
 
-    context = runner._resolve_semantic_runtime_context(
+    context = normalize._resolve_semantic_runtime_context(
         {
             "id": "candidate-without-trade-prediction",
             "strategy_type": "custom_rule",
@@ -372,7 +374,6 @@ async def test_submission_quality_gate_hard_rejects_missing_trade_prediction_con
 
 
 def test_submitter_build_strategy_data_refreezes_contract_with_final_strategy_id() -> None:
-    from strategy_factory.application.submitter import StrategySubmitter
 
     candidate = {
         "id": "candidate-temp-id",
@@ -387,7 +388,7 @@ def test_submitter_build_strategy_data_refreezes_contract_with_final_strategy_id
         },
     }
 
-    data = StrategySubmitter._build_strategy_data(
+    data = CandidateIdentity._build_strategy_data(
         "strategy-final-id",
         "trade prediction candidate",
         candidate,

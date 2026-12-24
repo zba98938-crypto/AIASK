@@ -135,19 +135,22 @@ def test_product_success_false_preserves_explicit_partial_or_blocked(raw, expect
 @pytest.mark.parametrize("factory", ["strategy_factory", "factor_mining", "incubation", "market_event_ingest"])
 async def test_each_real_runner_publishes_its_result_to_the_worker(db, tmp_path, monkeypatch, factory):
     """Exercise the actual runner branch with only its business runtime stubbed."""
-    script_path = Path(__file__).resolve().parents[3] / "scripts/factories" / worker.RUNNER_FILES[factory]
     body = (
-        "import asyncio,importlib.util,sys\nfrom types import SimpleNamespace\n"
-        f"spec=importlib.util.spec_from_file_location('test_real_runner', {str(script_path)!r})\n"
-        "module=importlib.util.module_from_spec(spec);sys.modules[spec.name]=module;spec.loader.exec_module(module)\n"
+        "import asyncio,importlib,sys\nfrom types import SimpleNamespace\n"
+        f"module=importlib.import_module({worker.FACTORY_RUNNERS[factory]!r})\n"
         "class FakeRuntime:\n"
         " async def run_once(self,*args,**kwargs):\n"
         "  return {'status':'partial','success':False,'error':'provider unavailable','errors':['provider unavailable']}\n"
     )
     if factory == "strategy_factory":
         body += (
-            "module.StrategyFactoryRunner=lambda **kwargs: FakeRuntime()\n"
+            "closed=[]\n"
+            "async def close(): closed.append(True)\n"
+            "runtime=FakeRuntime()\n"
+            "runtime.aclose=close\n"
+            "module.StrategyFactoryRunner=lambda **kwargs: runtime\n"
             "assert asyncio.run(module._run_async(module.parse_args(['--once','--json']))) == 0\n"
+            "assert closed == [True]\n"
         )
     elif factory == "factor_mining":
         body += (
@@ -171,8 +174,9 @@ async def test_each_real_runner_publishes_its_result_to_the_worker(db, tmp_path,
     monkeypatch.setattr(worker, "get_db", lambda: db)
     monkeypatch.setattr(worker, "_runner_command", lambda *args: [sys.executable, str(shim)])
     run = await db.request_factory_run({"factory": factory, "idempotency_key": "real-runner"})
-    assert await worker._execute(run["run_id"]) == 0
+    exit_code = await worker._execute(run["run_id"])
     result = await db.get_factory_run(run["run_id"])
+    assert exit_code == 0, (result.get("error"), result.get("stderr_tail"))
     assert result["status"] == "partial", result
     assert result["raw_status"] == "partial"
     assert result["error"] == "provider unavailable"

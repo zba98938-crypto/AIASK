@@ -33,15 +33,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _integration_paths import default_sqlite_path, project_database_path
+
 WEEKEND = "strftime('%w', {col}) IN ('0', '6')"
 TABLES = (("paper_nav", "nav_date"), ("strategy_incubation_metrics", "metric_date"))
 
 
 def _default_db() -> Path:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages/aiask-quant-core/src"))
-    from aiask_quant_core.runtime_paths import resolve_sqlite_path_with_source
-
-    return Path(resolve_sqlite_path_with_source()[0])
+    return default_sqlite_path()
 
 
 def plan(con: sqlite3.Connection) -> dict[str, Any]:
@@ -87,7 +87,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     db = args.db or _default_db()
 
-    ro = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    db = project_database_path(db, name="--db") if args.apply else db.expanduser().resolve()
+    ro = sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True)
     expected = plan(ro)
     fixes = nav_return_fixes(ro)
     ro.close()
@@ -98,11 +99,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     backup = db.with_name(f"{db.name}.pre-weekend-purge-{datetime.now():%Y%m%d%H%M%S}")
+    backup = project_database_path(backup, name="purge backup")
     src = sqlite3.connect(str(db))
     dst = sqlite3.connect(str(backup))
     src.backup(dst)
     dst.close()
-    check = sqlite3.connect(f"file:{backup}?mode=ro", uri=True)
+    check = sqlite3.connect(f"{backup.as_uri()}?mode=ro", uri=True)
     if plan(check) != expected:
         print("backup verification failed; nothing deleted", file=sys.stderr)
         return 2

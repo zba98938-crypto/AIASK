@@ -3,9 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
-import importlib.util
 import json
-from pathlib import Path
 
 import pytest
 
@@ -33,10 +31,7 @@ def test_daily_sync_defers_seed_admission_without_database_initialization(monkey
         raise AssertionError("daily sync must not initialize or write the factor pool")
 
     monkeypatch.setattr(storage, "get_db", forbidden)
-    path = Path(__file__).resolve().parents[3] / "scripts/free_data_daily_sync.py"
-    spec = importlib.util.spec_from_file_location("daily_sync_seed_test", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    from akshare_mcp.services.market_data_sync import daily as module
     report = asyncio.run(module.seed_active_factor_pool())
     assert report["written"] == 0
     assert report["saved"] == []

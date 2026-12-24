@@ -1,6 +1,10 @@
 import argparse
 import json
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _integration_paths import project_path
 
 from graphify.analyze import god_nodes, surprising_connections, suggest_questions
 from graphify.build import build_from_json
@@ -32,7 +36,10 @@ def main() -> None:
     args = parser.parse_args()
 
     corpus = Path(args.corpus).resolve()
-    graph_out = Path(args.out).resolve()
+    graph_out = project_path(args.out, name="--out")
+    for filename in ("graph.raw.json", "graph.json", "graph.html", "graph_html_error.txt",
+                     "GRAPH_REPORT.md", "report_error.txt", "EVAL_SUMMARY.json"):
+        project_path(graph_out / filename, name="graph output")
     graph_out.mkdir(parents=True, exist_ok=True)
 
     detection = detect(corpus)
@@ -42,7 +49,7 @@ def main() -> None:
         if _get_extractor(p) is not None:
             code_files.append(p)
 
-    result = extract(code_files, cache_root=corpus, parallel=False)
+    result = extract(code_files, cache_root=graph_out, parallel=False)
     raw_graph = {
         "nodes": result.get("nodes", []),
         "edges": result.get("edges", []),

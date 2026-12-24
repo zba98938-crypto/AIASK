@@ -3,8 +3,8 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from .ai_payloads import ai_status_payload_for_runtime
-from .audited_tool_calls import audited_runtime_tool_call
+from .models.settings import ai_status_payload_for_runtime
+from .sessions.audit import audited_runtime_tool_call
 from .broker_readonly import (
     BrokerSyncContext,
     broker_readiness,
@@ -31,7 +31,7 @@ from .mcp_client import MCPAggregator
 from .request_context import request_context_payload, tool_payload_with_request_context
 from .route_auth import control_token_configured, hermes_full_enabled
 from .runtime import AgentRuntime
-from .session_store_utils import redact_audit_text
+from .sessions.utils import redact_audit_text
 from .tool_registry import aiask_envelope, ensure_aiask_envelope
 from .tool_risk import mcp_call_side_effect, mcp_tool_metadata, read_only_desktop_result_guard
 

@@ -285,7 +285,7 @@ Response:
 
 ```bash
 # 执行健康检查
-python scripts/factories/diagnose_factory_health.py
+python scripts/monitoring/diagnose_factory_health.py
 
 # 输出包含SignalTracker状态
 # [2] 检查SignalTracker最近运行...

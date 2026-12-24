@@ -12,44 +12,81 @@ import inspect
 import logging
 import threading
 import weakref
-from typing import Awaitable, Optional, TypeVar
+from pathlib import Path
+from typing import Any, Awaitable, Optional, TypeVar
 
-from .artifacts import ArtifactMixin
-from .factor_storage import FactorStorageMixin
-from .financials import FinancialsMixin
-from .kline import KlineMixin
-from .lifecycle_scan import LifecycleScanMixin
-from .market_context import MarketContextMixin
-from .market_temperature import MarketTemperatureStorageMixin
-from .quotes import QuotesMixin
+from ..runtime_hooks import (
+    StorageContext,
+    default_storage_context,
+    iter_cleanup_callbacks,
+)
+from .paper_ledger import PaperLedgerRepository
+from .repositories import (
+    MARKET_METHODS,
+    PAPER_LEDGER_METHODS,
+    VECTOR_METHODS,
+    MarketReadRepository,
+    MarketStorage,
+    VectorRepository,
+)
+from .repository import RepositoryProvider, SQLiteRepository, repository_provider
 from .schema import SchemaBase
-from .signal_tracking import SignalTrackingMixin
-from .stock_info import StockInfoMixin
-from .strategy import StrategyMixin
-from .tdx_storage import TdxStorageMixin
-from .vector_unified import VectorUnifiedMixin
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
 
 
-class SQLiteAdapter(
-    LifecycleScanMixin,
-    KlineMixin,
-    StockInfoMixin,
-    FinancialsMixin,
-    QuotesMixin,
-    MarketContextMixin,
-    MarketTemperatureStorageMixin,
-    VectorUnifiedMixin,
-    ArtifactMixin,
-    StrategyMixin,
-    FactorStorageMixin,
-    SignalTrackingMixin,
-    TdxStorageMixin,
-    SchemaBase,
-):
-    """SQLite async adapter composed from the storage mixins."""
+class SQLiteAdapter(SchemaBase):
+    """One driver shared by narrow repositories and the legacy aggregate API."""
+
+    def __init__(
+        self,
+        path: str | Path | None = None,
+        *,
+        read_only: bool = False,
+        storage_context: StorageContext | None = None,
+    ):
+        super().__init__(path, read_only=read_only)
+        self.storage_context = storage_context if storage_context is not None else default_storage_context()
+        self.vector = VectorRepository(self)
+        self._market_storage = MarketStorage(self)
+        self.market = MarketReadRepository(self._market_storage)
+        self.paper_ledger = PaperLedgerRepository(self)
+        self._expose(self._market_storage, MARKET_METHODS)
+        self._expose(self.vector, VECTOR_METHODS)
+        self._expose(self.paper_ledger, PAPER_LEDGER_METHODS)
+        self._factory_repository: SQLiteRepository | None = None
+        provider = repository_provider()
+        if provider is not None:
+            self._bind_factory(provider)
+
+    def _expose(self, repository: SQLiteRepository, names: frozenset[str]) -> None:
+        # Runtime-checkable Protocols use static lookup on Python 3.12+.
+        # Bind only declared compatibility methods, leaving helpers private.
+        for name in names:
+            setattr(self, name, getattr(repository, name))
+
+    def _bind_factory(self, provider: RepositoryProvider) -> SQLiteRepository:
+        repository = provider.build(self)
+        self._expose(repository, provider.exports)
+        self._factory_repository = repository
+        return repository
+
+    @property
+    def factory(self) -> SQLiteRepository:
+        if self._factory_repository is not None:
+            return self._factory_repository
+        provider = repository_provider()
+        if provider is None:
+            raise AttributeError("no factory repository provider registered")
+        return self._bind_factory(provider)
+
+    def __getattr__(self, name: str) -> Any:
+        # Bootstrap can finish after a host obtained its adapter, before use.
+        provider = repository_provider()
+        if provider is not None and name in provider.exports:
+            return getattr(self.factory, name)
+        raise AttributeError(name)
 
 
 _db_instance: Optional[SQLiteAdapter] = None
@@ -88,11 +125,6 @@ async def _flush_cleanup_callbacks() -> None:
     await asyncio.sleep(0)
     await asyncio.sleep(0.01)
     try:
-        try:
-            from aiask_quant_core.storage.runtime_hooks import iter_cleanup_callbacks
-        except Exception as exc:
-            logger.warning("[storage] cleanup hook registry unavailable: %s", exc)
-            return
         for callback in iter_cleanup_callbacks():
             try:
                 result = callback()
@@ -188,6 +220,12 @@ async def close_db() -> None:
 
     with _db_instance_lock:
         thread_id = threading.get_ident()
+        # A failed close must leave the original shared handle discoverable.
+        loop_db = _db_instances_by_loop.get(current_loop) if current_loop is not None else None
+        thread_db = _db_instances_by_thread.get(thread_id)
+        for db in (loop_db, thread_db):
+            if db is not None:
+                db._check_can_close()
         instances: list[SQLiteAdapter] = []
         if current_loop is not None:
             instance = _db_instances_by_loop.pop(current_loop, None)
@@ -234,6 +272,10 @@ def run_with_db_cleanup(awaitable: Awaitable[T]) -> T:
 
 __all__ = [
     "SQLiteAdapter",
+    "MarketReadRepository",
+    "PaperLedgerRepository",
+    "VectorRepository",
+    "StorageContext",
     "get_db",
     "close_db",
     "drain_cleanup_callbacks",

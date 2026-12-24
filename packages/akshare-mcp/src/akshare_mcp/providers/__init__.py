@@ -109,98 +109,73 @@ class FactorMiningProviderImpl:
 
 
 class IncubationProviderImpl:
-    """Implementation of IncubationProvider using akshare-mcp services."""
+    """Compatibility signatures for the original host-facing provider interface."""
 
     def __init__(self, *, db_provider, support):
+        from strategy_factory.api.incubation import resolve_incubation_support
+
         self._db_provider = db_provider
+        self._provider = resolve_incubation_support(support)
         self._support = support
 
     async def get_db(self) -> Any:
-        """Return initialized database connection."""
-        return self._db_provider()
+        import inspect
 
-    async def scan_and_accept_strategies(
-        self,
-        db: Any,
-        *,
-        limit: int = 100,
-    ) -> dict[str, Any]:
-        """Scan and accept strategies into incubation."""
-        return await self._support._intake.scan_and_accept(db)
+        db = self._db_provider()
+        return await db if inspect.isawaitable(db) else db
 
-    async def list_incubating_strategies(
-        self,
-        db: Any,
-        *,
-        limit: int = 500,
-    ) -> list[dict[str, Any]]:
-        """List strategies currently in incubation."""
-        return await self._support._list_incubating(db)
+    async def scan_and_accept_strategies(self, db: Any, *, limit: int = 100) -> dict[str, Any]:
+        return await self._provider.scan_and_accept_strategies(db)
+
+    async def list_incubating_strategies(self, db: Any, *, limit: int = 500) -> list[dict[str, Any]]:
+        return await self._provider.list_incubating_strategies(db, limit=limit)
 
     async def generate_signals(
-        self,
-        db: Any,
-        strategy: dict[str, Any],
-        *,
-        as_of: date,
+        self, db: Any, strategy: dict[str, Any], *, as_of: date,
     ) -> dict[str, Any]:
-        """Generate trading signals for a strategy."""
-        return await self._support._signal_generator.generate(db, strategy)
+        return await self._provider.generate_signals(db, strategy)
 
-    async def verify_forward_returns(
-        self,
-        db: Any,
-        strategy: dict[str, Any],
-    ) -> dict[str, Any]:
-        """Verify forward returns for strategy signals."""
-        return await self._support._verify_forward_returns(db, strategy)
+    async def verify_forward_returns(self, db: Any, strategy: dict[str, Any]) -> dict[str, Any]:
+        legacy = getattr(self._support, "_verify_forward_returns", None)
+        if callable(legacy):
+            return await legacy(db, strategy)
+        return await self._provider.verify_forward_returns(db, strategy)
 
     async def record_metrics(
-        self,
-        db: Any,
-        strategy: dict[str, Any],
-        verification_result: dict[str, Any],
+        self, db: Any, strategy: dict[str, Any], verification_result: dict[str, Any],
     ) -> dict[str, Any]:
-        """Record incubation metrics."""
-        return {"recorded": True}
+        return await self._provider.record_metrics(db, strategy, verification_result)
 
     async def settle_orders(
-        self,
-        db: Any,
-        strategy: dict[str, Any],
-        signal_result: dict[str, Any],
+        self, db: Any, strategy: dict[str, Any], signal_result: dict[str, Any],
     ) -> dict[str, Any]:
-        """Settle paper trading orders."""
-        return await self._support._settle_strategy_orders(db, strategy, signal_result=signal_result)
+        return await self._provider.settle_strategy_orders(db, strategy, signal_result)
 
-    async def run_pipeline(
-        self,
-        db: Any,
-        strategies: list[dict[str, Any]],
-    ) -> dict[str, Any]:
-        """Run incubation pipeline transitions."""
-        return await self._support._run_pipeline(db, strategies)
+    async def run_pipeline(self, db: Any, strategies: list[dict[str, Any]]) -> dict[str, Any]:
+        return await self._provider.run_pipeline(db, strategies)
 
     async def generate_hit_rate_report(
-        self,
-        db: Any,
-        strategies: list[dict[str, Any]],
-        verification_results: list[dict[str, Any]],
+        self, db: Any, strategies: list[dict[str, Any]], verification_results: list[dict[str, Any]],
     ) -> dict[str, Any]:
-        """Generate hit rate report."""
-        return {"hit_rate": 0.0}
+        verifications = {
+            str(row.get("strategy_id") or strategies[i].get("id")): row
+            for i, row in enumerate(verification_results) if row.get("strategy_id") or i < len(strategies)
+        }
+        return await self._provider.generate_hit_rate_report(
+            db, strategies, verifications, {}, trade_prediction_result={}, persist=False,
+        )
 
     def paper_runtime_status(self) -> dict[str, Any]:
-        """Get paper runtime status."""
-        return self._support._paper_runtime_status()
+        legacy = getattr(self._support, "_paper_runtime_status", None)
+        return legacy() if callable(legacy) else self._provider.status()
 
     async def start_paper_runtime(self) -> None:
-        """Start paper runtime engines."""
-        await self._support._start_paper_runtime()
+        legacy = getattr(self._support, "_start_paper_runtime", None)
+        await (legacy() if callable(legacy) else self._provider.start_paper_runtime())
 
     async def stop_paper_runtime(self) -> None:
-        """Stop paper runtime engines."""
-        await self._support._stop_paper_runtime()
+        legacy = getattr(self._support, "_stop_paper_runtime", None)
+        await (legacy() if callable(legacy) else self._provider.stop_paper_runtime())
 
 
 class MarketEventIngestProviderImpl:

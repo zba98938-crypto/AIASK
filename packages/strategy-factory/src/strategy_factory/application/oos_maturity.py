@@ -17,6 +17,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from aiask_quant_core.backtest import BacktestEngine
+from aiask_quant_core.runtime_paths import project_path
 from aiask_quant_core.backtest.utils import normalize_trade_date
 
 from ..infrastructure.holdout_seals import canonical_json, database_utc_now, decode_seal, json_digest
@@ -113,7 +114,7 @@ async def evaluate_sealed_holdout(
     execution-audit quality, forward performance or strategy admission.
     """
     database = Path(database).expanduser().resolve()
-    directory = Path(evidence_directory).expanduser().resolve() / ("holdout-" + uuid4().hex)
+    directory = project_path(evidence_directory, name="holdout evidence") / ("holdout-" + uuid4().hex)
     directory.mkdir(parents=True, exist_ok=False)
     result = {
         "status": "unavailable", "reason": None, "total_return": None,

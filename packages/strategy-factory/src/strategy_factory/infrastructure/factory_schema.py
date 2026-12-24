@@ -6,11 +6,10 @@ hardcodes the lookup.
 
 Ownership is now both nominal and physical:
 
-* the DDL body lives in :mod:`strategy_factory.infrastructure.factory_schema_ddl`,
-  moved verbatim from quant-core (the module was self-contained, so the move was
-  mechanical and the structural fingerprint verifies it);
-* quant-core keeps a re-export shim for one major version, so existing importers
-  of ``schema_strategy`` keep working;
+* :mod:`strategy_factory.infrastructure.factory_schema_ddl` runs the ordered
+  steps in the sibling schema package on the caller's connection;
+* quant-core resolves the registered provider for existing callers of
+  ``schema_strategy`` without importing this package;
 * this module is the registered initializer of record, so the migration ledger
   attributes the tables to Strategy Factory.
 """
@@ -66,6 +65,9 @@ def register_factory_schema() -> dict[str, Any]:
         init_factory_schema,
         source_module=FACTORY_SCHEMA_SOURCE,
     )
+    from .factory_repository import register_factory_repository
+
+    register_factory_repository()
     return {
         "registered": True,
         "namespace": FACTORY_SCHEMA_NAMESPACE,

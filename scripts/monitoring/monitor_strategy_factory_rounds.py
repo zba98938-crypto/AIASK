@@ -9,51 +9,29 @@ import time
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
-import os
 import sys
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _integration_paths import default_sqlite_path, ensure_runtime_dirs, runtime_home
+from _integration_paths import default_sqlite_path, ensure_runtime_dirs, project_path, runtime_path
 
-def _aiask_root() -> Path:
-    override = os.getenv("AIASK_PROJECT_ROOT")
-    if override:
-        return Path(override).expanduser().resolve()
-    current = Path(__file__).resolve()
-    for parent in (current.parent, *current.parents):
-        if (parent / "packages").is_dir() and (parent / "scripts").is_dir():
-            return parent
-    return Path.cwd()
-
-
-def _aiask_db_path() -> str:
-    override = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if override:
-        return str(Path(override).expanduser().resolve())
-    return str(default_sqlite_path())
-
-# 配置
-DB_PATH = _aiask_db_path()
-REPORT_PATH = str((runtime_home() / "reports" / "strategy_factory_rounds_v10_20260613.md").resolve())
-REPORT_PATH = "策略工厂实时运行记录-v10-20260613.md"
-CHECK_INTERVAL = 60  # 每60秒检查一次
-
-REPORT_PATH = str((runtime_home() / "reports" / "strategy_factory_rounds_v10_20260613.md").resolve())
+DB_PATH = str(default_sqlite_path())
+CHECK_INTERVAL = 60
+REPORT_PATH = str(runtime_path("reports", "strategy_factory_rounds_v10_20260613.md"))
 
 
 class StrategyFactoryMonitor:
     def __init__(self, db_path: str, report_path: str):
         self.db_path = db_path
-        self.report_path = report_path
+        self.report_path = str(project_path(report_path, name="round report"))
         self.last_run_id = None
         self.round_number = 0
 
     def connect_db(self):
         """连接数据库"""
-        return sqlite3.connect(self.db_path)
+        return sqlite3.connect(Path(self.db_path).expanduser().resolve().as_uri() + "?mode=ro", uri=True)
 
     def get_latest_run(self) -> Optional[Dict]:
         """获取最新的工厂运行记录"""

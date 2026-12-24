@@ -8,6 +8,7 @@ refusal to enable live trading in spawned runners.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -15,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from aiask_agent import factory_cli
-from strategy_factory.contracts.run_envelope import REQUIRED_ENVELOPE_FIELDS
+from strategy_factory.api.runtime import REQUIRED_ENVELOPE_FIELDS
 
 
 def _args(**overrides):
@@ -135,6 +136,8 @@ def test_schedule_template_installs_nothing_and_says_so() -> None:
     envelope = factory_cli.cmd_schedule_template(_args())
     assert envelope.data["installed"] is False
     assert "template_only_nothing_installed" in envelope.degraded_reasons
+    for module in factory_cli.ALL_RUNNERS.values():
+        assert f"-m {module}" in envelope.data["crontab"]
     # Every sample line must be commented out.
     for line in envelope.data["crontab"].splitlines():
         assert line.startswith("#"), f"schedule template line is live: {line}"
@@ -169,8 +172,18 @@ def test_evidence_counts_rows_from_a_real_ledger(tmp_path) -> None:
 # --- subprocess behaviour ------------------------------------------------------
 
 
+def _fake_module_dir(monkeypatch, tmp_path):
+    # The parent resolves actual module specs and children execute these files
+    # via Python -m. Real runtime imports are never needed.
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path) + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    for key, module in factory_cli.ALL_RUNNERS.items():
+        monkeypatch.setitem(factory_cli.ALL_RUNNERS, key, module.rsplit(".", 1)[-1])
+    return tmp_path
+
+
 def test_missing_runner_blocks_instead_of_crashing(monkeypatch, tmp_path) -> None:
-    monkeypatch.setattr(factory_cli, "project_root", lambda: tmp_path)
+    monkeypatch.setitem(factory_cli.ALL_RUNNERS, "strategy_factory", "aiask_no_such_runner")
     envelope = factory_cli._run_runner("strategy_factory", timeout=5)
 
     assert envelope.status == "blocked"
@@ -187,10 +200,8 @@ def test_child_env_forces_live_trading_off(monkeypatch) -> None:
 
 
 def test_runner_failure_is_reported_as_failed(monkeypatch, tmp_path) -> None:
-    script = tmp_path / "scripts" / "factories" / "run_strategy_factory.py"
-    script.parent.mkdir(parents=True)
+    script = _fake_module_dir(monkeypatch, tmp_path) / "run_strategy_factory.py"
     script.write_text("import sys\nsys.stderr.write('boom\\n')\nsys.exit(3)\n")
-    monkeypatch.setattr(factory_cli, "project_root", lambda: tmp_path)
 
     envelope = factory_cli._run_runner("strategy_factory", timeout=30)
 
@@ -200,8 +211,7 @@ def test_runner_failure_is_reported_as_failed(monkeypatch, tmp_path) -> None:
 
 
 def test_runner_json_is_lifted_into_the_envelope(monkeypatch, tmp_path) -> None:
-    script = tmp_path / "scripts" / "factories" / "run_strategy_factory.py"
-    script.parent.mkdir(parents=True)
+    script = _fake_module_dir(monkeypatch, tmp_path) / "run_strategy_factory.py"
     # Prose banner followed by JSON — the real runners do exactly this.
     script.write_text(
         "print('=' * 20)\n"
@@ -210,20 +220,18 @@ def test_runner_json_is_lifted_into_the_envelope(monkeypatch, tmp_path) -> None:
         "print(json.dumps({'status': 'completed', 'run_id': 'sf-42', "
         "'totals': {'submitted': 5}}))\n"
     )
-    monkeypatch.setattr(factory_cli, "project_root", lambda: tmp_path)
 
     envelope = factory_cli._run_runner("strategy_factory", timeout=30)
 
+    assert envelope.data["command"][1:3] == ["-m", "run_strategy_factory"]
     assert envelope.run_id == "sf-42", "runner-supplied run_id must be preserved"
     assert envelope.status == "success"
     assert envelope.counts["submitted"] == 5
 
 
 def test_runner_without_json_is_flagged_as_degraded(monkeypatch, tmp_path) -> None:
-    script = tmp_path / "scripts" / "factories" / "run_factor_mining_factory.py"
-    script.parent.mkdir(parents=True)
+    script = _fake_module_dir(monkeypatch, tmp_path) / "run_factor_mining_factory.py"
     script.write_text("print('done, no json here')\n")
-    monkeypatch.setattr(factory_cli, "project_root", lambda: tmp_path)
 
     envelope = factory_cli._run_runner("factor_mining", timeout=30)
 
@@ -232,10 +240,8 @@ def test_runner_without_json_is_flagged_as_degraded(monkeypatch, tmp_path) -> No
 
 
 def test_timeout_is_reported_not_raised(monkeypatch, tmp_path) -> None:
-    script = tmp_path / "scripts" / "factories" / "run_incubation_factory.py"
-    script.parent.mkdir(parents=True)
+    script = _fake_module_dir(monkeypatch, tmp_path) / "run_incubation_factory.py"
     script.write_text("import time\ntime.sleep(30)\n")
-    monkeypatch.setattr(factory_cli, "project_root", lambda: tmp_path)
 
     envelope = factory_cli._run_runner("incubation", timeout=1)
 
@@ -247,13 +253,11 @@ def test_timeout_is_reported_not_raised(monkeypatch, tmp_path) -> None:
 
 
 def test_partial_success_is_not_reported_as_success(monkeypatch, tmp_path) -> None:
-    base = tmp_path / "scripts" / "factories"
-    base.mkdir(parents=True)
+    base = _fake_module_dir(monkeypatch, tmp_path)
     (base / "run_strategy_factory.py").write_text(
         "import json\nprint(json.dumps({'status': 'completed'}))\n"
     )
     (base / "run_factor_mining_factory.py").write_text("import sys\nsys.exit(1)\n")
-    monkeypatch.setattr(factory_cli, "project_root", lambda: tmp_path)
 
     envelope = factory_cli.cmd_cycle(
         _args(only=["strategy_factory", "factor_mining"])
@@ -269,13 +273,11 @@ def test_partial_success_is_not_reported_as_success(monkeypatch, tmp_path) -> No
 
 
 def test_stop_on_failure_halts_the_remaining_runtimes(monkeypatch, tmp_path) -> None:
-    base = tmp_path / "scripts" / "factories"
-    base.mkdir(parents=True)
+    base = _fake_module_dir(monkeypatch, tmp_path)
     (base / "run_strategy_factory.py").write_text("import sys\nsys.exit(1)\n")
     (base / "run_incubation_factory.py").write_text(
         "import json\nprint(json.dumps({'status': 'completed'}))\n"
     )
-    monkeypatch.setattr(factory_cli, "project_root", lambda: tmp_path)
 
     envelope = factory_cli.cmd_cycle(
         _args(only=["strategy_factory", "incubation"], stop_on_failure=True)
@@ -286,12 +288,10 @@ def test_stop_on_failure_halts_the_remaining_runtimes(monkeypatch, tmp_path) -> 
 
 
 def test_single_target_returns_the_child_envelope_directly(monkeypatch, tmp_path) -> None:
-    base = tmp_path / "scripts" / "factories"
-    base.mkdir(parents=True)
+    base = _fake_module_dir(monkeypatch, tmp_path)
     (base / "run_incubation_factory.py").write_text(
         "import json\nprint(json.dumps({'status': 'completed'}))\n"
     )
-    monkeypatch.setattr(factory_cli, "project_root", lambda: tmp_path)
 
     envelope = factory_cli.cmd_once(_args(only=["incubation"]))
 
@@ -305,17 +305,16 @@ def _cli(*argv: str) -> subprocess.CompletedProcess:
     # tests/ -> agent/ -> packages/ -> <aiask root>
     root = Path(__file__).resolve().parents[3]
     return subprocess.run(
-        [sys.executable, "-m", "aiask_agent.cli", *argv],
+        [sys.executable, "-B", "-m", "aiask_agent.cli", *argv],
+        cwd=Path.home(),
         capture_output=True,
         text=True,
         timeout=120,
         env={
-            "PATH": "/usr/bin:/bin",
-            "AIASK_PROJECT_ROOT": str(root),
-            "PYTHONPATH": ":".join(
-                str(root / "packages" / pkg / "src")
-                for pkg in ("agent", "strategy-factory", "aiask-quant-core")
-            ),
+            **os.environ,
+            "AIASK_LOAD_PROJECT_ENV": "0",
+            "AIASK_AGENT_LOAD_PROJECT_ENV": "0",
+            "PYTHONPATH": os.pathsep.join(str(src) for src in sorted(root.glob("packages/*/src"))),
         },
     )
 

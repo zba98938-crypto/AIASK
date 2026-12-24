@@ -7,9 +7,9 @@
 - news_feed: 个股新闻 & 市场新闻 (get_stock_news, get_market_news)
 """
 
-from .news_feed import get_market_news, get_stock_news
-from .notices import get_stock_notices
-from .research import (
+from akshare_mcp.services.news.news_feed import get_market_news, get_stock_news
+from akshare_mcp.services.news.notices import get_stock_notices
+from akshare_mcp.services.news.research import (
     get_analyst_ranking,
     get_profit_forecast,
     get_research_reports,

@@ -12,6 +12,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from aiask_quant_core.runtime_paths import project_path
+
 from .fetcher import ProviderRegistryMap
 from .registry import provider_tool_contracts
 
@@ -38,7 +40,7 @@ def build_reference_bundle() -> dict[str, Any]:
 
 
 def _write_json(path: Path, payload: Any) -> None:
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
+    project_path(path, name="--output-dir").write_text(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -62,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         selected = payloads[args.kind]
 
     if args.output_dir:
-        output_dir = Path(args.output_dir).expanduser().resolve()
+        output_dir = project_path(args.output_dir, name="--output-dir")
         output_dir.mkdir(parents=True, exist_ok=True)
         if args.kind == "all":
             _write_json(output_dir / "tool_reference.json", payloads["tools"])

@@ -2,7 +2,20 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Optional
+from typing import TYPE_CHECKING, Any, Callable, Optional
+
+from .._runtime_toggles import (
+    diagnostic_observation_final_status as _diagnostic_observation_final_status,
+)
+from .._runtime_toggles import (
+    diagnostic_observation_ttl_days as _diagnostic_observation_ttl_days,
+)
+from .._runtime_toggles import (
+    observe_first_enabled as _observe_first_enabled,
+)
+
+if TYPE_CHECKING:
+    from ..submission.diagnostics import DiagnosticAdmission
 
 
 ADMISSION_DECISION_CONTRACT_VERSION = "strategy_factory.admission_decision.v1"
@@ -436,6 +449,97 @@ class SubmissionAdmissionAuthority:
             "admission_decision": admission_decision,
             **runtime_bootstrap,
         }
+
+    @classmethod
+    async def finalize_diagnostics(
+        cls,
+        action: dict[str, Any],
+        *,
+        diagnostics: DiagnosticAdmission,
+        db: Any,
+        candidate: dict,
+        gate: dict,
+        metrics: dict,
+        refresh_existing: bool,
+        read_only: bool,
+    ) -> tuple[dict, dict]:
+        """Retain authoritative hard stops before considering a diagnostic reservation."""
+        if (
+            refresh_existing or read_only
+            or action.get("wide_intake_admitted")
+            or action.get("pre_observe_hard_reject_reasons")
+            or action.get("submission_lane") in {"rejected", "refresh_existing"}
+            or action.get("final_status") == "rejected"
+            or action.get("admission_decision") in {"reject", "revise", "read_only"}
+        ):
+            return candidate, action
+        reservation = await diagnostics.reserve(db, gate=gate, candidate=candidate, metrics=metrics)
+        if reservation is None:
+            return candidate, action
+        decision = cls._diagnostic_action(action, reason=reservation.reason)
+        params = {
+            "admission_layer": "diagnostic",
+            "diagnostic_observation": True,
+            "diagnostic_fingerprint": reservation.fingerprint,
+            "diagnostic_guard": dict(reservation.guard),
+            "diagnostic_reason": reservation.reason,
+            "diagnostic_reason_code": reservation.reason,
+            "diagnostic_ttl_days": decision["diagnostic_ttl_days"],
+            "source_lane": "diagnostic_observation",
+        }
+        decision.update(params)
+        decision["submission_action"].update(params)
+        return {
+            **candidate,
+            **params,
+            "params": {**dict(candidate.get("params") or {}), **params},
+        }, decision
+
+    @staticmethod
+    def _diagnostic_action(
+        base_action: Optional[dict[str, Any]],
+        *,
+        reason: str,
+    ) -> dict[str, Any]:
+        ttl_days = _diagnostic_observation_ttl_days()
+        final_status = _diagnostic_observation_final_status()
+        trigger_reason = "observe_first_intake" if _observe_first_enabled() else "diagnostic_observation_gate3_failed"
+        action = dict(base_action or {})
+        nested = dict(action.get("submission_action") or {})
+        nested.update(
+            {
+                "type": "diagnostic",
+                "admission_decision": "diagnostic",
+                "trigger_reason": trigger_reason,
+                "next_step": "diagnostic_observation",
+                "submission_lane": "diagnostic_observation",
+                "final_status": final_status,
+                "completed": False,
+                "diagnostic_observation": True,
+                "diagnostic_reason": reason,
+                "diagnostic_ttl_days": ttl_days,
+                "admission_layer": "diagnostic",
+            }
+        )
+        action.update(
+            {
+                "submission_action": nested,
+                "submission_action_type": "diagnostic",
+                "submission_action_trigger": trigger_reason,
+                "submission_action_next_step": "diagnostic_observation",
+                "submission_action_completed": False,
+                "submission_lane": "diagnostic_observation",
+                "final_status": final_status,
+                "admission_decision": "diagnostic",
+                "admission_layer": "diagnostic",
+                "diagnostic_observation": True,
+                "diagnostic_reason": reason,
+                "diagnostic_reason_code": reason,
+                "diagnostic_ttl_days": ttl_days,
+            }
+        )
+        return action
+
 
     @staticmethod
     def _decision(

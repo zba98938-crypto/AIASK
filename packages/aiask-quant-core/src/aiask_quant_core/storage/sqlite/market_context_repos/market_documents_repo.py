@@ -261,22 +261,18 @@ class _DocumentsMixin:
         degraded = False
         profile_version_counts: dict[str, int] = {}
         vector_dims: set[int] = set()
-        if embed and chunk_rows and hasattr(self, "save_vector_profile"):
+        if embed and chunk_rows:
             try:
-                from aiask_quant_core.storage.runtime_hooks import get_text_embedding_service_factory
-
-                service_factory = get_text_embedding_service_factory()
+                service_factory = self.storage_context.text_embedding_service_factory
                 service = service_factory() if callable(service_factory) else None
                 if service is not None and service.is_enabled():
                     vector_status = "running"
                     profile_type = normalized_doc_type
                     ensured_index_keys: set[tuple[str, int]] = set()
-                    existing_collection = None
-                    if hasattr(self, "get_vector_collection"):
-                        try:
-                            existing_collection = await self.get_vector_collection(resolved_collection_name)
-                        except Exception:
-                            existing_collection = None
+                    try:
+                        existing_collection = await self.vector.get_vector_collection(resolved_collection_name)
+                    except Exception:
+                        existing_collection = None
                     for chunk in chunk_rows:
                         embedding_attempted += 1
                         if hasattr(service, "embed_text_with_info"):
@@ -304,7 +300,7 @@ class _DocumentsMixin:
                         profile_version_counts[profile_version] = int(profile_version_counts.get(profile_version) or 0) + 1
                         collection_vector_dim = int(existing_collection.get("vector_dim") or 0) if isinstance(existing_collection, dict) else 0
                         collection_vector_dim = max(collection_vector_dim, int(vector_dim or 0))
-                        await self.save_vector_collection(
+                        await self.vector.save_vector_collection(
                             {
                                 "collection_name": resolved_collection_name,
                                 "entity_family": "document_chunk",
@@ -328,7 +324,7 @@ class _DocumentsMixin:
                             "model_id": model_id,
                         }
                         entity_id = f"{chunk.get('doc_uid')}:{chunk.get('chunk_no')}"
-                        await self.save_vector_profile(
+                        await self.vector.save_vector_profile(
                             {
                                 "collection_name": resolved_collection_name,
                                 "entity_type": "market_doc_chunk",
@@ -367,8 +363,8 @@ class _DocumentsMixin:
                         )
                         embedded_chunks += 1
                         index_key = (profile_version, int(vector_dim or 0))
-                        if index_key not in ensured_index_keys and hasattr(self, "ensure_vector_profile_sqlite_python_index"):
-                            await self.ensure_vector_profile_sqlite_python_index(
+                        if index_key not in ensured_index_keys:
+                            await self.vector.ensure_vector_profile_sqlite_python_index(
                                 collection_name=resolved_collection_name,
                                 version=profile_version,
                                 vector_dim=vector_dim,

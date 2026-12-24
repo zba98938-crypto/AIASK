@@ -10,38 +10,15 @@ from typing import Any
 from urllib import error, parse, request
 
 from _shadow_common import (
-    SECRET_PATTERNS,
     _redact,
-    CommandSpec,
     DATA_GAP_STATUSES,
-    DEFAULT_AGENT_BASE_URL,
-    DEFAULT_BATCH_ID,
-    DEFAULT_REPORT_ROOT,
-    DEFAULT_SHADOW_DB,
     PARTIAL_STATUSES,
-    REPO_ROOT,
-    REQUIRED_TABLES,
-    SAFETY_ENV,
-    TOGGLE_KEYS,
     _decode_json,
     _fetch_one,
     _fetch_pairs,
     _string,
-    append_pythonpath,
-    build_shadow_env,
     check_shadow_schema,
-    command_report_path,
-    copy_shadow_database,
-    json_default,
-    manifest_path,
-    read_json,
-    resolve_shadow_db,
-    resolve_source_db,
-    shadow_report_dir,
-    snapshot_path,
-    toggle_phase_for_day,
     utc_now,
-    write_json,
 )
 import logging
 
@@ -160,7 +137,7 @@ def collect_local_snapshot(shadow_db: Path, *, previous_contract_hashes: dict[st
             "reason": "shadow_db_missing",
             "shadow_db": str(shadow_db),
         }
-    with closing(sqlite3.connect(f"file:{shadow_db.as_posix()}?mode=ro", uri=True, timeout=30)) as conn:
+    with closing(sqlite3.connect(shadow_db.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)) as conn:
         conn.row_factory = sqlite3.Row
         schema = check_shadow_schema(shadow_db)
         if schema["status"] != "ok":

@@ -1,4 +1,4 @@
-"""
+r"""
 TDX (tqcenter) 全能力探测脚本
 =================================
 
@@ -33,9 +33,12 @@ TDX_PYPLUGINS = r"C:\new_tdx_test\PYPlugins\sys"
 if TDX_PYPLUGINS not in sys.path:
     sys.path.insert(0, TDX_PYPLUGINS)
 
-OUT_DIR = Path(__file__).resolve().parent
-RESULT_PATH = OUT_DIR / "result.json"
-LOG_PATH = OUT_DIR / "result.log"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _integration_paths import aiask_root, project_path
+
+OUT_DIR = project_path(aiask_root() / "scripts/tdx_probe")
+RESULT_PATH = project_path(OUT_DIR / "result.json")
+LOG_PATH = project_path(OUT_DIR / "result.log")
 
 results: dict = {}
 log_lines: list = []

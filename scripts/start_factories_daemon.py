@@ -24,14 +24,13 @@ from __future__ import annotations
 
 import argparse
 import os
-import signal
-import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Optional
 
-from aiask_quant_core.runtime_paths import runtime_home
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _integration_paths import runtime_home, project_path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SUPERVISOR = REPO_ROOT / "scripts" / "factories" / "run_three_factories.py"
@@ -72,7 +71,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(" ".join(command))
         return 0
 
-    pid_file = Path(args.pid_file)
+    pid_file = project_path(args.pid_file, name="--pid-file")
+    args.log = str(project_path(args.log, name="--log"))
     Path(args.log).expanduser().parent.mkdir(parents=True, exist_ok=True)
     pid_file.expanduser().parent.mkdir(parents=True, exist_ok=True)
     if pid_file.exists():

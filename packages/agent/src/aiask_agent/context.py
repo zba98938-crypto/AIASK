@@ -11,8 +11,8 @@ import logging
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from .model_client import ModelClient
-    from .memory import FinancialMemoryStore
+    from .models.client import ModelClient
+    from .sessions.memory import FinancialMemoryStore
 
 
 PINNED_SYSTEM_MESSAGE_NAMES = {

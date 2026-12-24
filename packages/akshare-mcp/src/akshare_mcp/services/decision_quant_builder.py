@@ -9,14 +9,14 @@ from typing import Any
 from ..services.conditional_returns import calculate_conditional_returns
 from ..services.data_pipeline import compute_signal_hit_rate, normalize_klines
 from ..storage import get_db
-from ..tools.factor_profile import (
+from akshare_mcp.services.factors.profile import (
     _FACTOR_REGISTRY,
     _OVERSOLD_SIGNAL_MAP,
     _build_factor_profile,
     _fetch_peer_codes,
 )
-from ..tools.quant import _build_similar_pattern_report
-from ..tools.quant_analysis import run_factor_oos_validation
+from akshare_mcp.services.factors.patterns import _build_similar_pattern_report
+from akshare_mcp.services.factors.analysis import run_factor_oos_validation
 from ..utils import resolve_security_code
 from .decision_pipeline_shared import build_context_meta, clamp, safe_float
 from .decision_context_builder import _sanitize_warning_message

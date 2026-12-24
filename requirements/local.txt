@@ -1,0 +1,9 @@
+# Generated from pyproject.toml by scripts/dependencies/profiles.py. Do not edit.
+./packages/aiask-quant-core
+./packages/strategy-factory
+./packages/akshare-mcp
+./packages/data-mcp
+./packages/finance-mcp-servers
+./packages/aiask-skills
+./packages/reference-host
+./packages/agent

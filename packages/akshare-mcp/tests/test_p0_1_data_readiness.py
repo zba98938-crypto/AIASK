@@ -72,7 +72,7 @@ def _days_ago(days: int) -> str:
 
 
 def test_p0_1_readiness_ready_case_is_read_only() -> None:
-    from akshare_mcp.tools.db_freshness import assess_p0_1_data_readiness
+    from akshare_mcp.services.market.freshness import assess_p0_1_data_readiness
 
     conn = FreshnessConn(factor_ic_date=_today(), factor_row_count=4, factor_count=2)
     db = FreshnessDb(
@@ -94,7 +94,7 @@ def test_p0_1_readiness_ready_case_is_read_only() -> None:
 
 
 def test_p0_1_readiness_reports_stale_factor_ic_and_sample_blockers() -> None:
-    from akshare_mcp.tools.db_freshness import assess_p0_1_data_readiness
+    from akshare_mcp.services.market.freshness import assess_p0_1_data_readiness
 
     conn = FreshnessConn(
         codes=["600519", "000001"],
@@ -132,7 +132,7 @@ def test_p0_1_readiness_reports_stale_factor_ic_and_sample_blockers() -> None:
 
 def test_p0_1_readiness_exempts_tdx_confirmed_nontrading_stale(monkeypatch) -> None:
     from akshare_mcp.data_source import tdx_local
-    from akshare_mcp.tools.db_freshness import assess_p0_1_data_readiness
+    from akshare_mcp.services.market.freshness import assess_p0_1_data_readiness
 
     stale_date = _days_ago(30)
 
@@ -212,7 +212,7 @@ class MarketTemperatureCacheDb:
 
 
 def test_market_temperature_cache_readiness_reports_fresh_cache() -> None:
-    from akshare_mcp.tools.db_freshness import assess_market_temperature_cache_readiness
+    from akshare_mcp.services.market.freshness import assess_market_temperature_cache_readiness
 
     db = MarketTemperatureCacheDb(
         {
@@ -252,7 +252,7 @@ def test_market_temperature_cache_readiness_reports_fresh_cache() -> None:
 
 
 def test_market_temperature_cache_readiness_reports_stale_and_missing_cache() -> None:
-    from akshare_mcp.tools.db_freshness import assess_market_temperature_cache_readiness
+    from akshare_mcp.services.market.freshness import assess_market_temperature_cache_readiness
 
     stale_db = MarketTemperatureCacheDb(
         {
@@ -285,7 +285,7 @@ def test_market_temperature_cache_readiness_reports_stale_and_missing_cache() ->
 
 
 def test_market_temperature_cache_readiness_rejects_non_finite_temperature() -> None:
-    from akshare_mcp.tools.db_freshness import assess_market_temperature_cache_readiness
+    from akshare_mcp.services.market.freshness import assess_market_temperature_cache_readiness
 
     db = MarketTemperatureCacheDb(
         {

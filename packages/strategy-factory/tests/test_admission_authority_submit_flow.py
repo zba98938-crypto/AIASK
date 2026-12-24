@@ -4,18 +4,14 @@ from typing import Any
 
 import pytest
 
+from strategy_factory.application import submission_gate
+
 from _admission_helpers import (
-    _clear_dev_v1_env,
-    _formal_runtime,
-    _ready_trade_prediction_fields,
-    _resolve,
-    _resolve_with_real_resolver,
     _runtime_ready_candidate,
 )
 
 @pytest.mark.asyncio
 async def test_submit_one_keeps_wide_intake_in_observe_lane(monkeypatch) -> None:
-    from strategy_factory.application._submitter_actions import runner as submitter_runner
     from strategy_factory.application.submitter import StrategySubmitter
 
     monkeypatch.setenv("STRATEGY_FACTORY_DIAGNOSTIC_OBSERVATION_ENABLED", "1")
@@ -103,11 +99,12 @@ async def test_submit_one_keeps_wide_intake_in_observe_lane(monkeypatch) -> None
             self.experiments.append(dict(payload))
             return dict(payload)
 
-    monkeypatch.setattr(submitter_runner, "_local_run_submission_quality_gate", _gate3_audit_failure)
+    monkeypatch.setattr(submission_gate, "run_submission_quality_gate", _gate3_audit_failure)
 
     submitter = StrategySubmitter(validation_gateway=_Gateway(), risk_gateway=_Gateway())
     coordinator = _Coordinator()
-    submitter._submission_coordinator = coordinator
+    submitter.lifecycle = coordinator
+    submitter.persistence = coordinator
     candidate = _runtime_ready_candidate("submit-one-wide-intake", observe_first=True)
     candidate.update(
         {
@@ -183,7 +180,6 @@ async def test_submit_one_keeps_wide_intake_in_observe_lane(monkeypatch) -> None
 
 @pytest.mark.asyncio
 async def test_gate3_record_only_counts_s_grade_as_quality_record_without_lifecycle_action(monkeypatch) -> None:
-    from strategy_factory.application._submitter_actions import runner as submitter_runner
     from strategy_factory.application.submitter import StrategySubmitter
 
     monkeypatch.setenv("STRATEGY_FACTORY_GATE3_RECORD_ONLY_ENABLED", "1")
@@ -248,11 +244,12 @@ async def test_gate3_record_only_counts_s_grade_as_quality_record_without_lifecy
             self.experiments.append(dict(payload))
             return dict(payload)
 
-    monkeypatch.setattr(submitter_runner, "_local_run_submission_quality_gate", _gate3_s_pass)
+    monkeypatch.setattr(submission_gate, "run_submission_quality_gate", _gate3_s_pass)
 
     submitter = StrategySubmitter(validation_gateway=_Gateway(), risk_gateway=_Gateway())
     coordinator = _Coordinator()
-    submitter._submission_coordinator = coordinator
+    submitter.lifecycle = coordinator
+    submitter.persistence = coordinator
     candidate = _runtime_ready_candidate(
         "submit-one-s-record-only",
         name="s record only candidate",
@@ -296,7 +293,6 @@ async def test_gate3_record_only_counts_s_grade_as_quality_record_without_lifecy
 
 @pytest.mark.asyncio
 async def test_submit_one_can_opt_out_of_gate3_record_only(monkeypatch) -> None:
-    from strategy_factory.application._submitter_actions import runner as submitter_runner
     from strategy_factory.application.submitter import StrategySubmitter
 
     monkeypatch.setenv("STRATEGY_FACTORY_GATE3_RECORD_ONLY_ENABLED", "0")
@@ -357,11 +353,12 @@ async def test_submit_one_can_opt_out_of_gate3_record_only(monkeypatch) -> None:
     class _DB:
         pass
 
-    monkeypatch.setattr(submitter_runner, "_local_run_submission_quality_gate", _gate3_pass)
+    monkeypatch.setattr(submission_gate, "run_submission_quality_gate", _gate3_pass)
 
     submitter = StrategySubmitter(validation_gateway=_Gateway(), risk_gateway=_Gateway())
     coordinator = _Coordinator()
-    submitter._submission_coordinator = coordinator
+    submitter.lifecycle = coordinator
+    submitter.persistence = coordinator
     candidate = _runtime_ready_candidate("submit-one-opt-out")
     candidate.update(
         {
@@ -393,7 +390,6 @@ async def test_submit_one_can_opt_out_of_gate3_record_only(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_submit_one_auto_corrects_strict_ready_observe_first_candidate_to_formal(monkeypatch) -> None:
-    from strategy_factory.application._submitter_actions import runner as submitter_runner
     from strategy_factory.application.submitter import StrategySubmitter
 
     monkeypatch.delenv("STRATEGY_FACTORY_GATE3_RECORD_ONLY_ENABLED", raising=False)
@@ -483,11 +479,12 @@ async def test_submit_one_auto_corrects_strict_ready_observe_first_candidate_to_
             self.experiments.append(dict(payload))
             return dict(payload)
 
-    monkeypatch.setattr(submitter_runner, "_local_run_submission_quality_gate", _gate3_strict_ready)
+    monkeypatch.setattr(submission_gate, "run_submission_quality_gate", _gate3_strict_ready)
 
     submitter = StrategySubmitter(validation_gateway=_Gateway(), risk_gateway=_Gateway())
     coordinator = _Coordinator()
-    submitter._submission_coordinator = coordinator
+    submitter.lifecycle = coordinator
+    submitter.persistence = coordinator
     candidate = _runtime_ready_candidate("submit-one-observe-first-formal", observe_first=True)
     candidate.update(
         {

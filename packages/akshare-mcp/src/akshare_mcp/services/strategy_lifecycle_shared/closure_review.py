@@ -159,7 +159,7 @@ async def build_closure_review(
     latest_quality_report = await get_latest_quality_report(db, strategy_id)
     normalize_quality_report_contract = None
     try:
-        from ...tools.managers.strategy_mgr_helpers import (
+        from .reporting import (
             normalize_quality_report_contract as _normalize_quality_report_contract,
         )
 

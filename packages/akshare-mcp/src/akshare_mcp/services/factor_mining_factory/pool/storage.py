@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
@@ -100,6 +101,21 @@ async def _execute_script(db: Any, *scripts: str) -> bool:
         raw_conn.commit()
         return True
     return False
+
+
+async def has_existing_factor_pool(db: Any) -> bool:
+    """Check opened SQLite handles only. Acquiring a lazy one can run migrations."""
+    if getattr(db, "_initialized", None) is False and not getattr(db, "read_only", False):
+        return False
+    sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'factor_pool_active'"
+    raw = getattr(db, "conn", None) or getattr(db, "connection", None)
+    if isinstance(raw, sqlite3.Connection):
+        if callable(getattr(db, "acquire", None)):
+            async with db.acquire() as conn:
+                return bool(await conn.fetch(sql))
+        return raw.execute(sql).fetchone() is not None
+    # Query-only providers with no raw SQLite handle use their normal SELECT.
+    return db is not None
 
 
 async def ensure_factor_pool_tables(db: Any) -> bool:

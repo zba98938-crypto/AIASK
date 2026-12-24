@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Supervise the three AIASK sidecars.
+"""Supervise the four AIASK sidecars.
 
 The four-runtime supervisor owns the factory runtimes; these sidecars are
 separate services.  This process keeps them alive, restarts them after a
@@ -7,6 +7,7 @@ non-zero exit, and writes a status file for the health diagnostic.
 
   - FactorScheduler: daily factor_values / factor_ic_history refresh (18:00)
   - SignalTracker: daily signal cycle (18:30)
+  - Daily market sync: full-market bar refresh and completeness evidence
   - Agent HTTP: the AIASK Agent API on 127.0.0.1:8765
 """
 
@@ -18,22 +19,27 @@ import signal
 import subprocess
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
+if __package__:
+    from .._integration_paths import default_sqlite_path, inject_source_paths, project_path, runtime_home, runtime_path
+else:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from _integration_paths import default_sqlite_path, inject_source_paths, project_path, runtime_home, runtime_path
+
+if __name__ == "__main__":
+    inject_source_paths(ROOT)
 from aiask_quant_core.runtime_status import pid_alive
 
-
-ROOT = Path(__file__).resolve().parents[2]
-RUNTIME_HOME = Path(
-    os.getenv("AIASK_RUNTIME_HOME") or (Path.home() / ".aiask")
-).expanduser()
-LOG_DIR = RUNTIME_HOME / "logs" / "sidecars"
-STATUS_PATH = RUNTIME_HOME / "run" / "sidecars.status.json"
-PID_PATH = RUNTIME_HOME / "run" / "sidecars.pid"
-AGENT_META_PATH = RUNTIME_HOME / "run" / "agent.meta.json"
-AGENT_PID_PATH = RUNTIME_HOME / "run" / "agent.pid"
+RUNTIME_HOME = runtime_home()
+LOG_DIR = runtime_path("logs", "sidecars")
+STATUS_PATH = runtime_path("run", "sidecars.status.json")
+PID_PATH = runtime_path("run", "sidecars.pid")
+AGENT_META_PATH = runtime_path("run", "agent.meta.json")
+AGENT_PID_PATH = runtime_path("run", "agent.pid")
 RESTART_DELAY_SEC = 30
 
 
@@ -60,18 +66,15 @@ def _now_iso() -> str:
 
 
 def _sqlite_path() -> str:
-    explicit = str(os.getenv("AIASK_SQLITE_PATH") or "").strip()
-    if explicit:
-        return explicit
-    return str(RUNTIME_HOME / "data" / "db" / "akshare_mcp.sqlite3")
+    return str(default_sqlite_path())
 
 
 def _child_env() -> dict[str, str]:
     env = os.environ.copy()
-    env.setdefault("AIASK_RUNTIME_HOME", str(RUNTIME_HOME))
+    env["AIASK_RUNTIME_HOME"] = str(RUNTIME_HOME)
     env.setdefault("AIASK_PROJECT_ROOT", str(ROOT))
-    env.setdefault("AIASK_SQLITE_PATH", _sqlite_path())
-    env.setdefault("AKSHARE_MCP_SQLITE_PATH", env["AIASK_SQLITE_PATH"])
+    env["AIASK_SQLITE_PATH"] = _sqlite_path()
+    env["AKSHARE_MCP_SQLITE_PATH"] = env["AIASK_SQLITE_PATH"]
     env.setdefault("PYTHONIOENCODING", "utf-8")
     env.setdefault("PYTHONUNBUFFERED", "1")
     return env
@@ -126,8 +129,9 @@ def _specs() -> list[SidecarSpec]:
 
 
 def _write_json_atomic(path: Path, payload: dict) -> None:
+    path = project_path(path, name="sidecar state")
+    tmp = project_path(path.with_suffix(path.suffix + ".tmp"), name="temporary sidecar state")
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(path)
 
@@ -189,7 +193,7 @@ def _write_status(states: list[SidecarState], *, supervisor_status: str) -> None
 
 def _start(state: SidecarState, *, restarting: bool) -> None:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
-    log_path = LOG_DIR / state.spec.log_name
+    log_path = project_path(LOG_DIR / state.spec.log_name, name="sidecar log")
     log = open(log_path, "ab")
     try:
         state.process = subprocess.Popen(

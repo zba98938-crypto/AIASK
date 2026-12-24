@@ -9,9 +9,10 @@ from typing import Any
 from uuid import uuid4
 
 from .approvals import ApprovalStore, public_approval
-from .memory import FinancialMemoryStore
-from .native_capabilities import SkillStore
-from .session_store import AgentSessionStore, now_iso
+from .paths import connect_agent_db
+from .sessions.memory import FinancialMemoryStore
+from .capabilities.skill_store import SkillStore
+from .sessions.store import AgentSessionStore, now_iso
 
 
 class LearningLoopStore:
@@ -26,9 +27,7 @@ class LearningLoopStore:
         return default_state_db_path()
 
     def _connect(self) -> sqlite3.Connection:
-        path = self._db_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(path), timeout=30)
+        conn = connect_agent_db(self._db_path())
         conn.row_factory = sqlite3.Row
         conn.execute(
             """

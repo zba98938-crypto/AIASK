@@ -46,7 +46,7 @@ def token_matches(provided: str | None, expected: str | None) -> bool:
     return bool(provided_text and expected_text and hmac.compare_digest(provided_text, expected_text))
 
 
-class RouteAuthorizer:
+class Auth:
     def __init__(
         self,
         *,
@@ -123,3 +123,7 @@ class RouteAuthorizer:
             if not ok:
                 raise HTTPException(mode_error_status(reason), detail=reason or "cross-user access requires control token")
         return requested
+
+
+# Original import name used by existing integrations.
+RouteAuthorizer = Auth

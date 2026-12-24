@@ -34,7 +34,7 @@ def test_order_book_uses_tqcenter_five_levels():
     if not _tqcenter_available():
         pytest.skip("tqcenter not available — TDX client offline")
 
-    from akshare_mcp.tools.market.order_book import get_order_book
+    from akshare_mcp.services.market.order_book import get_order_book
     res = get_order_book("600519", live=True)
     if not res.get("success"):
         pytest.skip(f"tqcenter available but live order book unavailable: {res.get('error') or res}")
@@ -79,7 +79,7 @@ def test_finance_falls_back_when_no_pro_data_pkg():
     if not _tqcenter_available():
         pytest.skip("tqcenter not available")
 
-    from akshare_mcp.tools.finance import _get_financials_tdx
+    from akshare_mcp.services.market.finance import _get_financials_tdx
     # 客户端没下专业财务包，应返回 None 让上层降级
     res = _get_financials_tdx("600519")
     assert res is None or isinstance(res, dict)
@@ -89,7 +89,7 @@ def test_fund_flow_individual_uses_more_info():
     if not _tqcenter_available():
         pytest.skip("tqcenter not available")
 
-    from akshare_mcp.tools.fund_flow import get_stock_fund_flow
+    from akshare_mcp.services.market.fund_flow import get_stock_fund_flow
     res = get_stock_fund_flow("600519", prefer_db=False)
     assert res.get("success"), res
     data = res.get("data") or {}

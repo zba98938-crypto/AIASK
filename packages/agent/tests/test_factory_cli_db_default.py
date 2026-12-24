@@ -9,6 +9,7 @@ envelope so a reader can tell which config source won.
 from __future__ import annotations
 
 import json
+import os
 
 from aiask_agent.factory_cli import cmd_evidence
 
@@ -68,3 +69,18 @@ def test_evidence_legacy_flag_points_at_shell():
     envelope = cmd_evidence(_LegacyArgs())
     assert envelope.data.get("sqlite_path_source") == "legacy_db_flag"
     assert envelope.data.get("sqlite_path") == str(Path.home() / ".aiask" / "akshare_mcp.sqlite3")
+
+
+def test_factory_evidence_reads_the_exact_path_including_uri_characters(tmp_path):
+    from contextlib import closing
+    import sqlite3
+
+    path = tmp_path / ("策略#%2F?ledger.sqlite3" if os.name != "nt" else "策略#%2Fledger.sqlite3")
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE strategy_factory_runs (id INTEGER PRIMARY KEY)")
+        db.execute("INSERT INTO strategy_factory_runs VALUES (1)")
+    before = path.read_bytes()
+    envelope = cmd_evidence(_Args(sqlite_path=str(path)))
+    assert envelope.counts.get("strategy_factory_runs") == 1
+    assert list(tmp_path.iterdir()) == [path]
+    assert path.read_bytes() == before

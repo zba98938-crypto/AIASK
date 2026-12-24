@@ -6,7 +6,6 @@ import inspect
 from importlib import import_module
 from typing import Any
 
-from ..application.runtime import get_strategy_factory_package as _runtime_get_strategy_factory_package
 from ..domain.constants import (
     AUTONOMY_CANDIDATES_PER_TASK,
     AUTONOMY_MAX_RESEARCH_TASKS,
@@ -76,18 +75,18 @@ from ..domain.constants import (
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "BacktestFilter": ("..application.backtest_filter", "BacktestFilter"),
-    "DataCollector": ("..application.collect", "DataCollector"),
+    "DataCollector": (".runtime_components", "DataCollector"),
     "Deduplicator": ("..application.deduplicator", "Deduplicator"),
     "EliminationChecker": ("..application.elimination", "EliminationChecker"),
-    "FactorResearchBuilder": ("..application.research.factor_research", "FactorResearchBuilder"),
+    "FactorResearchBuilder": (".factor_research", "FactorResearchBuilder"),
     "LOCAL_EVENT_ENGINE_NAME": ("..application.event_engine", "LOCAL_EVENT_ENGINE_NAME"),
     "LocalEventDrivenResearchEngine": ("..application.event_engine", "LocalEventDrivenResearchEngine"),
     "MarketOpportunityScanner": ("..application.research.opportunity", "MarketOpportunityScanner"),
     "ResearchPlaneRunner": ("..application.research.runner", "ResearchPlaneRunner"),
     "StockStrategyMatrixPlanner": ("..application.research.matrix", "StockStrategyMatrixPlanner"),
-    "StrategyFactoryScheduler": ("..application.factory_scheduler", "StrategyFactoryScheduler"),
+    "StrategyFactoryScheduler": (".runtime_components", "StrategyFactoryScheduler"),
     "StrategySpawner": ("..application.research.spawner", "StrategySpawner"),
-    "StrategySubmitter": ("..application.submitter", "StrategySubmitter"),
+    "StrategySubmitter": (".runtime_components", "StrategySubmitter"),
     # Theme-graph / event-driven research public exports (so akshare-mcp does not
     # need to reach into strategy_factory.application.research.* internals; see
     # tests/test_factory_db_only_boundary.py boundary contract).
@@ -105,15 +104,8 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
 __all__ = [
     "BACKTEST_AI_PROTOTYPE_THRESHOLDS",
     "CATEGORY_MINIMUMS",
-    "DataCollector",
     "DEPRECATION_THRESHOLDS",
-    "MarketOpportunityScanner",
-    "ResearchPlaneRunner",
-    "StockStrategyMatrixPlanner",
-    "FactorResearchBuilder",
     "LLM_FAN_OUT_COUNT",
-    "LOCAL_EVENT_ENGINE_NAME",
-    "LocalEventDrivenResearchEngine",
     "PIPELINE_MODE",
     "PIPELINE_STAGE_MAX_TOKENS",
     "PIPELINE_STAGE_TEMPERATURE",
@@ -123,23 +115,8 @@ __all__ = [
     "PROVISIONAL_PASS_THRESHOLDS",
     "QUALITY_GATE_THRESHOLDS",
     "RISK_REPORT_THRESHOLDS",
-    "StrategyFactoryScheduler",
-    "StrategySpawner",
-    "BacktestFilter",
-    "Deduplicator",
-    "StrategySubmitter",
-    "EliminationChecker",
-    "NormalizedEvent",
-    "propagate_event_to_themes",
-    "resolve_target_basket",
-    "ThemeExposureBuilder",
-    "seed_default_theme_graph",
-    "generate_tasks_from_active_events",
-    "ThemeResponseRegression",
-    "_call_optional_async",
     "call_optional_async",
     "auto_name",
-    "get_local_event_engine",
     "get_strategy_factory_scheduler",
     "preferred_strategy_types_for_factor",
     "run_submission_quality_gate",
@@ -158,6 +135,7 @@ __all__ = [
     "STRATEGY_FACTORY_PROMOTION_CROSS_REGIME_ENABLED",
     "STRATEGY_FACTORY_PROMOTION_CROSS_REGIME_MIN_N",
     "STRATEGY_FACTORY_SPEC_COMPLETENESS_MODE",
+    *_LAZY_EXPORTS,
 ]
 
 
@@ -187,22 +165,6 @@ def _resolve_export(name: str) -> Any:
     return getattr(module, attr_name)
 
 
-def _get_local_scheduler_target() -> Any:
-    try:
-        package = _runtime_get_strategy_factory_package()
-    except Exception:
-        package = None
-    target = getattr(package, "get_strategy_factory_scheduler", None) if package is not None else None
-    if callable(target):
-        return target
-    return _resolve_export("StrategyFactoryScheduler")
-
-
-def _build_scheduler(target: Any, kwargs: dict[str, Any]):
-    filtered_kwargs = _filter_supported_kwargs(target, kwargs)
-    return target(**filtered_kwargs) if filtered_kwargs else target()
-
-
 def _reject_removed_legacy_scheduler_kwargs(kwargs: dict[str, Any]) -> None:
     if "prefer_legacy" in kwargs:
         raise TypeError(
@@ -212,7 +174,15 @@ def _reject_removed_legacy_scheduler_kwargs(kwargs: dict[str, Any]) -> None:
 
 def get_strategy_factory_scheduler(**kwargs):
     _reject_removed_legacy_scheduler_kwargs(kwargs)
-    return _build_scheduler(_get_local_scheduler_target(), kwargs)
+    from ..runtime.composition import legacy_scheduler_dependencies
+
+    scheduler = _resolve_export("StrategyFactoryScheduler")
+    options = _filter_supported_kwargs(scheduler, kwargs)
+    dependencies = options.get("dependencies")
+    if dependencies is None:
+        dependencies = legacy_scheduler_dependencies(options)
+        options["dependencies"] = dependencies
+    return dependencies.scheduler(lambda: scheduler(**options))
 
 
 async def run_submission_quality_gate(*args, **kwargs):

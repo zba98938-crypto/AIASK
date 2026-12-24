@@ -101,7 +101,8 @@ def test_adapter_path_budget_feedback_parity_with_raw() -> None:
     )
     raw = sqlite_module.SQLiteAdapter(":memory:")
     adapter = adapt_repository(raw)
-    builder_cls = __import__("strategy_factory").FactorResearchBuilder
+    from strategy_factory.application.research.factor_research_builder import FactorResearchBuilder
+    builder = FactorResearchBuilder()
 
     async def _run():
         await adapter.save_strategy(
@@ -135,8 +136,8 @@ def test_adapter_path_budget_feedback_parity_with_raw() -> None:
         assert adapter_row == raw_row, (
             f"adapter dropped the incubation metric row: raw={raw_row} adapter={adapter_row}"
         )
-        raw_fb = await builder_cls._load_budget_feedback(raw, {"date": "2026-10-21"})
-        adapter_fb = await builder_cls._load_budget_feedback(adapter, {"date": "2026-10-21"})
+        raw_fb = await builder._load_budget_feedback(raw, {"date": "2026-10-21"})
+        adapter_fb = await builder._load_budget_feedback(adapter, {"date": "2026-10-21"})
         raw_s = dict(raw_fb.get("summary") or {})
         adapt_s = dict(adapter_fb.get("summary") or {})
         assert raw_s.get("strategy_count") == adapt_s.get("strategy_count") == 1

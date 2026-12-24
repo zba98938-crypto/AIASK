@@ -40,7 +40,7 @@ async def test_stock_live_quote_facade_calls_akshare_quote(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_stock_news_digest_facade_calls_stock_or_market_news(monkeypatch) -> None:
-    news_module = types.ModuleType("akshare_mcp.tools.news.news_feed")
+    news_module = types.ModuleType("akshare_mcp.services.news.news_feed")
 
     def get_stock_news(code: str = "", limit: int = 20, **kwargs):
         return {
@@ -58,7 +58,7 @@ async def test_stock_news_digest_facade_calls_stock_or_market_news(monkeypatch) 
 
     news_module.get_stock_news = get_stock_news
     news_module.get_market_news = get_market_news
-    monkeypatch.setitem(sys.modules, "akshare_mcp.tools.news.news_feed", news_module)
+    monkeypatch.setitem(sys.modules, "akshare_mcp.services.news.news_feed", news_module)
 
     stock = await akshare_adapter.stock_news_digest({"code": "600519", "limit": 1})
     market = await akshare_adapter.stock_news_digest({"limit": 1})

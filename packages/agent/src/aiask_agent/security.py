@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from .general_tools import WorkspaceGuard
+from .capabilities.workspace import WorkspaceGuard
 from .tools.policy import ToolPolicy
 import logging
 

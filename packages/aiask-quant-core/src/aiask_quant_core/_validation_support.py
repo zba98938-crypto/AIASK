@@ -17,10 +17,14 @@ import os
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from itertools import combinations
-from typing import Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from scipy import stats
+
+if TYPE_CHECKING:
+    from .validation import ValidationSummary
+
 
 def _env_flag(name: str, default: bool) -> bool:
     raw = os.getenv(name)

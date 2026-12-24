@@ -134,7 +134,7 @@ def register_market_insight_manager(mcp):
     async def _market_trend():
         """基于真实指数行情判断市场趋势"""
         from ..market.quote import get_index_quote
-        from ..market.kline import get_index_kline
+        from akshare_mcp.services.market.kline import get_index_kline
         source_chain = ['market_insight_manager', 'market.quote.get_index_quote']
         quality_flags: list[str] = []
         fallback_reasons: list[str] = []
@@ -267,7 +267,7 @@ def register_market_insight_manager(mcp):
     async def _market_trend():
         """Market trend with explicit degraded metadata for empty or polluted index data."""
         from ..market.quote import get_index_quote
-        from ..market.kline import get_index_kline
+        from akshare_mcp.services.market.kline import get_index_kline
 
         source_chain = ['market_insight_manager', 'market.quote.get_index_quote']
         quality_flags: list[str] = []
@@ -400,7 +400,7 @@ def register_market_insight_manager(mcp):
 
     async def _sector_analysis(sector: str | None = None):
         """基于真实板块资金流向数据"""
-        from ..fund_flow import get_sector_fund_flow, get_concept_fund_flow
+        from akshare_mcp.services.market.fund_flow import get_sector_fund_flow, get_concept_fund_flow
         source_chain = ['market_insight_manager']
 
         hot_sectors = []

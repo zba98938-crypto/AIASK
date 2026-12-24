@@ -14,10 +14,10 @@ import sys
 import time
 from pathlib import Path
 
-from aiask_quant_core.runtime_paths import runtime_home
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _integration_paths import runtime_home, project_path
 
 PID_FILE = runtime_home() / "run" / "aiask-supervisor.pid"
-LEGACY_PID_FILE = Path("/tmp/aiask-supervisor.pid")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,9 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pid-file", default=str(PID_FILE))
     args = parser.parse_args(argv)
 
-    path = Path(args.pid_file)
-    if not path.exists() and path == PID_FILE and LEGACY_PID_FILE.exists():
-        path = LEGACY_PID_FILE
+    path = project_path(args.pid_file, name="--pid-file")
     if not path.exists():
         print("no pid file; nothing started by the daemon script is running")
         return 0

@@ -1,121 +1,118 @@
-"""策略工厂候选提交。"""
+"""Supported entry point for batch and replay submission."""
 
 from __future__ import annotations
 
-import asyncio
-import logging
-import re
-import time as _time
-from collections import Counter
-from typing import TYPE_CHECKING, Any, List, Optional
-from uuid import uuid4
+from typing import Any, Optional
 
-from .quality_gates import build_completed_gate_3_report
-from .quality_reporting import build_quality_report, normalize_quality_gate_result
-from .submission_gate import run_submission_quality_gate as _local_run_submission_quality_gate
-from .utils import (
-    _auto_name as _local_auto_name,
-    _extract_event_context as _local_extract_event_context,
-    _update_strategy_status as _local_update_strategy_status,
-    get_strategy_factory_package as _local_get_strategy_factory_package,
+from ..contracts.dependencies import RuntimeProviders
+from ..contracts.factory import (
+    FactorPoolGateway,
+    IncubationGateway,
+    RiskGateway,
+    ValidationGateway,
 )
-from ..domain.constants import (
-    FACTORY_SUBMISSION_MIN_BACKTEST_TRADES,
-    FACTORY_SUBMISSION_MIN_EVENT_TARGET_COVERAGE,
-    FACTORY_SUBMISSION_REJECT_GENERIC_AI_NAMES,
-    FACTORY_SUBMISSION_REQUIRE_STRICT_PASS_FOR_REFRESH,
-    FACTORY_SUBMISSION_REQUIRE_TASK_PREFERENCE_MATCH,
-    SUBMIT_CONCURRENCY,
-)
-from ..domain.targets import _build_task_signature, _normalize_research_task_contract, _normalize_target_codes
-from ..infrastructure.mcp_services import build_strategy_vector_profile
-
-if TYPE_CHECKING:
-    from ..api.contracts import FactorPoolGateway, IncubationGateway, RiskGateway, ValidationGateway
-
-logger = logging.getLogger(__name__)
-
-def _compat_setting(name: str, default):
-    return default
-
-
-def _auto_name(*args, **kwargs):
-    return _local_auto_name(*args, **kwargs)
-
-
-def _extract_event_context(*args, **kwargs):
-    return _local_extract_event_context(*args, **kwargs)
-
-
-def get_strategy_factory_package():
-    return _local_get_strategy_factory_package()
-
-
-async def _update_strategy_status(*args, **kwargs):
-    try:
-        from ._submitter_actions import runner as submitter_runner
-
-        patched = getattr(submitter_runner, "_update_strategy_status", None)
-        if callable(patched) and patched is not _update_strategy_status:
-            return await patched(*args, **kwargs)
-    except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/submitter.py:62: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-        pass
-    return await _local_update_strategy_status(*args, **kwargs)
-
-
-class _CompatValidationGateway:
-    """Resolve validation runner through the legacy patch-point at call time."""
-
-    async def run_validation_report(self, strategy_type: str, params: dict[str, Any], db) -> Optional[dict]:
-        from ..api.quality_reporting import run_validation_report
-
-        return await run_validation_report(strategy_type, dict(params or {}), db)
-
-
-class _CompatRiskGateway:
-    """Resolve risk runner through the legacy patch-point at call time."""
-
-    async def run_risk_report(self, strategy_type: str, params: dict[str, Any], db) -> Optional[dict]:
-        from ..api.quality_reporting import run_risk_report
-
-        return await run_risk_report(strategy_type, dict(params or {}), db)
-
-from ._submitter_helpers import _StrategySubmitterHelpersMixin
-from ._submitter_policy import _StrategySubmitterPolicyMixin
-from ._submitter_actions import _StrategySubmitterActionsMixin
+from ..infrastructure.factory_repository import FactoryRepository
+from ..infrastructure.runtime_adapters import RiskGatewayImpl, ValidationGatewayImpl
+from . import submission_gate
 from .services.lifecycle_coordinator import StrategyLifecycleCoordinator
-from .services.submission_coordinator import SubmissionCoordinator
+from .submission.batch import submit_batch
+from .submission.coordinator import SubmissionCoordinator
+from .submission.diagnostics import DiagnosticAdmission
+from .submission.feedback import FactorFeedback
+from .submission.identity import CandidateIdentity
+from .submission.lifecycle import SubmissionLifecycle
+from .submission.lifecycle_actions import ObservationActions
+from .submission.persistence import StrategyUpsertService
+from .submission.quality import SubmissionQuality
+from .submission.recording import ExperimentRecorder
+from .submission.replay import replay
+from .submission.reporting import SubmissionReport
 
 
-class StrategySubmitter(_StrategySubmitterHelpersMixin, _StrategySubmitterPolicyMixin, _StrategySubmitterActionsMixin):
-        """创建策略记录并提交质检。"""
+class StrategySubmitter:
+    """Compose submission services without exposing the whole facade to any stage."""
 
-        _GENERIC_AI_NAME_PATTERNS = (
-            re.compile(r"^(?:dsl_rule|ma_cross|momentum|rsi|value_factor|quality_factor|growth_factor|multi_factor|macro_timing|volatility_breakout|event_structure_breakout|gap_fill|mean_reversion_short|sector_rotation|north_capital_track|margin_divergence)策略$", re.I),
-            re.compile(r"^(?:strategy|test|demo|sample)[ _-]*\d*$", re.I),
+    def __init__(
+        self,
+        *,
+        validation_gateway: ValidationGateway | None = None,
+        risk_gateway: RiskGateway | None = None,
+        incubation_gateway: IncubationGateway | None = None,
+        factor_pool_gateway: FactorPoolGateway | None = None,
+        providers: RuntimeProviders | None = None,
+    ):
+        self.providers = providers if providers is not None else RuntimeProviders()
+        if validation_gateway is None:
+            validation_gateway = ValidationGatewayImpl(self.providers.validation_runner)
+        if risk_gateway is None:
+            risk_gateway = RiskGatewayImpl(self.providers.risk_runner)
+        self.quality = SubmissionQuality(
+            validation=validation_gateway,
+            risk=risk_gateway,
+            gate_runner=submission_gate.run_submission_quality_gate,
+        )
+        self.recording = ExperimentRecorder()
+        actions = ObservationActions(providers=self.providers, gateway=incubation_gateway)
+        self.lifecycle = SubmissionLifecycle(
+            StrategyLifecycleCoordinator(actions, providers=self.providers),
+            self.recording,
+        )
+        self.feedback = FactorFeedback(providers=self.providers, gateway=factor_pool_gateway)
+        self.persistence = StrategyUpsertService()
+
+    def _coordinator(self, db, *, persistence: StrategyUpsertService) -> SubmissionCoordinator:
+        return SubmissionCoordinator(
+            repository=FactoryRepository(db),
+            identity=CandidateIdentity(),
+            quality=self.quality,
+            persistence=persistence,
+            lifecycle=self.lifecycle,
+            recording=self.recording,
+            reporting=SubmissionReport(),
+            feedback=self.feedback,
+            diagnostics=DiagnosticAdmission(),
         )
 
-        def __init__(
-            self,
-            *,
-            validation_gateway: Optional["ValidationGateway"] = None,
-            risk_gateway: Optional["RiskGateway"] = None,
-            incubation_gateway: Optional["IncubationGateway"] = None,
-            factor_pool_gateway: Optional["FactorPoolGateway"] = None,
-        ):
-            self._validation_gateway = validation_gateway
-            self._risk_gateway = risk_gateway
-            self._incubation_gateway = incubation_gateway
-            self._factor_pool_gateway = factor_pool_gateway
-            self._submission_coordinator = SubmissionCoordinator(self)
-            self._lifecycle_coordinator = StrategyLifecycleCoordinator(self)
-            self._update_strategy_status = _update_strategy_status
-            # PR-S3: 持久化失败 DLQ —— _save_metric_with_retry 全部 attempts 失败后写入此处
-            self._persistence_dlq: list[dict] = []
+    async def submit(self, candidates: list[dict], snapshot: dict, db, *, read_only: bool = False) -> dict:
+        # A separate failure queue and diagnostic budget are scoped to each batch.
+        coordinator = self._coordinator(db, persistence=StrategyUpsertService())
+        try:
+            return await submit_batch(coordinator, candidates, snapshot, read_only=read_only)
+        finally:
+            # Successful reports consume their own failures. A cancelled or failed
+            # batch has no result, so retain its undelivered entries for callers.
+            self.persistence.recover_failures(coordinator.persistence)
 
-        def drain_persistence_dlq(self) -> list[dict]:
-            """取出并清空持久化失败 DLQ。供 cycle runner 写入 run summary。"""
-            items = list(self._persistence_dlq or [])
-            self._persistence_dlq = []
-            return items
+    async def _submit_one(self, candidate: dict, snapshot: dict, db, *, read_only: bool = False) -> dict:
+        coordinator = self._coordinator(db, persistence=self.persistence)
+        return await coordinator.execute(candidate, snapshot, read_only=read_only)
+
+    def drain_persistence_dlq(self) -> list[dict]:
+        return self.persistence.drain_failures()
+
+    async def replay_existing_submission(
+        self,
+        strategy: dict,
+        snapshot: dict,
+        db,
+        *,
+        validation_report: Optional[dict] = None,
+        risk_report: Optional[dict] = None,
+        backtest_metrics: Optional[dict] = None,
+        latest_report: Optional[dict] = None,
+        read_only: bool = False,
+    ) -> dict[str, Any]:
+        return await replay(
+            strategy,
+            snapshot,
+            db,
+            validation_report=validation_report,
+            risk_report=risk_report,
+            backtest_metrics=backtest_metrics,
+            latest_report=latest_report,
+            read_only=read_only,
+            quality=self.quality,
+            lifecycle=self.lifecycle,
+            persistence=self.persistence,
+            recording=self.recording,
+        )

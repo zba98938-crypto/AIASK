@@ -10,26 +10,13 @@ import json
 import os
 import sys
 import time
-import traceback
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FTimeout
-from datetime import datetime, timedelta
+from pathlib import Path
 
-def _aiask_root() -> Path:
-    override = os.getenv("AIASK_PROJECT_ROOT")
-    if override:
-        return Path(override).expanduser().resolve()
-    current = Path(__file__).resolve()
-    for parent in (current.parent, *current.parents):
-        if (parent / "packages").is_dir() and (parent / "scripts").is_dir():
-            return parent
-    return Path.cwd()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _integration_paths import aiask_root, project_path
 
-
-def _aiask_db_path() -> str:
-    override = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if override:
-        return str(Path(override).expanduser().resolve())
-    return str(_aiask_root() / "data" / "db" / "akshare_mcp.sqlite3")
+out = project_path(aiask_root() / "scripts/tdx_probe/datasource_probe.json")
 
 if sys.platform == "win32":
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
@@ -93,8 +80,7 @@ try:
     token = os.environ.get("TUSHARE_TOKEN", "").strip()
     print(f"  TUSHARE_TOKEN 配置: {'有' if token else '无'}")
     if token:
-        ts.set_token(token)
-        pro = ts.pro_api()
+        pro = ts.pro_api(token)
         _trial("ts.pro.daily 600519",
                lambda: pro.daily(ts_code="600519.SH", start_date="20260101", end_date="20260518"))
         _trial("ts.pro.daily_basic 600519 PE/PB 历史",
@@ -154,7 +140,9 @@ except Exception as e:
 
 # ========== EM datacenter (push2 / dataapi) 直连 ==========
 print("\n=== 东财直连 (push2 / dataapi) ===")
-import requests
+import requests  # noqa: E402
+
+
 def _em_call(url, params, timeout=8):
     r = requests.get(url, params=params, timeout=timeout,
                      headers={"User-Agent": "Mozilla/5.0", "Referer": "http://data.eastmoney.com/"})
@@ -195,7 +183,6 @@ fail = sum(1 for v in results.values() if not v.get("ok"))
 print(f"OK: {ok}  FAIL: {fail}  TOTAL: {len(results)}")
 
 # 写到文件
-out = "scripts/tdx_probe/datasource_probe.json"
-with open(str(_aiask_root() / out), "w", encoding="utf-8") as f:
+with open(out, "w", encoding="utf-8") as f:
     json.dump(results, f, ensure_ascii=False, indent=2, default=str)
 print(f"\n详细结果: {out}")

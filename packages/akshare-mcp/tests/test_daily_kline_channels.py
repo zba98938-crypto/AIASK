@@ -14,26 +14,15 @@ and cannot pass by accident when a provider changes shape.
 
 from __future__ import annotations
 
-import importlib.util
 import json
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
-
 @pytest.fixture(scope="module")
 def daily_sync():
-    """Load ``scripts/free_data_daily_sync.py`` without importing the whole tool."""
-
-    spec = importlib.util.spec_from_file_location(
-        "daily_sync_under_test", REPO_ROOT / "scripts" / "free_data_daily_sync.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    from akshare_mcp.services.market_data_sync import daily
+    return daily
 
 
 def _response(payload: dict) -> MagicMock:

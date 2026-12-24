@@ -54,6 +54,10 @@ _CATEGORY_DESCRIPTIONS = {
 _MODULE_CATEGORY_PREFIXES = (
     ("akshare_mcp.tools.market.", "market"),
     ("akshare_mcp.tools.news.", "news"),
+    ("akshare_mcp.services.news.", "news"),
+    ("akshare_mcp.services.market.kline", "market"),
+    ("akshare_mcp.services.market.order_book", "market"),
+    ("akshare_mcp.services.market.fund_flow", "fund_flow"),
     ("akshare_mcp.tools.semantic.", "semantic"),
 )
 
@@ -65,8 +69,10 @@ _MODULE_CATEGORY_MAP = {
     "akshare_mcp.tools.data_warmup": "data_sync",
     "akshare_mcp.tools.decision": "decision",
     "akshare_mcp.tools.factor_profile": "factor",
-    "akshare_mcp.tools.finance": "finance",
-    "akshare_mcp.tools.fund_flow": "fund_flow",
+    "akshare_mcp.services.analysis.diagnosis": "semantic",
+    "akshare_mcp.services.analysis.industry_chain": "semantic",
+    "akshare_mcp.services.market.finance": "finance",
+    "akshare_mcp.services.market.fund_flow": "fund_flow",
     "akshare_mcp.tools.macro": "macro",
     "akshare_mcp.tools.market_blocks": "sector",
     "akshare_mcp.tools.options": "options",

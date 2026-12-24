@@ -14,7 +14,7 @@ from .connector_safety import financial_connector_safety_metadata, safe_financia
 from .gateway import GatewayConfigStore, PLATFORM_ENV_KEYS, HERMES_PLATFORM_MATRIX, normalize_platform
 from .mcp_client import MCPAggregator
 from .plugin_runtime import NativePluginManager
-from .session_store import now_iso
+from .sessions.store import now_iso
 
 
 # Connector types

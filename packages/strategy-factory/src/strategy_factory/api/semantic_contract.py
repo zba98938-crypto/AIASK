@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from ..application.candidate_contract import (
+from ..contracts.trade_prediction_contract import freeze_trade_prediction_contract
+from ..contracts.candidate_contract import (
     apply_resolved_candidate_envelope,
     build_alpha_identity_components,
     build_candidate_contract_backfill,
@@ -81,6 +82,7 @@ resolve_strategy_sample_codes = _resolve_strategy_sample_codes
 update_strategy_status = _update_strategy_status
 
 __all__ = [
+    "freeze_trade_prediction_contract",
     "CANDIDATE_CONTRACT_V2",
     "HARD_MARKET_FACT_METRICS",
     "HypothesisLoweringCompiler",

@@ -146,6 +146,10 @@ class KlineMixin:
             end_date: 结束日期 (YYYY-MM-DD 或 YYYY)
             limit: 限制返回条数；当设置时返回“最近 N 根”，但结果仍按时间升序
         """
+        # The market API accepts (code, limit) while storage also accepts
+        # (code, start_date, end_date, limit). Dates are always strings.
+        if isinstance(start_date, int) and end_date is None and limit is None:
+            limit, start_date = start_date, None
         async with self.acquire() as conn:
             base_query = """
                 SELECT
@@ -361,9 +365,7 @@ class KlineMixin:
 
             if rejected_rows:
                 try:
-                    from aiask_quant_core.storage.runtime_hooks import get_rejected_kline_recorder
-
-                    recorder = get_rejected_kline_recorder()
+                    recorder = self.storage_context.rejected_kline_recorder
                     if callable(recorder):
                         recorder(
                             stock_code=code,

@@ -10,14 +10,13 @@ from ..numeric import bounded_float, bounded_int
 from ..quant_research import QuantResearchStore, research_id as new_research_id
 from .akshare import call_function, load_registered_tool
 from . import strategy_factory as strategy_factory_adapter
-from ._runtime_paths import configured_sqlite_path, default_aiask_sqlite_path
+from ._runtime_paths import sqlite_readiness
 
 
 DATABASE_ENV_KEYS = ("AKSHARE_MCP_SQLITE_PATH", "AIASK_SQLITE_PATH", "SQLITE_BUSY_TIMEOUT_MS", "SQLITE_JOURNAL_MODE")
 DEFAULT_FACTORS = ("momentum", "volatility", "value")
 DEFAULT_UNIVERSE = ("600519", "000001", "000858")
 DISCLAIMER = "NOT_INVESTMENT_ADVICE: This research artifact is decision support only and is not a trading instruction."
-DEFAULT_SQLITE_PATH = default_aiask_sqlite_path()
 
 
 def _is_invalid_sqlite_path(raw_value: str, path: Path) -> bool:
@@ -81,28 +80,19 @@ def _ensure_monorepo_paths() -> None:
 
 def database_status() -> dict[str, Any]:
     configured = [key for key in DATABASE_ENV_KEYS if str(os.getenv(key) or "").strip()]
-    path, path_sources = configured_sqlite_path()
-    raw_path = str(path)
+    path, path_sources, writable, reason = sqlite_readiness()
     if path_sources == ["AIASK_RUNTIME_HOME"]:
         configured = path_sources
-    writable = False
-    if not _is_invalid_sqlite_path(raw_path, path):
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            probe = path.parent / ".aiask_sqlite_write_probe"
-            probe.write_text("ok", encoding="utf-8")
-            probe.unlink(missing_ok=True)
-            writable = True
-        except Exception:
-            writable = False
+    if path is not None and _is_invalid_sqlite_path(str(path), path):
+        writable = False
     return {
         "backend": "sqlite",
-        "path": str(path),
+        "path": str(path) if path is not None else None,
         "configured": True,
         "writable": writable,
         "sources": configured or ["default"],
         "required_for_full_quant": True,
-        "setup_hint": "SQLite database is ready for local quant research." if writable else f"SQLite path is not writable: {path}",
+        "setup_hint": "SQLite database is ready for local quant research." if writable else (reason or f"SQLite path is not writable: {path}"),
     }
 
 

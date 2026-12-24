@@ -14,24 +14,15 @@ set -e  # 遇到错误立即退出
 # ============================================
 
 # 项目路径：默认定位到本脚本所在的 copied AIASK integration root；可用 AIASK_PROJECT_ROOT 覆盖。
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="${AIASK_PROJECT_ROOT:-$SCRIPT_DIR}"
-cd "$PROJECT_DIR" || exit 1
-export AIASK_PROJECT_ROOT="$PROJECT_DIR"
-if [ -z "${AIASK_RUNTIME_HOME:-}" ]; then
-    if [ -n "${LOCALAPPDATA:-}" ]; then
-        AIASK_RUNTIME_HOME="$LOCALAPPDATA/hermes-aiask"
-    else
-        AIASK_RUNTIME_HOME="$HOME/.aiask"
-    fi
-fi
-export AIASK_RUNTIME_HOME
-export AIASK_SQLITE_PATH="${AIASK_SQLITE_PATH:-$AIASK_RUNTIME_HOME/data/db/akshare_mcp.sqlite3}"
-export AKSHARE_MCP_SQLITE_PATH="${AKSHARE_MCP_SQLITE_PATH:-$AIASK_SQLITE_PATH}"
-mkdir -p "$AIASK_RUNTIME_HOME/data/db"
+SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+cd "${AIASK_PROJECT_ROOT:-$SCRIPT_DIR}" || exit 1
+export AIASK_PROJECT_ROOT="$PWD"
+SESSION_ID="prod_$(date +%Y%m%d_%H%M)"
+source "$SCRIPT_DIR/scripts/project_runtime.sh" --check-paths \
+    data/db/ logs/factory_24h.pid logs/monitor_24h.pid \
+    "logs/factory_24h_${SESSION_ID}.log" "logs/monitor_24h_${SESSION_ID}.log" || exit 1
 
-# Python command. Prefer an explicit override, then the package venv, then the
-# akshare-mcp uv project so runtime deps such as numpy are available.
+# Prefer an explicit interpreter, then the canonical conda environment.
 PYTHON_CMD=()
 PYTHON_DISPLAY=""
 
@@ -41,19 +32,13 @@ PAUSE_SEC=60          # 轮间暂停（秒）
 UNIVERSE_LIMIT=300    # 股票池大小
 WITH_INCUBATION=true  # 启用孵化工厂
 
-# 会话ID（自动生成）
-TIMESTAMP=$(date +%Y%m%d_%H%M)
-SESSION_ID="prod_${TIMESTAMP}"
-
-# 日志目录
-LOG_DIR="$AIASK_RUNTIME_HOME/logs"
-mkdir -p "$LOG_DIR"
-
-# 日志文件
-FACTORY_LOG="${LOG_DIR}/factory_24h_${SESSION_ID}.log"
-MONITOR_LOG="${LOG_DIR}/monitor_24h_${SESSION_ID}.log"
-FACTORY_PID_FILE="${LOG_DIR}/factory_24h.pid"
-MONITOR_PID_FILE="${LOG_DIR}/monitor_24h.pid"
+LOG_DIR="$(aiask_runtime_path logs)"
+DB_DIR="$(aiask_runtime_path data/db)"
+FACTORY_LOG="$(aiask_runtime_path "logs/factory_24h_${SESSION_ID}.log")"
+MONITOR_LOG="$(aiask_runtime_path "logs/monitor_24h_${SESSION_ID}.log")"
+FACTORY_PID_FILE="$(aiask_runtime_path logs/factory_24h.pid)"
+MONITOR_PID_FILE="$(aiask_runtime_path logs/monitor_24h.pid)"
+mkdir -p "$DB_DIR" "$LOG_DIR"
 
 # ============================================
 # 颜色定义
@@ -90,8 +75,9 @@ log_section() {
 
 # 检查进程是否存在
 check_existing_processes() {
-    local count
-    count=$(ps aux | grep -E "run_strategy_factory_quality_session|monitor_strategy_factory" | grep -v grep | wc -l)
+    local count services
+    services="$(aiask_factory_processes)" || exit 1
+    count="$(printf '%s\n' "$services" | awk '$1 == "session" || $1 == "monitor" {n++} END {print n+0}')"
 
     if [ "$count" -gt 0 ]; then
         log_warn "发现 $count 个已存在的策略工厂进程"
@@ -165,12 +151,15 @@ start_factory() {
     cmd+=(--session-id "$SESSION_ID")
     [ "$WITH_INCUBATION" = true ] && cmd+=(--with-incubation)
 
-    # 启动
+    # Recheck just before launch in case a path changed during confirmation.
+    aiask_runtime_path "logs/factory_24h_${SESSION_ID}.log" >/dev/null || return 1
+    aiask_runtime_path logs/factory_24h.pid >/dev/null || return 1
     log_info "执行命令: ${cmd[*]}"
     nohup "${cmd[@]}" > "$FACTORY_LOG" 2>&1 &
 
     local pid=$!
-    echo $pid > "$FACTORY_PID_FILE"
+    FACTORY_PID="$pid"
+    printf '%s\n' "$pid" > "$FACTORY_PID_FILE" || return 1
 
     # 等待启动
     sleep 3
@@ -200,12 +189,14 @@ start_monitor() {
     # 设置编码
     export PYTHONIOENCODING=utf-8
 
-    # 启动
+    aiask_runtime_path "logs/monitor_24h_${SESSION_ID}.log" >/dev/null || return 1
+    aiask_runtime_path logs/monitor_24h.pid >/dev/null || return 1
     nohup "${PYTHON_CMD[@]}" -u scripts/monitoring/monitor_strategy_factory_rounds.py \
         >> "$MONITOR_LOG" 2>&1 &
 
     local pid=$!
-    echo $pid > "$MONITOR_PID_FILE"
+    MONITOR_PID="$pid"
+    printf '%s\n' "$pid" > "$MONITOR_PID_FILE" || return 1
 
     # 等待启动
     sleep 2
@@ -228,8 +219,8 @@ show_status() {
     echo "📊 服务状态"
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
-    if [ -f "$FACTORY_PID_FILE" ]; then
-        local factory_pid=$(cat "$FACTORY_PID_FILE")
+    if [ -n "${FACTORY_PID:-}" ]; then
+        local factory_pid="$FACTORY_PID"
         if kill -0 $factory_pid 2>/dev/null; then
             echo "✅ 策略工厂: 运行中 (PID: $factory_pid)"
         else
@@ -237,8 +228,8 @@ show_status() {
         fi
     fi
 
-    if [ -f "$MONITOR_PID_FILE" ]; then
-        local monitor_pid=$(cat "$MONITOR_PID_FILE")
+    if [ -n "${MONITOR_PID:-}" ]; then
+        local monitor_pid="$MONITOR_PID"
         if kill -0 $monitor_pid 2>/dev/null; then
             echo "✅ 监控脚本: 运行中 (PID: $monitor_pid)"
         else
@@ -271,7 +262,6 @@ show_status() {
     echo ""
     echo "停止所有服务:"
     echo "  bash stop_all_factories.sh"
-    echo "  或: kill \$(cat $FACTORY_PID_FILE)"
     echo ""
     echo "查看最新轮次:"
     echo "  tail -50 $FACTORY_LOG | grep completed"

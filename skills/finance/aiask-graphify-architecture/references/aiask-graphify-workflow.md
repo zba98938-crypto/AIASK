@@ -7,13 +7,16 @@ Prefer these local facts:
 - `reports/code-graph/full-2026-05-29/curated/CURATED_SUMMARY.json`
 - `reports/code-graph/full-2026-05-29/curated/endpoint-map.json`
 - `reports/code-graph/full-2026-05-29/curated/cross-package-edges.json`
-- `AGENT.md`, but treat current code as stronger than historical text
-- package manifests:
+- `CLAUDE.md` and `docs/architecture/runtime.md`, with current code taking precedence
+- package manifests (see `pyproject.toml` for install order):
   - `packages/agent/pyproject.toml`
   - `packages/akshare-mcp/pyproject.toml`
   - `packages/strategy-factory/pyproject.toml`
   - `packages/aiask-quant-core/pyproject.toml`
   - `packages/finance-mcp-servers/pyproject.toml`
+  - `packages/data-mcp/pyproject.toml`
+  - `packages/aiask-skills/pyproject.toml`
+  - `packages/reference-host/pyproject.toml`
   
 ## Key Implementation Areas
 
@@ -29,7 +32,7 @@ Prefer these local facts:
 When the user asks what the project does, do not lead with risks. Lead with:
 
 - what AIASK is
-- how Desktop, Agent, MCP, Strategy Factory, Quant Core, and runners connect
+- how Agent, MCP, Strategy Factory, Quant Core, skills and runners connect
 - what implemented workflows exist
 - how the project can help the user
 
@@ -45,18 +48,17 @@ For report-only work, validate:
 - no secret-value patterns are present
 - Markdown diff check passes
 
-For code graph rebuilds:
+For an explicitly requested rebuild, create a new timestamped run. Never clean the
+historical reports above. Building without a supplied graph may download tools.
 
 ```bash
-python scripts/code_graph/build_aiask_code_graph.py --out reports/code-graph/full-2026-05-29 --clean
+make code-graph
 ```
 
 For broader readiness validation:
 
 ```bash
-make test-agent
-make test-finance
-cd desktop && npm test
-cd desktop && npm run typecheck
-cd desktop && npm run build
+make check
+make test-root
+make test
 ```

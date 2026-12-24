@@ -7,7 +7,7 @@
 > 权威状态：`AIASK_FINANCE_AGENT_COMPLETION_AUDIT.md`、`integrations/aiask/docs/CURRENT_PRODUCT_TRUTH.md`、`docs/GAP_INVENTORY_STATUS.md`。
 
 本文件是 **aiask 前端开发的固定流程**。每次做前端任务，先读这里。
-主前端项目在 [`desktop/`](../../desktop/)（React + Vite + Tauri），其落地细节见 [`desktop/CLAUDE.md`](../../desktop/CLAUDE.md)。本文件讲**原则与流程**，desktop/CLAUDE.md 讲**该项目的具体 token / 组件 / 命令**。
+主前端项目在 `desktop/`（React + Vite + Tauri），其落地细节见 `desktop/CLAUDE.md`。本文件讲**原则与流程**，desktop/CLAUDE.md 讲**该项目的具体 token / 组件 / 命令**。
 
 ---
 
@@ -24,7 +24,7 @@
 | **frontend-design** skill | ✔ 已安装并可用 | 视觉方向、配色、排版、避免模板感的设计决策 |
 
 > frontend-design 是插件，**必须用 `claude plugin install frontend-design@claude-plugins-official` 安装**（手写 `~/.claude.json` 的 enabledPlugins/marketplaces 键无效，CLI 会报 "No plugins installed"）。装完重启 Claude Code 才进 Skill 列表。playwright 是 MCP（手写 mcpServers 有效），与插件是两套机制。
-> Claude_Preview 的 dev server 配置见 [`.claude/launch.json`](../../.claude/launch.json) 的 `desktop-preview`（端口 5199，避开 desktop 占用的 1420）。
+> Claude_Preview 的 dev server 配置见 `.claude/launch.json` 的 `desktop-preview`（端口 5199，避开 desktop 占用的 1420）。
 
 ---
 

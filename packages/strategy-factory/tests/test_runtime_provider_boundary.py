@@ -8,14 +8,12 @@ import re
 import subprocess
 import sys
 import textwrap
-from argparse import Namespace
 from datetime import datetime
 from types import MethodType
 from zoneinfo import ZoneInfo
 
 
 ROOT = Path(__file__).resolve().parents[3]
-SCRIPT_DIR = ROOT / "scripts" / "factories"
 
 
 def _source_env(*, extra_paths: tuple[Path, ...] = ()) -> dict[str, str]:
@@ -39,35 +37,37 @@ def _source_env(*, extra_paths: tuple[Path, ...] = ()) -> dict[str, str]:
     return env
 
 
-def test_maintained_runner_no_longer_dispatches_through_strategy_manager() -> None:
-    text = (SCRIPT_DIR / "run_strategy_factory.py").read_text(encoding="utf-8", errors="ignore")
+def test_maintained_runner_passes_codes_and_claims_before_cycle(monkeypatch):
+    from strategy_factory.cli import run_strategy_factory as module
 
-    assert "from akshare_mcp.tools.managers.strategy_manager import strategy_manager" not in text
-    assert 'strategy_manager(action="factory_run_once"' not in text
-    assert "target_codes=self.target_codes" in text
-    assert "list_strategy_factory_dispatches" in text
+    events = []
 
+    class Scheduler:
+        async def run_once(self, **kwargs):
+            events.append(kwargs)
+            return {"status": "success"}
 
-def test_maintained_runner_uses_canonical_runtime_kwargs_before_akshare_fallback() -> None:
-    text = (ROOT / "scripts" / "factories" / "run_strategy_factory.py").read_text(
-        encoding="utf-8",
-        errors="ignore",
-    )
+    async def claim(kwargs):
+        events.append(kwargs)
 
-    assert "akshare_mcp.adapters.strategy_factory_runtime" not in text
-    assert "build_scheduler_runtime_kwargs" in text
-    assert "ensure_default_runtime_services" in text
+    runner = module.StrategyFactoryRunner(target_codes=["600519"], execution_mode="shadow_readonly")
+    monkeypatch.setattr(runner, "_claim_queued_dispatch", claim)
+    monkeypatch.setattr(module, "_load_strategy_factory_runtime_kwargs", lambda: {"db_provider": "fake"})
+    def build(kwargs):
+        assert kwargs == {"db_provider": "fake"}
+        return Scheduler()
+
+    monkeypatch.setattr(module, "_build_scheduler", build)
+    result = asyncio.run(runner.run_once())
+    assert result["success"]
+    assert events == [
+        {"db_provider": "fake"},
+        {"execution_mode": "shadow_readonly", "target_codes": ["600519"]},
+    ]
 
 
 def test_root_runner_accepts_scheduler_native_result() -> None:
-    sys.path.insert(0, str(SCRIPT_DIR))
-    try:
-        from run_strategy_factory import _normalize_cycle_result
-    finally:
-        try:
-            sys.path.remove(str(SCRIPT_DIR))
-        except ValueError:
-            pass
+    from strategy_factory.cli.run_strategy_factory import _normalize_cycle_result
 
     result = _normalize_cycle_result(
         {
@@ -84,14 +84,7 @@ def test_root_runner_accepts_scheduler_native_result() -> None:
 
 
 def test_root_runner_resolves_interval_from_environment(monkeypatch) -> None:
-    sys.path.insert(0, str(SCRIPT_DIR))
-    try:
-        from run_strategy_factory import _resolve_runner_interval_sec
-    finally:
-        try:
-            sys.path.remove(str(SCRIPT_DIR))
-        except ValueError:
-            pass
+    from strategy_factory.cli.run_strategy_factory import _resolve_runner_interval_sec
 
     monkeypatch.setenv("STRATEGY_FACTORY_MARKET_HOURS_INTERVAL_SEC", "301")
     monkeypatch.setenv("STRATEGY_FACTORY_OFF_HOURS_INTERVAL_SEC", "1801")
@@ -115,9 +108,8 @@ def test_runner_runtime_bootstrap_does_not_require_risk_model() -> None:
                 return None
 
         sys.meta_path.insert(0, _BlockRiskModel())
-        sys.path.insert(0, {str(SCRIPT_DIR)!r})
 
-        import run_strategy_factory as runner
+        from strategy_factory.cli import run_strategy_factory as runner
         from strategy_factory.infrastructure.runtime_services import configure_runtime_services, clear_runtime_services
 
         class _Db:
@@ -130,7 +122,7 @@ def test_runner_runtime_bootstrap_does_not_require_risk_model() -> None:
             factor_mining_factory=lambda: None,
             factor_mining_support_factory=lambda: None,
             factor_pool_gateway=lambda: None,
-            quant_manager_callable=lambda *args, **kwargs: None,
+            factor_research_queries=object(),
             runtime_warmup_runner=lambda *args, **kwargs: None,
             signal_tracker_runtime_factory=lambda *args, **kwargs: None,
             signal_tracker_runtime_support_factory=lambda *args, **kwargs: None,
@@ -146,7 +138,7 @@ def test_runner_runtime_bootstrap_does_not_require_risk_model() -> None:
             strategy_llm_provider_loader=lambda *args, **kwargs: None,
         )
 
-        kwargs = runner._runner._load_strategy_factory_runtime_kwargs()
+        kwargs = runner._load_strategy_factory_runtime_kwargs()
         assert callable(kwargs["db_provider"])
         assert type(kwargs["runtime_adapters"]).__name__ == "RuntimeAdapters"
         """
@@ -178,11 +170,10 @@ def test_runner_uses_preconfigured_runtime_services_without_akshare_imports() ->
                 return None
 
         sys.meta_path.insert(0, _BlockAkshare())
-        sys.path.insert(0, {str(SCRIPT_DIR)!r})
         sys.path.insert(0, {str(ROOT / "packages" / "strategy-factory" / "src")!r})
         sys.path.insert(0, {str(ROOT / "packages" / "aiask-quant-core" / "src")!r})
 
-        import run_strategy_factory as runner
+        from strategy_factory.cli import run_strategy_factory as runner
         from strategy_factory.infrastructure.runtime_services import configure_runtime_services, clear_runtime_services
 
         class _Db:
@@ -195,7 +186,7 @@ def test_runner_uses_preconfigured_runtime_services_without_akshare_imports() ->
             factor_mining_factory=lambda: None,
             factor_mining_support_factory=lambda: None,
             factor_pool_gateway=lambda: None,
-            quant_manager_callable=lambda *args, **kwargs: None,
+            factor_research_queries=object(),
             runtime_warmup_runner=lambda *args, **kwargs: None,
             signal_tracker_runtime_factory=lambda *args, **kwargs: None,
             signal_tracker_runtime_support_factory=lambda *args, **kwargs: None,
@@ -215,7 +206,7 @@ def test_runner_uses_preconfigured_runtime_services_without_akshare_imports() ->
             strategy_llm_provider_loader=lambda *args, **kwargs: None,
         )
 
-        kwargs = runner._runner._load_strategy_factory_runtime_kwargs()
+        kwargs = runner._load_strategy_factory_runtime_kwargs()
         assert callable(kwargs["db_provider"])
         assert type(kwargs["runtime_adapters"]).__name__ == "RuntimeAdapters"
         print("ok")
@@ -255,122 +246,49 @@ def test_public_runtime_api_keeps_mcp_aliases_compatible() -> None:
 
 
 def test_supervisor_does_not_force_strategy_interval_by_default() -> None:
-    sys.path.insert(0, str(SCRIPT_DIR))
-    try:
-        from run_all_factories import _build_specs
-    finally:
-        try:
-            sys.path.remove(str(SCRIPT_DIR))
-        except ValueError:
-            pass
+    from strategy_factory.cli import supervisor
 
-    args = Namespace(
-        no_strategy=False,
-        strategy_interval=None,
-        strategy_codes=None,
-        strategy_silent_restart=None,
-        silent_restart=2400,
-        no_factor=True,
-        factor_interval=0,
-        factor_candidates=None,
-        factor_generations=None,
-        factor_engines=None,
-        factor_codes=None,
-        factor_silent_restart=0,
-        no_incubation=True,
-        incubation_run_time="18:30",
-        incubation_dry_run=False,
-        incubation_verbose=False,
-        incubation_silent_restart=0,
-        no_signal_tracker=True,
-        signal_tracker_run_time="17:00",
-        signal_tracker_verbose=False,
-        signal_tracker_silent_restart=0,
-    )
-
-    specs = _build_specs(args)
-
+    args = supervisor.parse_args([
+        "--python", sys.executable, "--no-factor", "--no-incubation", "--no-event-ingest",
+    ])
+    specs = supervisor._build_specs(args, {})
     assert len(specs) == 1
     assert specs[0].name == "strategy_factory"
-    assert "--interval" not in specs[0].args
+    assert "--interval" not in specs[0].command
 
 
 def test_supervisor_preserves_explicit_strategy_interval() -> None:
-    sys.path.insert(0, str(SCRIPT_DIR))
-    try:
-        from run_all_factories import _build_specs
-    finally:
-        try:
-            sys.path.remove(str(SCRIPT_DIR))
-        except ValueError:
-            pass
+    from strategy_factory.cli import supervisor
 
-    args = Namespace(
-        no_strategy=False,
-        strategy_interval=600,
-        strategy_codes=["600519"],
-        strategy_silent_restart=None,
-        silent_restart=2400,
-        no_factor=True,
-        factor_interval=0,
-        factor_candidates=None,
-        factor_generations=None,
-        factor_engines=None,
-        factor_codes=None,
-        factor_silent_restart=0,
-        no_incubation=True,
-        incubation_run_time="18:30",
-        incubation_dry_run=False,
-        incubation_verbose=False,
-        incubation_silent_restart=0,
-        no_signal_tracker=True,
-        signal_tracker_run_time="17:00",
-        signal_tracker_verbose=False,
-        signal_tracker_silent_restart=0,
-    )
-
-    specs = _build_specs(args)
-
-    assert specs[0].args[:2] == ("--interval", "600")
-    assert specs[0].args[2:] == ("--codes", "600519")
+    args = supervisor.parse_args([
+        "--python", sys.executable, "--strategy-interval", "600", "--strategy-codes", "600519",
+    ])
+    specs = supervisor._build_specs(args, {})
+    assert specs[0].command[-4:] == ("--interval", "600", "--codes", "600519")
 
 
 def test_supervisor_console_queue_decouples_child_output(monkeypatch) -> None:
-    sys.path.insert(0, str(SCRIPT_DIR))
-    try:
-        import run_all_factories
-    finally:
-        try:
-            sys.path.remove(str(SCRIPT_DIR))
-        except ValueError:
-            pass
+    from strategy_factory.cli import supervisor
 
     async def _exercise():
         queue: asyncio.Queue[str] = asyncio.Queue(maxsize=1)
-        monkeypatch.setattr(run_all_factories, "_CONSOLE_QUEUE", queue)
-        monkeypatch.setattr(run_all_factories, "_CONSOLE_DROPPED", 0)
-        run_all_factories._console("first")
-        run_all_factories._console("second")
+        monkeypatch.setattr(supervisor, "_CONSOLE_QUEUE", queue)
+        monkeypatch.setattr(supervisor, "_CONSOLE_DROPPED", 0)
+        supervisor._console("first")
+        supervisor._console("second")
         assert queue.qsize() == 1
-        assert run_all_factories._CONSOLE_DROPPED == 1
+        assert supervisor._CONSOLE_DROPPED == 1
         line = queue.get_nowait()
         assert "first" in line
 
     try:
         asyncio.run(_exercise())
     finally:
-        monkeypatch.setattr(run_all_factories, "_CONSOLE_QUEUE", None)
+        monkeypatch.setattr(supervisor, "_CONSOLE_QUEUE", None)
 
 
 def test_supervisor_child_output_reader_accepts_long_lines(monkeypatch) -> None:
-    sys.path.insert(0, str(SCRIPT_DIR))
-    try:
-        import run_all_factories
-    finally:
-        try:
-            sys.path.remove(str(SCRIPT_DIR))
-        except ValueError:
-            pass
+    from strategy_factory.cli import supervisor
 
     class _LongLineStream:
         def __init__(self, payload: bytes) -> None:
@@ -390,21 +308,17 @@ def test_supervisor_child_output_reader_accepts_long_lines(monkeypatch) -> None:
 
     async def _exercise():
         messages: list[str] = []
-        monkeypatch.setattr(run_all_factories, "_console", messages.append)
-        monkeypatch.setattr(run_all_factories, "CHILD_OUTPUT_READ_CHUNK_SIZE", 1024)
-        spec = run_all_factories.FactorySpec(
-            name="strategy_factory",
-            script=SCRIPT_DIR / "run_strategy_factory.py",
-        )
-        state = run_all_factories.FactoryState(name=spec.name)
+        monkeypatch.setattr(supervisor, "_console", messages.append)
+        monkeypatch.setattr(supervisor, "CHILD_OUTPUT_READ_CHUNK_SIZE", 1024)
+        state = supervisor.FactoryState(name="strategy_factory")
         long_text = "x" * 70000
         log_file = io.StringIO()
 
-        await run_all_factories._tee_child_output(
-            spec,
+        await supervisor._copy_child_output(
             _LongLineStream((long_text + "\n").encode("utf-8")),
             log_file,
-            stream_logs=True,
+            quiet=False,
+            name=state.name,
             state=state,
         )
 
@@ -417,14 +331,7 @@ def test_supervisor_child_output_reader_accepts_long_lines(monkeypatch) -> None:
 
 
 def test_root_runner_reports_scheduler_native_failure() -> None:
-    sys.path.insert(0, str(SCRIPT_DIR))
-    try:
-        from run_strategy_factory import _normalize_cycle_result
-    finally:
-        try:
-            sys.path.remove(str(SCRIPT_DIR))
-        except ValueError:
-            pass
+    from strategy_factory.cli.run_strategy_factory import _normalize_cycle_result
 
     result = _normalize_cycle_result(
         {
@@ -440,14 +347,7 @@ def test_root_runner_reports_scheduler_native_failure() -> None:
 
 
 def test_root_runner_reports_scheduler_native_partial_as_degraded() -> None:
-    sys.path.insert(0, str(SCRIPT_DIR))
-    try:
-        from run_strategy_factory import _normalize_cycle_result
-    finally:
-        try:
-            sys.path.remove(str(SCRIPT_DIR))
-        except ValueError:
-            pass
+    from strategy_factory.cli.run_strategy_factory import _normalize_cycle_result
 
     result = _normalize_cycle_result(
         {
@@ -465,14 +365,7 @@ def test_root_runner_reports_scheduler_native_partial_as_degraded() -> None:
 
 
 def test_root_runner_separates_partial_from_success_count() -> None:
-    sys.path.insert(0, str(SCRIPT_DIR))
-    try:
-        from run_strategy_factory import StrategyFactoryRunner
-    finally:
-        try:
-            sys.path.remove(str(SCRIPT_DIR))
-        except ValueError:
-            pass
+    from strategy_factory.cli.run_strategy_factory import StrategyFactoryRunner
 
     runner = StrategyFactoryRunner(run_once=True)
 
@@ -490,14 +383,7 @@ def test_root_runner_separates_partial_from_success_count() -> None:
 
 
 def test_root_runner_claims_dispatch_before_run_once() -> None:
-    sys.path.insert(0, str(SCRIPT_DIR))
-    try:
-        from run_strategy_factory import StrategyFactoryRunner
-    finally:
-        try:
-            sys.path.remove(str(SCRIPT_DIR))
-        except ValueError:
-            pass
+    from strategy_factory.cli.run_strategy_factory import StrategyFactoryRunner
 
     class _Db:
         def __init__(self):
@@ -529,14 +415,7 @@ def test_root_runner_claims_dispatch_before_run_once() -> None:
 
 
 def test_root_runner_dispatch_run_loads_default_universe_when_codes_omitted() -> None:
-    sys.path.insert(0, str(SCRIPT_DIR))
-    try:
-        from run_strategy_factory import StrategyFactoryRunner
-    finally:
-        try:
-            sys.path.remove(str(SCRIPT_DIR))
-        except ValueError:
-            pass
+    from strategy_factory.cli.run_strategy_factory import StrategyFactoryRunner
 
     class _Db:
         async def list_stock_universe(self, *, limit: int, offset: int = 0):
@@ -588,14 +467,7 @@ def test_root_runner_dispatch_run_loads_default_universe_when_codes_omitted() ->
 
 
 def test_root_runner_marks_active_dispatch_failed_on_cancel() -> None:
-    sys.path.insert(0, str(SCRIPT_DIR))
-    try:
-        from run_strategy_factory import StrategyFactoryRunner
-    finally:
-        try:
-            sys.path.remove(str(SCRIPT_DIR))
-        except ValueError:
-            pass
+    from strategy_factory.cli.run_strategy_factory import StrategyFactoryRunner
 
     class _Db:
         def __init__(self):
@@ -645,22 +517,26 @@ def test_strategy_factory_source_has_no_akshare_imports() -> None:
 
 
 def test_strategy_factory_new_report_paths_use_public_quality_reporting_api() -> None:
-    checked_paths = [
-        ROOT / "packages/strategy-factory/src/strategy_factory/application/_submitter_actions/runner.py",
-        ROOT / "packages/strategy-factory/src/strategy_factory/application/submitter.py",
-        ROOT / "packages/strategy-factory/src/strategy_factory/application/_submitter_helpers.py",
-        ROOT / "packages/strategy-factory/src/strategy_factory/application/_submitter_policy.py",
-        ROOT / "packages/strategy-factory/src/strategy_factory/infrastructure/mcp_adapters.py",
-    ]
-    forbidden_tokens = ("factory_pkg._run_validation_report", "factory_pkg._run_risk_report")
-    violations: list[str] = []
-    for path in checked_paths:
-        text = path.read_text(encoding="utf-8", errors="ignore")
-        for token in forbidden_tokens:
-            if token in text:
-                violations.append(f"{path.relative_to(ROOT)}: {token}")
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
 
-    assert violations == []
+    from strategy_factory.application.submitter import StrategySubmitter
+    from strategy_factory.contracts.dependencies import RuntimeProviders
+
+    validation = AsyncMock(return_value={"rating": {"grade": "B"}})
+    risk = AsyncMock(return_value={"stress_loss_percent": 0.0})
+    subject = StrategySubmitter(providers=RuntimeProviders(validation_runner=validation, risk_runner=risk))
+    db = SimpleNamespace()
+    report, risk_report = asyncio.run(
+        subject.quality.evaluate_reports({"strategy_type": "ma_cross", "params": {}}, db)
+    )
+    assert report["rating"]["grade"] == "B"
+    assert risk_report == {"stress_loss_percent": 0.0}
+    validation.assert_awaited_once()
+    risk.assert_awaited_once()
+    assert validation.await_args.args[2] is risk.await_args.args[2] is db
+    assert validation.await_args.args[:2] == risk.await_args.args[:2]
 
 
 def test_strategy_factory_without_akshare_reports_runtime_provider_error() -> None:

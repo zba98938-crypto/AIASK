@@ -17,14 +17,14 @@ from datetime import datetime
 import pandas as pd
 import requests
 
-from ..market.helpers import (
+from akshare_mcp.services.market.spot import (
     normalize_code, parse_numeric, pick_value, parse_date_input,
     ok, fail
 )
 from ...core.cache_manager import cached
 from ...core.rate_limiter import get_limiter
 from ...data_source import data_source
-from ...storage.sqlite.schema_base import default_sqlite_path
+from aiask_quant_core.storage.sqlite.schema_base import default_sqlite_path
 
 logger = logging.getLogger(__name__)
 _LIMIT_UP_TRACKED_FIELDS = (

@@ -17,23 +17,18 @@ class CompleteRepository:
         return _method
 
 
-class FakeScheduler:
-    def _now(self):
-        return datetime(2026, 5, 20, 12, 0, tzinfo=timezone.utc)
+def _dependencies():
+    from strategy_factory.application.cycle_runner import FactoryCycleDependencies
+    from strategy_factory.application.research.runner import ResearchServices
+    from strategy_factory.application.services.candidate_pipeline import CandidateServices
 
-    def _with_stage_meta(self, stage, trace_id, payload, **kwargs):
-        data = dict(payload or {})
-        data.update({"stage": stage, "trace_id": trace_id, **kwargs})
-        return data
-
-    def _build_layered_run_summary(self, summary, _submit=None):
-        return dict(summary or {})
-
-    async def _run_startup_warmup(self):
-        return {"status": "skipped", "ok": True, "failed": 0}
-
-    def _apply_run_audit(self, results, persistence_failures=None):
-        return results
+    return FactoryCycleDependencies(
+        now=lambda: datetime(2026, 5, 20, 12, 0, tzinfo=timezone.utc),
+        collector=lambda pkg: pkg.DataCollector(),
+        factor_gateway=object(),
+        research=ResearchServices(),
+        candidates=CandidateServices(deduplicator=lambda pkg: pkg.Deduplicator(), submitter=lambda pkg: pkg.StrategySubmitter()),
+    )
 
 
 def _runtime_adapters(db):
@@ -68,9 +63,9 @@ def test_cycle_runner_delegates_through_explicit_pipeline():
         trace_id="trace-1",
         run_id="run-1",
     )
-    runner = FactoryCycleRunner(FakeScheduler(), context)
+    runner = FactoryCycleRunner(_dependencies(), context)
 
-    async def fake_legacy_run(self):
+    async def fake_stages():
         return FactoryCycleOutcome(
             {
                 "run_id": context.run_id,
@@ -82,7 +77,7 @@ def test_cycle_runner_delegates_through_explicit_pipeline():
             [],
         )
 
-    runner._run_legacy_cycle = fake_legacy_run
+    runner._run_stages = fake_stages
 
     import asyncio
 
@@ -113,7 +108,7 @@ def test_cycle_pipeline_returns_runtime_boundary_stage_on_missing_contract():
         trace_id="trace-2",
         run_id="run-2",
     )
-    runner = FactoryCycleRunner(FakeScheduler(), context)
+    runner = FactoryCycleRunner(_dependencies(), context)
 
     import asyncio
 
@@ -143,9 +138,9 @@ def test_cycle_pipeline_reports_each_runner_stage_under_its_own_name():
         trace_id="trace-3",
         run_id="run-3",
     )
-    runner = FactoryCycleRunner(FakeScheduler(), context)
+    runner = FactoryCycleRunner(_dependencies(), context)
 
-    async def fake_legacy_run(self):
+    async def fake_stages():
         return FactoryCycleOutcome(
             {
                 "run_id": context.run_id,
@@ -164,7 +159,7 @@ def test_cycle_pipeline_reports_each_runner_stage_under_its_own_name():
             [],
         )
 
-    runner._run_legacy_cycle = fake_legacy_run
+    runner._run_stages = fake_stages
 
     import asyncio
 

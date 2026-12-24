@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from contextlib import suppress
 from typing import Any
 
-from .session_store import now_iso
+from .sessions.store import now_iso
 
 logger = logging.getLogger(__name__)
 

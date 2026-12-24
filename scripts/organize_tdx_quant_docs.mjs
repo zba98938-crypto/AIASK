@@ -5,7 +5,14 @@ const SITE = "https://help.tdx.com.cn";
 const QUANT_ROOT = `${SITE}/quant/`;
 const DOC_ROOT = `${SITE}/quant/docs/markdown/`;
 
-const workspace = process.cwd();
+const checkout = await fs.realpath(new URL("..", import.meta.url));
+const outer = path.resolve(checkout, "../..");
+const project = path.basename(path.dirname(checkout)) === ".worktrees" &&
+  (await exists(path.join(outer, ".git"))) ? outer : checkout;
+const workspace = process.env.AIASK_PROJECT_ROOT
+  ? await fs.realpath(process.env.AIASK_PROJECT_ROOT)
+  : checkout;
+assertInside(project, workspace);
 const docsDir = path.resolve(workspace, "tdx_quant_docs");
 const rawDir = path.join(docsDir, "raw");
 const officialDir = path.join(docsDir, "official");
@@ -132,6 +139,23 @@ function assertInside(parent, target) {
   }
 }
 
+async function checkOutput(target) {
+  assertInside(workspace, target);
+  let current = workspace;
+  for (const part of path.relative(workspace, target).split(path.sep)) {
+    current = path.join(current, part);
+    try {
+      const entry = await fs.lstat(current);
+      if (entry.isSymbolicLink()) {
+        throw new Error(`Refusing a linked project output: ${current}`);
+      }
+    } catch (error) {
+      if (error.code === "ENOENT") return;
+      throw error;
+    }
+  }
+}
+
 async function exists(filePath) {
   try {
     await fs.access(filePath);
@@ -152,6 +176,7 @@ async function archiveOriginalMarkdown() {
     const to = path.join(rawDir, entry.name);
     assertInside(docsDir, from);
     assertInside(rawDir, to);
+    await checkOutput(to);
     if (await exists(to)) {
       throw new Error(`Archive target already exists, refusing to overwrite: ${to}`);
     }
@@ -523,6 +548,7 @@ async function removeDirectoryContents(targetDir) {
   if (path.basename(resolved) !== "official") {
     throw new Error(`Refusing to remove unexpected directory: ${resolved}`);
   }
+  await checkOutput(resolved);
   await fs.rm(resolved, { recursive: true, force: true });
   await fs.mkdir(resolved, { recursive: true });
 }
@@ -533,12 +559,14 @@ async function recreateDocsSubdir(name) {
   if (path.dirname(resolved) !== docsDir || !["compact"].includes(path.basename(resolved))) {
     throw new Error(`Refusing to recreate unexpected directory: ${resolved}`);
   }
+  await checkOutput(resolved);
   await fs.rm(resolved, { recursive: true, force: true });
   await fs.mkdir(resolved, { recursive: true });
 }
 
 async function writeMarkdown(filePath, content) {
   assertInside(docsDir, filePath);
+  await checkOutput(filePath);
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   await fs.writeFile(filePath, `${content.replace(/\s+$/g, "")}\n`, "utf8");
 }
@@ -821,6 +849,7 @@ function readmeLink(fromFile, toFile, label) {
 }
 
 async function main() {
+  for (const directory of [rawDir, officialDir, compactDir]) await checkOutput(directory);
   await archiveOriginalMarkdown();
 
   const officialPaths = await crawlOfficialPaths();

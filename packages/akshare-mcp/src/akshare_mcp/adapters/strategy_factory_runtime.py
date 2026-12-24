@@ -22,7 +22,9 @@ def get_strategy_factory_db_provider() -> Callable[[], Any]:
     return get_db
 
 
-async def _get_index_kline_from_db(index_code: str, period: str = "daily", limit: int = 60) -> dict[str, Any]:
+async def _get_index_kline_from_db(
+    index_code: str, period: str = "daily", limit: int = 60, *, db_provider: Callable[[], Any] | None = None,
+) -> dict[str, Any]:
     if str(period or "daily").lower() not in {"daily", "day", "1d", "d"}:
         return {
             "success": False,
@@ -31,7 +33,7 @@ async def _get_index_kline_from_db(index_code: str, period: str = "daily", limit
             "degraded": True,
             "message": "only daily index klines are synchronized to SQLite",
         }
-    db = get_strategy_factory_db_provider()()
+    db = db_provider() if db_provider is not None else get_strategy_factory_db_provider()()
     rows = await db.get_index_klines(str(index_code or ""), limit=max(1, int(limit or 60)))
     return {
         "success": bool(rows),
@@ -92,32 +94,34 @@ def configure_akshare_storage_runtime_hooks() -> None:
         with_execution_audit_snapshot_metadata,
     )
 
+    from strategy_factory.api.semantic_contract import build_signal_evidence_records
+
+    def embedding_service():
+        from ..services.text_embedding import get_strategy_text_embedding_service
+
+        return get_strategy_text_embedding_service()
+
+    def record_rejected_klines(**kwargs):
+        from ..services.data_sync import data_sync_service
+
+        return data_sync_service.record_rejected_klines(**kwargs)
+
     configure_storage_runtime_hooks(
-        signal_evidence_builder=__import__(
-            "strategy_factory.api.semantic_contract",
-            fromlist=["build_signal_evidence_records"],
-        ).build_signal_evidence_records,
+        signal_evidence_builder=build_signal_evidence_records,
         execution_audit_snapshot_builder=build_execution_audit_snapshot_payload,
         execution_audit_snapshot_metadata=with_execution_audit_snapshot_metadata,
         event_extractor=extract_events,
         headline_sentiment_classifier=sentiment_analyzer._classify_headline,
-        text_embedding_service_factory=lambda: __import__(
-            "akshare_mcp.services.text_embedding",
-            fromlist=["get_strategy_text_embedding_service"],
-        ).get_strategy_text_embedding_service(),
-        rejected_kline_recorder=lambda **kwargs: __import__(
-            "akshare_mcp.services.data_sync",
-            fromlist=["data_sync_service"],
-        ).data_sync_service.record_rejected_klines(**kwargs),
+        text_embedding_service_factory=embedding_service,
+        rejected_kline_recorder=record_rejected_klines,
         execution_audit_gate_evaluator=evaluate_execution_audit_gate,
         cleanup_callbacks=(close_shared_runtime_clients,),
     )
 
 
-def configure_strategy_factory_runtime_services() -> None:
-    """Register AKShare service providers in Strategy Factory's host registry."""
-
-    from strategy_factory.api.runtime import configure_runtime_services
+def build_strategy_factory_providers():
+    """Create host inputs without installing or replacing process defaults."""
+    from strategy_factory.api.runtime import RuntimeProviders
 
     from ..services.decision_event_builder import build_event_context
     from ..services.factor_mining_factory import get_factor_mining_factory
@@ -147,13 +151,12 @@ def configure_strategy_factory_runtime_services() -> None:
     from ..services.vector_governance import get_strategy_vector_governance_service
     from ..services.vector_platform import get_strategy_vector_platform
     from ..services.vector_search import VectorSearchEngine
-    from ..tools.managers.data_sync_manager import run_runtime_data_warmup
-    from ..tools.managers.quant_manager import quant_manager
-    from ..tools.managers.strategy_manager import _lifecycle_scan
+    from ..services.market_data_sync import run_runtime_data_warmup
+    from ..services.factors.research import FactorQueries
+    from ..services.lifecycle_scan import run_lifecycle_scan
+    from ..services.strategy_lifecycle_shared.queries import quality_queries
 
-    configure_akshare_storage_runtime_hooks()
-
-    configure_runtime_services(
+    return RuntimeProviders(
         db_provider=get_strategy_factory_db_provider(),
         factor_scheduler=get_factor_scheduler,
         factor_mining_factory=get_factor_mining_factory,
@@ -163,7 +166,7 @@ def configure_strategy_factory_runtime_services() -> None:
         incubation_runtime_support_factory=build_incubation_support,
         market_event_ingest_runner=run_market_text_source_ingest,
         market_event_ingest_support_factory=get_market_event_ingest_support,
-        quant_manager_callable=quant_manager,
+        factor_research_queries=FactorQueries(),
         runtime_warmup_runner=run_runtime_data_warmup,
         signal_tracker_runtime_factory=lambda **kwargs: AKShareSignalTrackerProvider(
             get_signal_tracker(**kwargs)
@@ -192,11 +195,20 @@ def configure_strategy_factory_runtime_services() -> None:
         strategy_vector_profile_builder=_build_strategy_vector_profile,
         strategy_vector_governance_service_factory=get_strategy_vector_governance_service,
         strategy_domain_projection_service_factory=get_strategy_domain_projection_service,
-        strategy_lifecycle_scan_runner=_lifecycle_scan,
+        strategy_lifecycle_scan_runner=run_lifecycle_scan,
+        quality_queries=quality_queries,
         execution_audit_snapshot_builder=build_execution_audit_snapshot_payload,
         closure_review_builder=build_closure_review,
         strategy_llm_provider_loader=get_strategy_llm_provider,
     )
+
+
+def configure_strategy_factory_runtime_services() -> None:
+    """Compatibility entry for hosts that still populate the public registry."""
+    from strategy_factory.api.runtime import configure_runtime_services
+
+    configure_akshare_storage_runtime_hooks()
+    configure_runtime_services(**build_strategy_factory_providers().as_kwargs())
 
 
 def build_strategy_factory_runtime_adapters(db: Any | None = None) -> Any:
@@ -216,6 +228,7 @@ def build_strategy_factory_scheduler_kwargs(db: Any | None = None) -> dict[str, 
 
 
 __all__ = [
+    "build_strategy_factory_providers",
     "configure_akshare_storage_runtime_hooks",
     "build_strategy_factory_runtime_adapters",
     "build_strategy_factory_scheduler_kwargs",

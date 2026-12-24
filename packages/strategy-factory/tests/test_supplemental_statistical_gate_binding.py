@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pytest
 
-from strategy_factory.application.submission_gate.runner import (
+from strategy_factory.application.submission_gate.statistical import (
     _merge_trade_primary_gate,
     _supplemental_statistical_binding_mode,
 )

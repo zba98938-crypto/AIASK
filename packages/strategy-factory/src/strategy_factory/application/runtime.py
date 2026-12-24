@@ -9,83 +9,15 @@ from importlib import import_module
 from types import SimpleNamespace
 from typing import Any
 
-_local_factory_scheduler = None
-
 
 def _load_local_symbol(module_name: str, attr_name: str) -> Any:
     module = import_module(module_name, __package__)
     return getattr(module, attr_name)
 
 
-def _filter_supported_kwargs(factory: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
-    if not kwargs:
-        return {}
-    try:
-        signature = inspect.signature(factory)
-    except (TypeError, ValueError):
-        return dict(kwargs)
-    if any(parameter.kind == inspect.Parameter.VAR_KEYWORD for parameter in signature.parameters.values()):
-        return dict(kwargs)
-    allowed = {
-        name
-        for name, parameter in signature.parameters.items()
-        if parameter.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
-    }
-    return {key: value for key, value in kwargs.items() if key in allowed}
-
-
-def _apply_scheduler_runtime_injections(scheduler: Any, kwargs: dict[str, Any]) -> Any:
-    if not kwargs:
-        return scheduler
-
-    db_provider = kwargs.get("db_provider")
-    if db_provider is not None:
-        scheduler._db_provider = db_provider
-
-    runtime_adapters = kwargs.get("runtime_adapters")
-    if runtime_adapters is not None:
-        scheduler._runtime_adapters = runtime_adapters
-        for attr_name, adapter_name in (
-            ("_vector_gateway", "vector_search"),
-            ("_validation_gateway", "validation"),
-            ("_risk_gateway", "risk"),
-            ("_incubation_gateway", "incubation"),
-            ("_autonomy_gateway", "autonomy"),
-            ("_factor_research_gateway", "factor_research"),
-        ):
-            adapter = getattr(runtime_adapters, adapter_name, None)
-            if adapter is not None:
-                setattr(scheduler, attr_name, adapter)
-
-    for key, attr_name in (
-        ("vector_gateway", "_vector_gateway"),
-        ("validation_gateway", "_validation_gateway"),
-        ("risk_gateway", "_risk_gateway"),
-        ("incubation_gateway", "_incubation_gateway"),
-        ("autonomy_gateway", "_autonomy_gateway"),
-        ("factor_research_gateway", "_factor_research_gateway"),
-    ):
-        value = kwargs.get(key)
-        if value is not None:
-            setattr(scheduler, attr_name, value)
-
-    return scheduler
-
-
-def _get_local_strategy_factory_scheduler(**kwargs):
-    global _local_factory_scheduler
-    if _local_factory_scheduler is None:
-        scheduler_cls = _load_local_symbol(".factory_scheduler", "StrategyFactoryScheduler")
-        filtered_kwargs = _filter_supported_kwargs(scheduler_cls, kwargs)
-        _local_factory_scheduler = scheduler_cls(**filtered_kwargs) if filtered_kwargs else scheduler_cls()
-    elif kwargs:
-        _apply_scheduler_runtime_injections(_local_factory_scheduler, kwargs)
-    return _local_factory_scheduler
-
-
 @lru_cache(maxsize=1)
 def _build_local_runtime_view():
-    from ..infrastructure.mcp_services import get_backtest_engine_class
+    from ..infrastructure.analytics import get_backtest_engine_class
 
     StrategySpawner = _load_local_symbol(".research.spawner", "StrategySpawner")
     BacktestFilter = _load_local_symbol(".backtest_filter", "BacktestFilter")
@@ -94,7 +26,7 @@ def _build_local_runtime_view():
     EliminationChecker = _load_local_symbol(".elimination", "EliminationChecker")
     LocalEventDrivenResearchEngine = _load_local_symbol(".event_engine", "LocalEventDrivenResearchEngine")
     get_local_event_engine = _load_local_symbol(".event_engine", "get_local_event_engine")
-    FactorResearchBuilder = _load_local_symbol(".research.factor_research", "FactorResearchBuilder")
+    FactorResearchBuilder = _load_local_symbol(".research.factor_research_builder", "FactorResearchBuilder")
     StrategyFactoryScheduler = _load_local_symbol(".factory_scheduler", "StrategyFactoryScheduler")
     MarketOpportunityScanner = _load_local_symbol(".research.opportunity", "MarketOpportunityScanner")
     _build_strategy_panels = _load_local_symbol(".panels", "_build_strategy_panels")
@@ -131,7 +63,6 @@ def _build_local_runtime_view():
         run_gated_submission_pipeline=run_gated_submission_pipeline,
         build_legacy_gate_report=build_legacy_gate_report,
         finalize_gate_report=finalize_gate_report,
-        get_strategy_factory_scheduler=_get_local_strategy_factory_scheduler,
         run_submission_quality_gate=run_submission_quality_gate,
         _extract_event_context=_extract_event_context,
     )

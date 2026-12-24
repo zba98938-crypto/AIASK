@@ -10,10 +10,12 @@ import json
 import logging
 import os
 from datetime import datetime, timezone
-from typing import Any, Optional
-from uuid import uuid4
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from .quality import compute_quality_score, evaluate_validation_evidence
+
+if TYPE_CHECKING:
+    from .engines.context import MiningContext
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +34,8 @@ def _strict_validation_candidate_limit() -> int:
 class FactorMiningFactory:
     """Full factor mining cycle: search, evolve, validate, admit, persist."""
 
-    def __init__(self):
+    def __init__(self, *, db_provider: Callable[[], Any] | None = None):
+        self._db_provider = db_provider
         self._initialized = False
         self._engine_scheduler = None
         self._evolutionary_optimizer = None
@@ -52,7 +55,7 @@ class FactorMiningFactory:
         from .feedback.decay_monitor import DecayMonitor
         from .feedback.meta_learner import FactorMetaLearner
 
-        self._engine_scheduler = EngineScheduler()
+        self._engine_scheduler = EngineScheduler(db_provider=self._db_provider)
         self._evolutionary_optimizer = EvolutionaryOptimizer()
         self._active_pool = ActiveFactorPool()
         self._decay_monitor = DecayMonitor()
@@ -62,7 +65,7 @@ class FactorMiningFactory:
     async def _get_db(self):
         from ...storage import get_db
 
-        db = get_db()
+        db = self._db_provider() if self._db_provider is not None else get_db()
         await db.initialize()
         return db
 
@@ -126,11 +129,11 @@ class FactorMiningFactory:
         from .pool.storage import load_factor_pool_from_db, save_factor_to_pool
 
         try:
-            from ...tools.quant_analysis import (
+            from akshare_mcp.services.factors.analysis import (
                 run_factor_group_backtest,
                 run_factor_oos_validation,
             )
-            from ...tools._quant_analysis_support import run_factor_robustness_check
+            from akshare_mcp.services.factors.robustness import run_factor_robustness_check
         except Exception as exc:  # noqa: BLE001
             logger.warning("qc_pipeline: tool import failed: %s", exc)
             return {"enabled": True, "skipped": True, "reason": f"tool_import_failed:{exc}"}
@@ -154,19 +157,19 @@ class FactorMiningFactory:
 
         def _oos_runner(name):
             async def _run(_factor):
-                resp = await run_factor_oos_validation(codes=codes, factor=name)
+                resp = await run_factor_oos_validation(codes=codes, factor=name, db=db)
                 return dict(resp.get("data") or {}) if isinstance(resp, dict) else None
             return _run
 
         def _layered_runner(name):
             async def _run(_factor):
-                resp = await run_factor_group_backtest(codes=codes, factor=name)
+                resp = await run_factor_group_backtest(codes=codes, factor=name, db=db)
                 return dict(resp.get("data") or {}) if isinstance(resp, dict) else None
             return _run
 
         def _robust_runner(name):
             async def _run(_factor):
-                resp = await run_factor_robustness_check(codes=codes, factor=name)
+                resp = await run_factor_robustness_check(codes=codes, factor=name, db=db)
                 return dict(resp.get("data") or {}) if isinstance(resp, dict) else None
             return _run
 
@@ -899,7 +902,7 @@ class FactorMiningFactory:
                 str(item)
                 for item in list(governance.get("admission_block_reasons") or [])
             )
-        from strategy_factory.application.factor_mining.quality_summary import pool_admission_decision
+        from strategy_factory.api.factor_mining import pool_admission_decision
 
         pool_decision = pool_admission_decision(candidate, strict_passed=strict_gate_passed)
         if not pool_decision.get("admitted") and pool_decision.get("reason"):

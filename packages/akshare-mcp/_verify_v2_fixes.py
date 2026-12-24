@@ -14,40 +14,9 @@ from __future__ import annotations
 import os
 import sys
 import traceback
-from pathlib import Path
 import logging
 
 logger = logging.getLogger(__name__)
-
-_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-_REPO_ROOT = os.path.abspath(os.path.join(_SCRIPT_DIR, "..", ".."))
-_SCRIPTS_DIR = os.path.join(_REPO_ROOT, "scripts")
-if _SCRIPTS_DIR not in sys.path and os.path.isdir(_SCRIPTS_DIR):
-    sys.path.insert(0, _SCRIPTS_DIR)
-
-try:
-    from _integration_paths import default_sqlite_path
-except Exception:
-    default_sqlite_path = None  # type: ignore[assignment]
-
-def _aiask_root() -> Path:
-    override = os.getenv("AIASK_PROJECT_ROOT")
-    if override:
-        return Path(override).expanduser().resolve()
-    current = Path(__file__).resolve()
-    for parent in (current.parent, *current.parents):
-        if (parent / "packages").is_dir() and (parent / "scripts").is_dir():
-            return parent
-    return Path.cwd()
-
-
-def _aiask_db_path() -> str:
-    override = os.getenv("AIASK_SQLITE_PATH") or os.getenv("AKSHARE_MCP_SQLITE_PATH")
-    if override:
-        return str(Path(override).expanduser().resolve())
-    if default_sqlite_path is not None:
-        return str(default_sqlite_path())
-    return str(Path.home() / ".aiask" / "data" / "db" / "akshare_mcp.sqlite3")
 
 # 强制 stdout UTF-8(避免 Windows GBK console 报 UnicodeEncodeError)
 if hasattr(sys.stdout, "reconfigure"):
@@ -305,15 +274,15 @@ def verify_fix3_governance_consistency():
 
 def verify_fix4_db_cleanup():
     """Verify sh000001 polluted rows have been cleaned."""
-    _print_section("Fix 4: 数据清洗 — sh000001 污染数据已清理")
-    import sqlite3
-    conn = sqlite3.connect(_aiask_db_path())
-    cur = conn.cursor()
-    cur.execute("SELECT COUNT(*) FROM kline_1d WHERE code = 'sh000001' AND close < 100")
-    polluted = cur.fetchone()[0]
-    cur.execute("SELECT COUNT(*), MIN(close), MAX(close) FROM kline_1d WHERE code = 'sh000001'")
-    total_row = cur.fetchone()
-    conn.close()
+    _print_section("Fix 4: 检查 sh000001 日线价格")
+    from aiask_quant_core.maintenance import open_readonly
+
+    with open_readonly() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT COUNT(*) FROM kline_1d WHERE code = 'sh000001' AND close < 100")
+        polluted = cur.fetchone()[0]
+        cur.execute("SELECT COUNT(*), MIN(close), MAX(close) FROM kline_1d WHERE code = 'sh000001'")
+        total_row = cur.fetchone()
 
     print(f"  sh000001 总行数: {total_row[0]}")
     print(f"  sh000001 close 区间: [{total_row[1]}, {total_row[2]}]")
@@ -322,7 +291,10 @@ def verify_fix4_db_cleanup():
     if polluted > 0:
         print(f"  [FAIL] 仍有 {polluted} 行污染数据未清理")
         return False
-    print(f"  [PASS] 污染数据已清理(snapshot 保存在 sh000001_corrupt_snapshot_20260526.sql)")
+    if total_row[1] is None:
+        print("  [WARN] 没有可验证的 sh000001 收盘价")
+        return False
+    print("  [PASS] 未发现低于 100 的 sh000001 收盘价")
     return True
 
 
@@ -330,7 +302,7 @@ def verify_fix5_rfc001_north_fund_marker():
     """Verify get_north_fund returns RFC-001 policy marker when all sources unavailable."""
     _print_section("Fix 5: §2.1 北向资金 4 源全跪 — RFC-001 显式标记")
     # Mock 4 个 source 全跪,验证返回的 envelope 含 policy.rfc_id="RFC-001"
-    from akshare_mcp.tools import fund_flow_north as ffn
+    from akshare_mcp.services.market import fund_flow_north as ffn
 
     # 强制所有 source 返回空,触发全跪路径
     original_db = ffn._north_fund_from_db
@@ -388,7 +360,7 @@ def verify_fix5_rfc001_north_fund_marker():
 def verify_fix6_dragon_tiger_tushare_fallback():
     """Verify get_dragon_tiger source_chain now includes tushare_top_list."""
     _print_section("Fix 6: §5.5 龙虎榜 sina+eastmoney 双跪 — tushare_top_list 兜底")
-    from akshare_mcp.tools import fund_flow_market
+    from akshare_mcp.services.market import fund_flow_market
 
     # 我们不真的调上游,只验证 source_chain 中已经包含 tushare_top_list
     import inspect

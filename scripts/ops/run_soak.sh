@@ -28,13 +28,12 @@ REPO_ROOT="${AIASK_HOST_REPO_ROOT:-$AIASK_ROOT}"
 export AIASK_PROJECT_ROOT="$AIASK_ROOT"
 : "${AIASK_VENV_PYTHON:=$AIASK_ROOT/packages/agent/.venv/bin/python}"
 export AIASK_VENV_PYTHON
-: "${AIASK_RUNTIME_HOME:=$HOME/.aiask}"
-export AIASK_RUNTIME_HOME
+source "$AIASK_ROOT/scripts/project_runtime.sh"
 
 # The plugin needs psutil, which lives in the Hermes venv, not the AIASK one.
 HERMES_PY="$REPO_ROOT/.venv/bin/python"
 PLUGIN="$AIASK_ROOT/hermes-plugin/aiask-hermes-plugin/readiness.py"
-SOAK_LOG_DIR="$AIASK_RUNTIME_HOME/logs/soak"
+SOAK_LOG_DIR="$(aiask_runtime_path logs/soak)"
 mkdir -p "$SOAK_LOG_DIR"
 
 _plugin_call() {
@@ -78,7 +77,7 @@ case "${1:-}" in
   probe|24h)
     MODE="$1"
     STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-    LOG="$SOAK_LOG_DIR/soak-$MODE-$STAMP.log"
+    LOG="$(aiask_runtime_path "logs/soak/soak-$MODE-$STAMP.log")"
 
     echo "== preflight =="
     _plugin_call preflight

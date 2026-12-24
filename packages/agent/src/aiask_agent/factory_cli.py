@@ -15,36 +15,32 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
+import shlex
 import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
+from aiask_quant_core.runtime_paths import resolve_sqlite_path_with_source, runtime_home as default_runtime_home
+from strategy_factory.api.runner_commands import (
+    ALL_RUNNERS,
+    FACTORY_RUNNERS,
+    SIDECAR_RUNNERS,
+    runner_environment,
+    runner_python,
+)
+from strategy_factory.api.runner_commands import (
+    runner_path as _module_path,
+)
 from strategy_factory.api.runtime import (
     RunEnvelope,
     envelope_from_runtime_result,
     utc_now_iso,
 )
-import logging
 
 logger = logging.getLogger(__name__)
 
-
-#: Canonical four-factory membership. SignalTracker is deliberately absent — it
-#: is a sidecar, not a factory, and conflating them has caused topology drift.
-FACTORY_RUNNERS: dict[str, str] = {
-    "strategy_factory": "run_strategy_factory.py",
-    "factor_mining": "run_factor_mining_factory.py",
-    "incubation": "run_incubation_factory.py",
-    "market_event_ingest": "run_market_event_ingest.py",
-}
-
-SIDECAR_RUNNERS: dict[str, str] = {
-    "signal_tracker": "run_signal_tracker.py",
-}
-
-ALL_RUNNERS: dict[str, str] = {**FACTORY_RUNNERS, **SIDECAR_RUNNERS}
 
 #: Flags each runner needs for a single non-daemon pass.
 _ONCE_FLAGS: dict[str, tuple[str, ...]] = {
@@ -63,11 +59,11 @@ def project_root() -> Path:
     explicit = str(os.getenv("AIASK_PROJECT_ROOT") or "").strip()
     if explicit:
         return Path(explicit).expanduser().resolve()
-    return Path(__file__).resolve().parents[4]
+    return Path.cwd()
 
 
-def runner_path(name: str) -> Path:
-    return project_root() / "scripts" / "factories" / ALL_RUNNERS[name]
+def runner_path(name: str) -> Path | None:
+    return _module_path(ALL_RUNNERS[name])
 
 
 def resolve_targets(only: list[str] | None, *, include_sidecar: bool) -> list[str]:
@@ -92,9 +88,8 @@ def _child_env() -> dict[str, str]:
     The control plane is a research/paper surface. Never let an inherited env
     quietly enable live trading in a spawned runner.
     """
-    env = dict(os.environ)
+    env = runner_environment()
     env["LIVE_TRADING_ENABLED"] = "0"
-    env.setdefault("AIASK_PROJECT_ROOT", str(project_root()))
     env.setdefault("PYTHONIOENCODING", "utf-8")
     return env
 
@@ -139,17 +134,16 @@ def _run_runner(
     """Spawn one runner and normalize its result into the governed envelope."""
     started_at = utc_now_iso()
     script = runner_path(name)
-    if not script.is_file():
+    if script is None or not script.is_file():
         envelope = RunEnvelope.start(name)
         envelope.started_at = started_at
-        envelope.fail(f"runner_missing:{script}")
+        envelope.fail(f"runner_missing:{ALL_RUNNERS[name]}")
         return envelope.finish("blocked")
 
-    command = [python or sys.executable, str(script), *_ONCE_FLAGS.get(name, ()), *extra_args]
+    command = [runner_python(python), "-m", ALL_RUNNERS[name], *_ONCE_FLAGS.get(name, ()), *extra_args]
     try:
         completed = subprocess.run(
             command,
-            cwd=str(project_root()),
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -255,12 +249,12 @@ def cmd_status(args: argparse.Namespace) -> RunEnvelope:
     missing = 0
     for name in ALL_RUNNERS:
         script = runner_path(name)
-        present = script.is_file()
+        present = script is not None and script.is_file()
         if not present:
             missing += 1
             envelope.degrade(f"{name}:runner_missing")
         runners[name] = {
-            "path": str(script),
+            "path": str(script) if script else ALL_RUNNERS[name],
             "present": present,
             "role": "factory" if name in FACTORY_RUNNERS else "sidecar",
         }
@@ -284,24 +278,10 @@ def cmd_evidence(args: argparse.Namespace) -> RunEnvelope:
             return Path.home() / ".aiask" / "akshare_mcp.sqlite3", "legacy_db_flag"
         if explicit:
             return Path(explicit).expanduser(), "cli_arg"
-        aiask_env = os.getenv("AIASK_SQLITE_PATH")
-        if aiask_env:
-            return Path(aiask_env).expanduser(), "AIASK_SQLITE_PATH"
-        akshare_env = os.getenv("AKSHARE_MCP_SQLITE_PATH")
-        if akshare_env:
-            return Path(akshare_env).expanduser(), "AKSHARE_MCP_SQLITE_PATH"
-        # Authoritative runtime database: ~/.aiask/data/db/akshare_mcp.sqlite3
-        # (via AIASK_RUNTIME_HOME). NOT the legacy 0-row shell at
-        # ~/.aiask/akshare_mcp.sqlite3 — use --legacy-db only if you must.
-        try:
-            from aiask_quant_core.runtime_paths import resolve_sqlite_path_with_source
-            path, source = resolve_sqlite_path_with_source("akshare_mcp.sqlite3")
-            return path, f"runtime_paths({source})"
-        except Exception:
-            # Fallback: the same canonical directory via the agent's own resolver
-            from aiask_agent.adapters._runtime_paths import configured_sqlite_path
-            path, _ = configured_sqlite_path("akshare_mcp.sqlite3")
-            return path, "agent_runtime_paths_fallback"
+        path, source = resolve_sqlite_path_with_source()
+        if source in {"AIASK_SQLITE_PATH", "AKSHARE_MCP_SQLITE_PATH"}:
+            return path, source
+        return path, f"runtime_paths({source})"
 
     envelope = RunEnvelope.start("factory_evidence")
     path, path_source = _resolve_default_sqlite_path(args.sqlite_path)
@@ -319,7 +299,7 @@ def cmd_evidence(args: argparse.Namespace) -> RunEnvelope:
         "factory_run_ledger",
     )
     try:
-        connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        connection = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
     except sqlite3.Error as exc:
         envelope.fail(f"sqlite_open_failed:{exc}")
         return envelope.finish("failed")
@@ -347,7 +327,7 @@ def cmd_ops_status(args: argparse.Namespace) -> RunEnvelope:
 
     explicit = getattr(args, "runtime_home", "") or os.getenv("AIASK_RUNTIME_HOME") or ""
     runtime_home = (
-        Path(explicit).expanduser() if explicit else Path.home() / ".aiask"
+        Path(explicit).expanduser() if explicit else default_runtime_home()
     )
     envelope.data["runtime_home"] = str(runtime_home)
 
@@ -451,7 +431,6 @@ def _namespace_like(args: argparse.Namespace) -> argparse.Namespace:
 def cmd_schedule_template(args: argparse.Namespace) -> RunEnvelope:
     """Emit disabled cron samples. Never installs anything."""
     envelope = RunEnvelope.start("factory_schedule_template")
-    root = project_root()
     samples = {
         "strategy_factory": "17 8 * * 1-5",
         "factor_mining": "23 7 * * 1-5",
@@ -461,9 +440,8 @@ def cmd_schedule_template(args: argparse.Namespace) -> RunEnvelope:
     }
     lines = ["# AIASK factory schedule template (all entries disabled)."]
     for name, cron in samples.items():
-        script = root / "scripts" / "factories" / ALL_RUNNERS[name]
-        flags = " ".join(_ONCE_FLAGS.get(name, ()))
-        lines.append(f"# {cron} {sys.executable} {script} {flags}".rstrip())
+        command = [runner_python(), "-m", ALL_RUNNERS[name], *_ONCE_FLAGS[name]]
+        lines.append(f"# {cron} {shlex.join(command)}")
     envelope.data["crontab"] = "\n".join(lines)
     envelope.data["installed"] = False
     envelope.degrade("template_only_nothing_installed")

@@ -10,17 +10,9 @@ import sys
 import pytest
 
 
-def load_runner():
-    path = Path(__file__).resolve().parents[3] / "scripts/factories/run_signal_tracker.py"
-    spec = importlib.util.spec_from_file_location("signal_tracker_interval_runner", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 @pytest.mark.asyncio
 async def test_interval_starts_immediately_waits_after_completion_and_retains_result(tmp_path, monkeypatch):
-    runner = load_runner()
+    from strategy_factory.cli import run_signal_tracker as runner
     status_path = tmp_path / "status.json"
     monkeypatch.setenv("AIASK_SIGNAL_TRACKER_STATUS_PATH", str(status_path))
     entered, release = asyncio.Event(), asyncio.Event()
@@ -63,7 +55,7 @@ async def test_interval_starts_immediately_waits_after_completion_and_retains_re
 
 @pytest.mark.asyncio
 async def test_failed_cycle_retries_after_backoff_and_preserves_failure_during_wait(tmp_path, monkeypatch):
-    runner = load_runner()
+    from strategy_factory.cli import run_signal_tracker as runner
     status_path = tmp_path / "status.json"
     monkeypatch.setenv("AIASK_SIGNAL_TRACKER_STATUS_PATH", str(status_path))
     monkeypatch.setattr(runner, "ERROR_BACKOFF_SEC", 120)
@@ -99,7 +91,7 @@ async def test_failed_cycle_retries_after_backoff_and_preserves_failure_during_w
 
 @pytest.mark.asyncio
 async def test_long_cycle_has_heartbeat_and_cancellation_cancels_business_task(tmp_path, monkeypatch):
-    runner = load_runner()
+    from strategy_factory.cli import run_signal_tracker as runner
     monkeypatch.setenv("AIASK_SIGNAL_TRACKER_STATUS_PATH", str(tmp_path / "status.json"))
     monkeypatch.setattr(runner, "HEARTBEAT_SECONDS", .01)
     entered, cancelled = asyncio.Event(), asyncio.Event()
@@ -132,7 +124,7 @@ async def test_long_cycle_has_heartbeat_and_cancellation_cancels_business_task(t
 
 
 def test_cli_forwards_interval_without_touching_runtime_before_validation(monkeypatch):
-    runner = load_runner()
+    from strategy_factory.cli import run_signal_tracker as runner
     captured = []
 
     async def daemon(args):
@@ -149,7 +141,7 @@ def test_cli_forwards_interval_without_touching_runtime_before_validation(monkey
 
 @pytest.mark.parametrize("options", [["--interval", "-1"], ["--once", "--interval", "30"]])
 def test_invalid_interval_cli_fails_before_runtime_setup(monkeypatch, options):
-    runner = load_runner()
+    from strategy_factory.cli import run_signal_tracker as runner
     monkeypatch.setattr(sys, "argv", ["run_signal_tracker.py", *options])
 
     def forbidden():

@@ -67,6 +67,11 @@ async def init_market_tables_phase_7(conn) -> None:
         """
     )
 
+    logger.info("Market tables phase 7 initialized")
+
+
+async def backfill_signal_metadata(conn) -> None:
+    """Run after the optional factory provider has created strategy_signals."""
     strategy_signals_exists = await conn.fetchval(
         "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = $1",
         "strategy_signals",
@@ -96,4 +101,3 @@ async def init_market_tables_phase_7(conn) -> None:
             WHERE signal_metadata IS NOT NULL;
             """,
         )
-    logger.info("Market tables phase 7 initialized")

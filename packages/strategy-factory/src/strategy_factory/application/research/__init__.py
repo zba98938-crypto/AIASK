@@ -14,7 +14,7 @@ from typing import Any
 _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "CANDIDATE_ARTIFACT_CONTRACT_VERSION": (".contracts", "CANDIDATE_ARTIFACT_CONTRACT_VERSION"),
     "EXTERNAL_AUTONOMY_CANDIDATE_ORIGIN": (".candidate_origin", "EXTERNAL_AUTONOMY_CANDIDATE_ORIGIN"),
-    "FactorResearchBuilder": (".factor_research", "FactorResearchBuilder"),
+    "FactorResearchBuilder": (".factor_research_builder", "FactorResearchBuilder"),
     "GOVERNED_CANDIDATE_ACTIVATION_ORIGIN": (".candidate_origin", "GOVERNED_CANDIDATE_ACTIVATION_ORIGIN"),
     "LOCAL_RULE_CANDIDATE_ORIGIN": (".candidate_origin", "LOCAL_RULE_CANDIDATE_ORIGIN"),
     "MarketOpportunityScanner": (".opportunity", "MarketOpportunityScanner"),

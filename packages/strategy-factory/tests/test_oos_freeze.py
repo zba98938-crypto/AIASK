@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+from contextlib import closing
 from datetime import datetime, timezone
 import importlib.util
 import json
@@ -17,7 +18,7 @@ from strategy_factory.infrastructure.holdout_seals import json_digest
 
 
 @pytest.fixture
-def fixture_archive(tmp_path, monkeypatch):
+def fixture_archive(tmp_path, monkeypatch, maintained_holdout_clock):
     monkeypatch.setenv("AIASK_FACTORY_CANDIDATE_ARCHIVE_DIR", str(tmp_path / "archives"))
     # Other development tasks may edit shared sources while this unit suite is
     # running; manifest hashing itself is exercised separately below.
@@ -36,16 +37,14 @@ def _freeze(database, reference, **kwargs):
     return oos_freeze.freeze_candidates_from_archive(database, reference, selection_data_end="2026-11-03", **kwargs)
 
 
-def test_archive_to_seal_is_full_future_and_uses_actual_execution(tmp_path, fixture_archive):
+def test_archive_to_seal_is_full_future_and_uses_actual_execution(tmp_path, fixture_archive, maintained_holdout_clock):
     from strategy_factory.application.backtest_filter import BacktestFilter, _ensure_strategy_params
-    from strategy_factory.application.candidate_contract import apply_resolved_candidate_envelope, build_factory_backtest_assumptions
+    from strategy_factory.contracts.candidate_contract import apply_resolved_candidate_envelope, build_factory_backtest_assumptions
     from strategy_factory.application.oos_replay import holdout_identity
 
     candidate, reference = fixture_archive
     database = tmp_path / "seals.sqlite3"
-    before = datetime.now(timezone.utc)
     result = _freeze(database, reference)
-    after = datetime.now(timezone.utc)
     assert result["created_count"] == 1 and result["measured_count"] == 0
     status = oos_freeze.pending_holdout_status(database, include_snapshots=True)
     seal = status["seals"][0]
@@ -53,7 +52,7 @@ def test_archive_to_seal_is_full_future_and_uses_actual_execution(tmp_path, fixt
     assert snapshot["final_candidate"] == candidate
     assert json_digest(snapshot) == seal["snapshot_sha256"]
     frozen = datetime.fromisoformat(seal["frozen_at_utc"].replace("Z", "+00:00"))
-    assert before.replace(microsecond=0) <= frozen <= after
+    assert seal["frozen_at_utc"] == result["observed_at_utc"] == maintained_holdout_clock
     assert seal["planned_start"] > frozen.astimezone(oos_freeze.ZoneInfo("Asia/Shanghai")).date().isoformat()
     assert len(snapshot["planned_sessions"]) == 20
     assert snapshot["calendar"]["mode"] == "maintained_holiday_fallback"
@@ -82,7 +81,7 @@ def test_retry_is_idempotent_and_updates_deletes_are_denied(tmp_path, fixture_ar
     assert retry["created_count"] == 0 and retry["existing_count"] == 1
     for key in ("seal_id", "frozen_at_utc", "planned_start", "planned_end", "snapshot_sha256"):
         assert first["seals"][0][key] == retry["seals"][0][key]
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         for sql in (
             "UPDATE strategy_holdout_seals SET planned_end='2099-01-01'",
             "DELETE FROM strategy_holdout_seals",
@@ -184,7 +183,7 @@ def test_status_never_initializes_missing_database_or_schema(tmp_path):
     status = oos_freeze.pending_holdout_status(absent)
     assert status["reason"] == "holdout_seal_database_missing" and not absent.exists()
     database = tmp_path / "uninitialized.sqlite3"
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("CREATE TABLE sentinel (id INTEGER)")
     before = database.read_bytes()
     assert oos_freeze.pending_holdout_status(database)["reason"] == "holdout_seal_table_missing"
@@ -213,7 +212,7 @@ def test_real_code_identity_hashes_working_sources():
 
 def test_cli_freeze_and_read_only_status(tmp_path, fixture_archive, capsys):
     _, reference = fixture_archive
-    script = Path(__file__).resolve().parents[3] / "scripts/factories/seal_strategy_holdout.py"
+    script = Path(__file__).resolve().parents[3] / "scripts/ops/factories/seal_strategy_holdout.py"
     spec = importlib.util.spec_from_file_location("seal_cli", script)
     cli = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cli)
@@ -224,3 +223,21 @@ def test_cli_freeze_and_read_only_status(tmp_path, fixture_archive, capsys):
     assert cli.main(["status", "--db", str(database)]) == 0
     status = json.loads(capsys.readouterr().out)
     assert status["pending_count"] == 1 and status["measured_count"] == 0
+
+
+def test_writer_uses_real_sqlite_time_without_accepting_a_caller_clock():
+    with closing(sqlite3.connect(":memory:")) as connection:
+        before = datetime.now(timezone.utc)
+        frozen = datetime.fromisoformat(oos_freeze.database_utc_now(connection))
+        after = datetime.now(timezone.utc)
+    assert frozen.tzinfo == timezone.utc
+    assert before.replace(microsecond=0) <= frozen <= after
+
+
+def test_unverified_year_never_creates_a_partial_seal(tmp_path, fixture_archive, monkeypatch):
+    _, reference = fixture_archive
+    database = tmp_path / "outside-calendar.sqlite3"
+    monkeypatch.setattr(oos_freeze, "database_utc_now", lambda connection: "2098-12-22T07:00:00Z")
+    with pytest.raises(ValueError, match="holdout_calendar_year_unverified"):
+        _freeze(database, reference)
+    assert oos_freeze.pending_holdout_status(database)["frozen_count"] == 0

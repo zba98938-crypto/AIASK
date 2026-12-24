@@ -1,11 +1,90 @@
-"""Gateway package facade (split from single gateway.py module)."""
+"""Gateway channels, delivery, local state and runtime."""
 
-from . import models as _models
-from . import stores as _stores
-from . import http_client as _http_client
-from . import adapters as _adapters
-from . import router as _router
-from . import runtime as _runtime
+from .adapters import (
+    ADAPTERS,
+    ApiServerAdapter,
+    BlueBubblesAdapter,
+    DingTalkAdapter,
+    DiscordAdapter,
+    EmailAdapter,
+    FeishuAdapter,
+    HomeAssistantDeliveryAdapter,
+    LineAdapter,
+    LocalAdapter,
+    MatrixAdapter,
+    MattermostAdapter,
+    QQBotAdapter,
+    SignalAdapter,
+    SimpleXAdapter,
+    SlackAdapter,
+    TeamsAdapter,
+    TelegramAdapter,
+    TwilioSMSAdapter,
+    WebhookAdapter,
+    WeComAdapter,
+    WeComCallbackAdapter,
+    WeixinAdapter,
+    WhatsAppAdapter,
+    adapter_for,
+)
+from .http_client import BasePlatformAdapter
+from .models import (
+    DOMESTIC_PRIORITY_PLATFORMS,
+    HERMES_PLATFORM_MATRIX,
+    OPTIONAL_PLATFORM_ENV_KEYS,
+    PLATFORM_ENV_KEYS,
+    GatewayPlatformStatus,
+    extract_media,
+    normalize_platform,
+    parse_delivery_target,
+)
+from .models import _configured_from_env as _configured_from_env
+from .router import DeliveryRouter
+from .runtime import GatewayRuntime
+from .stores import (
+    GatewayChannelDirectoryStore,
+    GatewayConfigStore,
+    GatewayMessageStore,
+)
 
-for _m in (_models, _stores, _http_client, _adapters, _router, _runtime):
-    globals().update({n: getattr(_m, n) for n in dir(_m) if not n.startswith('__')})
+__all__ = [
+    "ADAPTERS",
+    "ApiServerAdapter",
+    "BasePlatformAdapter",
+    "BlueBubblesAdapter",
+    "DOMESTIC_PRIORITY_PLATFORMS",
+    "DeliveryRouter",
+    "DingTalkAdapter",
+    "DiscordAdapter",
+    "EmailAdapter",
+    "FeishuAdapter",
+    "GatewayChannelDirectoryStore",
+    "GatewayConfigStore",
+    "GatewayMessageStore",
+    "GatewayPlatformStatus",
+    "GatewayRuntime",
+    "HERMES_PLATFORM_MATRIX",
+    "HomeAssistantDeliveryAdapter",
+    "LineAdapter",
+    "LocalAdapter",
+    "MatrixAdapter",
+    "MattermostAdapter",
+    "OPTIONAL_PLATFORM_ENV_KEYS",
+    "PLATFORM_ENV_KEYS",
+    "QQBotAdapter",
+    "SignalAdapter",
+    "SimpleXAdapter",
+    "SlackAdapter",
+    "TeamsAdapter",
+    "TelegramAdapter",
+    "TwilioSMSAdapter",
+    "WeComAdapter",
+    "WeComCallbackAdapter",
+    "WebhookAdapter",
+    "WeixinAdapter",
+    "WhatsAppAdapter",
+    "adapter_for",
+    "extract_media",
+    "normalize_platform",
+    "parse_delivery_target",
+]

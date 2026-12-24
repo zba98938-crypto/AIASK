@@ -19,7 +19,7 @@ def _skill_support():
 
 
 async def exec_fund_manager_pro(params: Dict[str, Any]) -> Dict[str, Any]:
-    from .market.kline import get_kline
+    from akshare_mcp.services.market.kline import get_kline
     from .market.quote import get_realtime_quote
     from .news import get_stock_notices, get_stock_research
     from ..services import backtest_engine

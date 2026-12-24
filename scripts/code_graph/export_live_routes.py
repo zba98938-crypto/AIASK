@@ -21,6 +21,9 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+from _integration_paths import project_path
+
 DEFAULT_OUT = REPO_ROOT / "reports" / "code-graph" / "live-routes.json"
 
 # FastAPI framework-provided introspection routes; these are not part of the
@@ -38,6 +41,7 @@ def _package_paths() -> list[str]:
 
 def export_live_routes(out_path: Path) -> dict:
     import os
+    out_path = project_path(out_path, name="--out")
     for p in _package_paths():
         if p not in os.environ.get("PYTHONPATH", "").split(os.pathsep):
             os.environ["PYTHONPATH"] = p + os.pathsep + os.environ.get("PYTHONPATH", "")

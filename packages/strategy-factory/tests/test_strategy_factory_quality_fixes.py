@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 
@@ -20,8 +22,6 @@ def test_trade_quality_panel_grade_ladder_supports_s_tiers(score, expected):
 
     assert _grade_for_total_score(score) == expected
 
-import asyncio
-from types import MethodType
 
 
 def _semantic_ready_strategy(strategy_type: str = "ma_cross") -> dict:
@@ -38,9 +38,9 @@ def _semantic_ready_strategy(strategy_type: str = "ma_cross") -> dict:
 
 
 def test_admission_uses_authoritative_backtest_expectancy():
-    from strategy_factory.application.submission_gate import runner
+    from strategy_factory.application.submission_gate import admission
 
-    result = runner._attach_admission_evaluations(
+    result = admission._attach_admission_evaluations(
         _semantic_ready_strategy("ma_cross"),
         {"profile": "trade_rule_validation", "validation_focus": "target_plus_representative"},
         {
@@ -78,7 +78,7 @@ def test_admission_uses_authoritative_backtest_expectancy():
 
 
 def test_incubation_admission_requires_configured_s_grade(monkeypatch):
-    from strategy_factory.application.submission_gate import runner
+    from strategy_factory.application.submission_gate import admission
 
     monkeypatch.setenv("STRATEGY_FACTORY_MIN_VALIDATION_GRADE", "S")
     strong_gate = {
@@ -100,13 +100,13 @@ def test_incubation_admission_requires_configured_s_grade(monkeypatch):
         "expectancy": 123.45,
         "parameter_perturbation_trade_stability": 0.85,
     }
-    blocked = runner._attach_admission_evaluations(
+    blocked = admission._attach_admission_evaluations(
         _semantic_ready_strategy("ma_cross"),
         {"profile": "trade_rule_validation", "validation_focus": "target_plus_representative"},
         strong_gate,
         validation_report={"rating": {"grade": "B", "total_score": 58.0}},
     )
-    passed = runner._attach_admission_evaluations(
+    passed = admission._attach_admission_evaluations(
         _semantic_ready_strategy("ma_cross"),
         {"profile": "trade_rule_validation", "validation_focus": "target_plus_representative"},
         strong_gate,
@@ -122,9 +122,9 @@ def test_incubation_admission_requires_configured_s_grade(monkeypatch):
 
 def test_statistical_admission_distinguishes_missing_from_zero():
     """A finite zero and an absent observation have different semantics."""
-    from strategy_factory.application.submission_gate import runner
+    from strategy_factory.application.submission_gate import statistical
 
-    missing = runner._evaluate_statistical_admission(
+    missing = statistical._evaluate_statistical_admission(
         _semantic_ready_strategy("value_factor"),
         {"profile": "factor_rank_validation"},
         {},
@@ -134,7 +134,7 @@ def test_statistical_admission_distinguishes_missing_from_zero():
     assert not any(reason.startswith("walk_forward_ic_ir 0.000") for reason in missing["reasons"])
     assert missing["statistical_metric_missing_counts"]["wf_ic_ir"] == 1
 
-    explicit_zero = runner._evaluate_statistical_admission(
+    explicit_zero = statistical._evaluate_statistical_admission(
         _semantic_ready_strategy("value_factor"),
         {"profile": "factor_rank_validation"},
         {
@@ -153,10 +153,10 @@ def test_statistical_admission_distinguishes_missing_from_zero():
 
 
 def test_statistical_gate_uses_validation_and_backtest_metrics():
-    from strategy_factory.application.submission_gate import runner
+    from strategy_factory.application.submission_gate import measures
 
     result = asyncio.run(
-        runner._run_statistical_gate(
+        measures._run_statistical_gate(
             None,
             _semantic_ready_strategy("value_factor"),
             profile={"profile": "factor_rank_validation"},
@@ -179,10 +179,10 @@ def test_statistical_gate_uses_validation_and_backtest_metrics():
 
 
 def test_statistical_gate_derives_param_sensitivity_from_backtest_contract_only():
-    from strategy_factory.application.submission_gate import runner
+    from strategy_factory.application.submission_gate import measures
 
     result = asyncio.run(
-        runner._run_statistical_gate(
+        measures._run_statistical_gate(
             None,
             _semantic_ready_strategy("value_factor"),
             profile={"profile": "factor_rank_validation"},
@@ -288,9 +288,7 @@ def test_factor_pool_broad_validation_expands_narrow_diagnostic_targets():
 
 def test_factor_pool_validation_summary_is_advisory_not_strategy_evidence():
     """Factor-level IC must not replace the strategy's own OOS validation."""
-    from strategy_factory.application._submitter_actions.runner import (
-        _StrategySubmitterActionsMixin,
-    )
+    from strategy_factory.application.submission.quality import SubmissionQuality
 
     params = {
         "factor_name": "gp_factor_5",
@@ -340,7 +338,7 @@ def test_factor_pool_validation_summary_is_advisory_not_strategy_evidence():
         "purged_kfold": {"measurable": True, "oos_rank_ic_mean": 0.0},
         "bootstrap_ci": {"ci_lower": -0.01, "ci_upper": 0.01},
     }
-    report = _StrategySubmitterActionsMixin._factor_pool_validation_report_from_params(
+    report = SubmissionQuality._factor_pool_validation_report_from_params(
         params,
         {"strategy_type": "momentum", "factor_pool_metadata": {"factor_name": "gp_factor_5"}},
         own,
@@ -362,11 +360,9 @@ def test_factor_pool_validation_summary_is_advisory_not_strategy_evidence():
 
 
 def test_factor_pool_summary_does_not_fabricate_missing_strategy_validation():
-    from strategy_factory.application._submitter_actions.runner import (
-        _StrategySubmitterActionsMixin,
-    )
+    from strategy_factory.application.submission.quality import SubmissionQuality
 
-    report = _StrategySubmitterActionsMixin._factor_pool_validation_report_from_params(
+    report = SubmissionQuality._factor_pool_validation_report_from_params(
         {
             "factor_pool_validation_summary": {
                 "quality_status": "promoted",
@@ -384,12 +380,10 @@ def test_factor_pool_summary_does_not_fabricate_missing_strategy_validation():
 
 
 def test_factor_pool_validation_summary_does_not_override_qc_blocked_summary():
-    from strategy_factory.application._submitter_actions.runner import (
-        _StrategySubmitterActionsMixin,
-    )
+    from strategy_factory.application.submission.quality import SubmissionQuality
 
     base = {"factor_name": "strategy:momentum"}
-    report = _StrategySubmitterActionsMixin._factor_pool_validation_report_from_params(
+    report = SubmissionQuality._factor_pool_validation_report_from_params(
         {
             "factor_pool_validation_summary": {
                 "quality_status": "promoted",
@@ -411,23 +405,22 @@ def test_factor_pool_validation_summary_does_not_override_qc_blocked_summary():
     assert report is base
 
 
-def test_research_task_timeout_skips_without_local_fallback(monkeypatch):
-    from strategy_factory.application.factory_scheduler import StrategyFactoryScheduler
+def test_research_task_timeout_skips_without_local_fallback():
+    from strategy_factory.application.scheduling.executor import generate_for_research_task
+    from strategy_factory.application.scheduling.policy import ProviderCapacity, ResearchLimits
 
     class SlowGateway:
         async def generate_factory_candidates(self, *args, **kwargs):
             await asyncio.sleep(0.05)
             return {"generation": {"candidates": [{"id": "late_local_candidate"}]}}
 
-    scheduler = StrategyFactoryScheduler(db_provider=lambda: object())
-    scheduler._resolve_research_task_timeout_sec = MethodType(lambda self: 0.001, scheduler)
-
     cycle = asyncio.run(
-        scheduler._generate_for_research_task(
+        generate_for_research_task(
             SlowGateway(),
             object(),
             {"date": "2026-05-22"},
             {"task_id": "timeout_task", "task_source": "snapshot", "generation_limit": 1},
+            limits=ResearchLimits(task_timeout=.001), capacity=ProviderCapacity(),
         )
     )
 
@@ -440,13 +433,12 @@ def test_research_task_timeout_skips_without_local_fallback(monkeypatch):
 
 
 def test_bulk_research_tasks_get_longer_timeout(monkeypatch):
-    from strategy_factory.application.factory_scheduler import StrategyFactoryScheduler
+    from strategy_factory.application.scheduling.policy import ProviderCapacity, ResearchLimits
 
-    scheduler = StrategyFactoryScheduler()
     monkeypatch.setenv("STRATEGY_FACTORY_BULK_RESEARCH_TASK_TIMEOUT_SEC", "360")
 
-    timeout_sec = scheduler._resolve_effective_research_task_timeout_sec(
-        object(),
+    timeout_sec = ResearchLimits.from_env().timeout(
+        ProviderCapacity(),
         {"task_id": "bulk_matrix_2026-05-22_600000_value_factor", "task_source": "bulk_stock_matrix"},
         base_timeout=180.0,
     )
@@ -627,7 +619,7 @@ def test_success_summary_maps_llm_provider_diagnostics_into_status_counts():
 
 
 def test_scheduler_feedback_uses_gate3_failure_results():
-    from strategy_factory.application._factory_scheduler_loop import (
+    from strategy_factory.application.scheduling.feedback import (
         update_scheduler_family_gate_feedback,
     )
 
@@ -663,7 +655,7 @@ def test_scheduler_feedback_uses_gate3_failure_results():
 
 
 def test_scheduler_feedback_exploration_reset_skips_cycle_zero():
-    from strategy_factory.application._factory_scheduler_loop import (
+    from strategy_factory.application.scheduling.feedback import (
         update_scheduler_family_gate_feedback,
     )
 
@@ -678,6 +670,42 @@ def test_scheduler_feedback_exploration_reset_skips_cycle_zero():
     assert feedback["ma_cross"]["ema_submit_count"] == 0.15
     assert feedback["ma_cross"]["ema_submit_count"] != 0.5
     assert update["control_counts"]["normal"] == 1
+
+
+def test_gate_family_counts_preserve_recorded_case_and_precedence():
+    from strategy_factory.contracts.governance_plane_contract import build_gate_a_artifact
+
+    gate = build_gate_a_artifact(candidates=[
+        {"params": {"candidate_family": "nested"}},
+        {"candidate_family": " Top ", "candidate_provenance": {"candidate_family": "other"}},
+        {"candidate_provenance": {"candidate_family": "Source"}, "quality_summary": {"candidate_family": "other"}},
+        {"quality_summary": {"candidate_family": "Quality"}, "strategy_type": "other"},
+        {"strategy_type": "fallback"},
+    ])
+    assert gate["family_outcome_summary"]["family_counts"] == {
+        "Top": 1, "Source": 1, "Quality": 1, "fallback": 1,
+    }
+
+
+@pytest.mark.parametrize("status,recommendation,blocks", [
+    ("watch", "", False), ("", "observe", False), ("rejected", "deprecate", True),
+])
+def test_promotion_review_score_budget_boundary(status, recommendation, blocks):
+    from strategy_factory.application._budget_feedback import _promotion_review_score_blocks_budget
+
+    assert _promotion_review_score_blocks_budget(status=status, recommendation=recommendation) is blocks
+
+
+def test_skill_scoring_without_history_uses_the_same_fallback_as_the_skill_proxy():
+    from strategy_factory.application._budget_feedback import (
+        compute_skill_budget_multiplier,
+        compute_skill_priority_adjustment,
+    )
+
+    for calculate in (compute_skill_budget_multiplier, compute_skill_priority_adjustment):
+        assert calculate({}) == calculate({"paper_skill_lcb": 0.0})
+        assert calculate({"paper_skill_lcb": None}) == calculate({})
+        assert calculate({"paper_skill_lcb": 0.1}) != calculate({"paper_skill_lcb": 0.1, "paper_recent_skill_lcb": 0.0})
 
 
 def test_budget_feedback_controls_gate3_failure_rate():
@@ -849,7 +877,7 @@ async def test_budget_feedback_fallback_includes_quality_report_fields():
     from strategy_factory.application.research.factor_research_builder import (
         FactorResearchBuilder,
     )
-    from strategy_factory.infrastructure.mcp_services import clear_runtime_services
+    from strategy_factory.infrastructure.runtime_services import clear_runtime_services
 
     class FakeDB:
         async def get_signal_stats(self, strategy_id):
@@ -874,7 +902,7 @@ async def test_budget_feedback_fallback_includes_quality_report_fields():
             }
 
     clear_runtime_services()
-    overview = await FactorResearchBuilder._load_feedback_evidence_overview(
+    overview = await FactorResearchBuilder()._load_feedback_evidence_overview(
         FakeDB(),
         {"id": "factory_quality_a"},
     )

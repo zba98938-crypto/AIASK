@@ -22,7 +22,7 @@ A股交易时间: 9:30—11:30, 13:00—15:00
    - 范围：sync_schedules 表中的到期任务 + run_runtime_data_warmup
    - 适用：手动补数据、审计脚本
 
-3. **scripts/db_sync.py**（统一同步脚本）
+3. **scripts/data/sync/db_sync.py**（统一同步脚本）
    - 角色：命令行统一入口，全量/增量/按类型同步
    - 数据源：Tushare Pro
    - 触发：手工运行
@@ -336,10 +336,9 @@ class DataSyncScheduler:
         # 不需要额外常驻 worker 也能随日常同步运转。
         if str(os.getenv("DATA_SYNC_RUN_MANAGER_SCHEDULES", "true")).strip().lower() not in {"0", "false", "no"}:
             try:
-                from ..tools.managers import data_sync_manager as data_sync_manager_mod
+                from . import market_data_sync
 
-                data_sync_manager_mod._sync_data_sync_support_overrides()
-                manager_schedule_result = await data_sync_manager_mod._run_due_schedules(
+                manager_schedule_result = await market_data_sync.run_due_schedules(
                     db,
                     force=False,
                     limit=max(1, int(os.getenv("DATA_SYNC_MANAGER_SCHEDULE_LIMIT", "4") or 4)),
@@ -350,7 +349,7 @@ class DataSyncScheduler:
                         or "market_temperature_snapshot_cache"
                     ).strip()
                     if runtime_task_types:
-                        runtime_warmup_result = await data_sync_manager_mod.run_runtime_data_warmup(
+                        runtime_warmup_result = await market_data_sync.run_runtime_data_warmup(
                             task_type=runtime_task_types,
                             force=False,
                             limit=max(1, int(os.getenv("DATA_SYNC_RUNTIME_WARMUP_LIMIT", "4") or 4)),
