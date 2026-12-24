@@ -35,7 +35,6 @@ import asyncio
 import io
 import json
 import os
-import sqlite3
 import subprocess
 import logging
 import sys
@@ -49,11 +48,11 @@ SCRIPTS_DIR = ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _integration_paths import default_sqlite_path, ensure_runtime_dirs, project_path, runtime_path  # noqa: E402
+from _integration_paths import default_sqlite_path, project_path, runtime_path  # noqa: E402
+from diagnostics._readonly import open_readonly  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
-ensure_runtime_dirs()
 DB_PATH = default_sqlite_path()
 
 
@@ -163,7 +162,7 @@ def cmd_status(args: argparse.Namespace) -> int:
             marker = " ← P0 ON"
         elif key == "INCUBATION_FACTORY_PAPER_INTAKE_ENABLED" and val == "1":
             marker = " ← P1 ON"
-        elif key == "STRATEGY_LLM_MAX_CONCURRENCY" and val and int(val) >= 5:
+        elif key == "STRATEGY_LLM_MAX_CONCURRENCY" and val.isdecimal() and int(val) >= 5:
             marker = " ← 已加速"
         print(f"  {label:<30} {key} = {val!r}{marker}")
 
@@ -172,99 +171,99 @@ def cmd_status(args: argparse.Namespace) -> int:
         print(f"\n[2] DB 状态: ❌ 数据库不存在 ({DB_PATH})")
         return 1
 
-    con = sqlite3.connect(str(DB_PATH))
-    cur = con.cursor()
+    with open_readonly(DB_PATH) as con:
+        cur = con.cursor()
 
-    # 2.1 strategies
-    print("\n[2] strategies 表 status 分布")
-    print("-" * 70)
-    cur.execute("SELECT status, COUNT(*) FROM strategies GROUP BY status ORDER BY COUNT(*) DESC")
-    for status, cnt in cur.fetchall():
-        print(f"  {status!r:<25} {cnt}")
+        # 2.1 strategies
+        print("\n[2] strategies 表 status 分布")
+        print("-" * 70)
+        cur.execute("SELECT status, COUNT(*) FROM strategies GROUP BY status ORDER BY COUNT(*) DESC")
+        for status, cnt in cur.fetchall():
+            print(f"  {status!r:<25} {cnt}")
 
-    # 2.2 strategy_incubation_accounts
-    print("\n[3] 孵化账户(stage 分布)")
-    print("-" * 70)
-    try:
-        cur.execute(
-            "SELECT stage, COUNT(*) FROM strategy_incubation_accounts "
-            "WHERE status='active' GROUP BY stage ORDER BY stage"
-        )
-        rows = cur.fetchall()
-        if not rows:
-            print("  (无 active 账户)")
-        else:
-            for stage, cnt in rows:
-                marker = ""
-                if stage == "paper":
-                    marker = " ← P0 解封产物 ★"
-                elif stage == "warmup":
-                    marker = " ← 热身阶段(可能含已升级 paper)"
-                elif stage == "candidate":
-                    marker = " ← 正式候选"
-                elif stage == "listed":
-                    marker = " ← 已上线"
-                print(f"  stage='{stage}'    count={cnt}{marker}")
-    except Exception as exc:
-        print(f"  错误: {exc}")
-
-    # 2.3 quality_reports lane
-    print("\n[4] quality_reports submission_lane 分布(P0 触发证据)")
-    print("-" * 70)
-    cur.execute("SELECT id, summary FROM strategy_quality_reports ORDER BY id")
-    lanes: Counter = Counter()
-    for rid, sj in cur.fetchall():
+        # 2.2 strategy_incubation_accounts
+        print("\n[3] 孵化账户(stage 分布)")
+        print("-" * 70)
         try:
-            sm = json.loads(sj) if sj else {}
-        except Exception as _swallowed:
-            logger.warning("scripts/ops/run_dev_v1_ops.py:212: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-            continue
-        lane = str(sm.get("submission_lane") or "")
-        lanes[lane] += 1
-    for lane, cnt in lanes.most_common():
-        marker = ""
-        if lane == "observe_incubation":
-            marker = " ★ P0 路径"
-        elif lane == "deferred_submission":
-            marker = " ← 老逻辑 D 级"
-        print(f"  {lane!r:<30} {cnt}{marker}")
+            cur.execute(
+                "SELECT stage, COUNT(*) FROM strategy_incubation_accounts "
+                "WHERE status='active' GROUP BY stage ORDER BY stage"
+            )
+            rows = cur.fetchall()
+            if not rows:
+                print("  (无 active 账户)")
+            else:
+                for stage, cnt in rows:
+                    marker = ""
+                    if stage == "paper":
+                        marker = " ← P0 解封产物 ★"
+                    elif stage == "warmup":
+                        marker = " ← 热身阶段(可能含已升级 paper)"
+                    elif stage == "candidate":
+                        marker = " ← 正式候选"
+                    elif stage == "listed":
+                        marker = " ← 已上线"
+                    print(f"  stage='{stage}'    count={cnt}{marker}")
+        except Exception as exc:
+            print(f"  错误: {exc}")
 
-    # 2.4 P1 事件
-    print("\n[5] strategy_domain_events 中 incubation* 事件(P1 触发证据)")
-    print("-" * 70)
-    try:
-        cur.execute(
-            "SELECT event_type, COUNT(*) FROM strategy_domain_events "
-            "WHERE event_type LIKE 'incubation%' GROUP BY event_type "
-            "ORDER BY COUNT(*) DESC"
-        )
-        for etype, cnt in cur.fetchall():
+        # 2.3 quality_reports lane
+        print("\n[4] quality_reports submission_lane 分布(P0 触发证据)")
+        print("-" * 70)
+        cur.execute("SELECT id, summary FROM strategy_quality_reports ORDER BY id")
+        lanes: Counter = Counter()
+        for rid, sj in cur.fetchall():
+            try:
+                sm = json.loads(sj) if sj else {}
+                if not isinstance(sm, dict):
+                    raise ValueError("expected JSON object in quality report")
+            except Exception as _swallowed:
+                logger.warning("scripts/ops/run_dev_v1_ops.py:212: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                continue
+            lane = str(sm.get("submission_lane") or "")
+            lanes[lane] += 1
+        for lane, cnt in lanes.most_common():
             marker = ""
-            if etype == "incubation_factory.paper_observation_recognized":
-                marker = " ★ P1 路径"
-            print(f"  {etype:<70} {cnt}{marker}")
-    except Exception as exc:
-        print(f"  错误: {exc}")
+            if lane == "observe_incubation":
+                marker = " ★ P0 路径"
+            elif lane == "deferred_submission":
+                marker = " ← 老逻辑 D 级"
+            print(f"  {lane!r:<30} {cnt}{marker}")
 
-    # 2.5 备份文件
-    print("\n[6] 备份文件")
-    print("-" * 70)
-    for bak in [".env.pre_dev_v1.bak", ".env.pre_density_boost.bak"]:
-        p = ROOT / bak
-        if p.exists():
-            size_kb = p.stat().st_size / 1024
-            print(f"  ✅ {bak}  ({size_kb:.1f} KB)")
+        # 2.4 P1 事件
+        print("\n[5] strategy_domain_events 中 incubation* 事件(P1 触发证据)")
+        print("-" * 70)
+        try:
+            cur.execute(
+                "SELECT event_type, COUNT(*) FROM strategy_domain_events "
+                "WHERE event_type LIKE 'incubation%' GROUP BY event_type "
+                "ORDER BY COUNT(*) DESC"
+            )
+            for etype, cnt in cur.fetchall():
+                marker = ""
+                if etype == "incubation_factory.paper_observation_recognized":
+                    marker = " ★ P1 路径"
+                print(f"  {etype:<70} {cnt}{marker}")
+        except Exception as exc:
+            print(f"  错误: {exc}")
+
+        # 2.5 备份文件
+        print("\n[6] 备份文件")
+        print("-" * 70)
+        for bak in [".env.pre_dev_v1.bak", ".env.pre_density_boost.bak"]:
+            p = ROOT / bak
+            if p.exists():
+                size_kb = p.stat().st_size / 1024
+                print(f"  ✅ {bak}  ({size_kb:.1f} KB)")
+            else:
+                print(f"  ⚠️ {bak}  (不存在)")
+
+        db_bak = runtime_path("data", "db", "akshare_mcp.pre_dev_v1.bak")
+        if db_bak.exists():
+            size_gb = db_bak.stat().st_size / 1024 / 1024 / 1024
+            print(f"  ✅ {db_bak}  ({size_gb:.2f} GB)")
         else:
-            print(f"  ⚠️ {bak}  (不存在)")
-
-    db_bak = runtime_path("data", "db", "akshare_mcp.pre_dev_v1.bak")
-    if db_bak.exists():
-        size_gb = db_bak.stat().st_size / 1024 / 1024 / 1024
-        print(f"  ✅ {db_bak}  ({size_gb:.2f} GB)")
-    else:
-        print(f"  ⚠️ {db_bak}  (不存在)")
-
-    con.close()
+            print(f"  ⚠️ {db_bak}  (不存在)")
     print("\n" + "═" * 70)
     return 0
 
@@ -479,20 +478,19 @@ async def _intake_async(timeout: int) -> int:
     print(f"  paper_intake_batch_limit: {paper_intake_batch_limit()}")
 
     # pre 快照
-    con = sqlite3.connect(str(DB_PATH))
-    cur = con.cursor()
-    cur.execute(
-        "SELECT COUNT(*) FROM strategy_incubation_accounts WHERE status='active' AND stage='paper'"
-    )
-    pre_paper = cur.fetchone()[0]
-    cur.execute(
-        "SELECT COUNT(*) FROM strategy_domain_events "
-        "WHERE event_type='incubation_factory.paper_observation_recognized'"
-    )
-    pre_event = cur.fetchone()[0]
-    cur.execute("SELECT MAX(id) FROM strategy_domain_events")
-    pre_max_eid = cur.fetchone()[0] or 0
-    con.close()
+    with open_readonly(DB_PATH) as con:
+        cur = con.cursor()
+        cur.execute(
+            "SELECT COUNT(*) FROM strategy_incubation_accounts WHERE status='active' AND stage='paper'"
+        )
+        pre_paper = cur.fetchone()[0]
+        cur.execute(
+            "SELECT COUNT(*) FROM strategy_domain_events "
+            "WHERE event_type='incubation_factory.paper_observation_recognized'"
+        )
+        pre_event = cur.fetchone()[0]
+        cur.execute("SELECT MAX(id) FROM strategy_domain_events")
+        pre_max_eid = cur.fetchone()[0] or 0
 
     print("\n[2] Pre snapshot")
     print(f"  paper accounts:                                    {pre_paper}")
@@ -536,41 +534,40 @@ async def _intake_async(timeout: int) -> int:
         return 3
 
     # post 快照
-    con = sqlite3.connect(str(DB_PATH))
-    cur = con.cursor()
-    cur.execute(
-        "SELECT COUNT(*) FROM strategy_incubation_accounts WHERE status='active' AND stage='paper'"
-    )
-    post_paper = cur.fetchone()[0]
-    cur.execute(
-        "SELECT COUNT(*) FROM strategy_domain_events "
-        "WHERE event_type='incubation_factory.paper_observation_recognized'"
-    )
-    post_event = cur.fetchone()[0]
-
-    print("\n[5] Post snapshot Δ")
-    print(f"  paper accounts:                                  {pre_paper} → {post_paper} (Δ {post_paper - pre_paper:+d})")
-    print(f"  paper_observation_recognized 事件:               {pre_event} → {post_event} (Δ {post_event - pre_event:+d})")
-
-    # 新事件明细
-    if post_event > pre_event:
+    with open_readonly(DB_PATH) as con:
+        cur = con.cursor()
         cur.execute(
-            "SELECT id, strategy_id, payload, created_at FROM strategy_domain_events "
-            "WHERE event_type='incubation_factory.paper_observation_recognized' AND id > ? "
-            "ORDER BY id",
-            (pre_max_eid,)
+            "SELECT COUNT(*) FROM strategy_incubation_accounts WHERE status='active' AND stage='paper'"
         )
-        print("\n  ★ 新增 paper_observation_recognized 事件:")
-        for eid, sid, pl_json, ts in cur.fetchall():
-            print(f"    event {eid} | strategy={sid} | {ts}")
-            try:
-                pl = json.loads(pl_json) if pl_json else {}
-                for k, v in pl.items():
-                    print(f"           {k}: {v}")
-            except Exception as _swallowed:
-                logger.warning("scripts/ops/run_dev_v1_ops.py:538: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-                pass
-    con.close()
+        post_paper = cur.fetchone()[0]
+        cur.execute(
+            "SELECT COUNT(*) FROM strategy_domain_events "
+            "WHERE event_type='incubation_factory.paper_observation_recognized'"
+        )
+        post_event = cur.fetchone()[0]
+
+        print("\n[5] Post snapshot Δ")
+        print(f"  paper accounts:                                  {pre_paper} → {post_paper} (Δ {post_paper - pre_paper:+d})")
+        print(f"  paper_observation_recognized 事件:               {pre_event} → {post_event} (Δ {post_event - pre_event:+d})")
+
+        # 新事件明细
+        if post_event > pre_event:
+            cur.execute(
+                "SELECT id, strategy_id, payload, created_at FROM strategy_domain_events "
+                "WHERE event_type='incubation_factory.paper_observation_recognized' AND id > ? "
+                "ORDER BY id",
+                (pre_max_eid,)
+            )
+            print("\n  ★ 新增 paper_observation_recognized 事件:")
+            for eid, sid, pl_json, ts in cur.fetchall():
+                print(f"    event {eid} | strategy={sid} | {ts}")
+                try:
+                    pl = json.loads(pl_json) if pl_json else {}
+                    for k, v in pl.items():
+                        print(f"           {k}: {v}")
+                except Exception as _swallowed:
+                    logger.warning("scripts/ops/run_dev_v1_ops.py:538: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    pass
 
     delta = post_event - pre_event
     if delta > 0:

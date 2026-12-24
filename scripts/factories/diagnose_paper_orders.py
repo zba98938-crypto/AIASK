@@ -1,96 +1,38 @@
 #!/usr/bin/env python3
-"""
-检查 paper_orders 表状态
-"""
-import sqlite3
-from pathlib import Path
+"""Check order links and candidate coverage, without assuming every order has a strategy."""
 
-from _paths import DB_PATH
+from _paths import DB_PATH, open_readonly
+from diagnostics._strategy_snapshot import percentage, strategy_rows
+
 
 def main():
-    conn = sqlite3.connect(str(DB_PATH))
+    with open_readonly(DB_PATH) as db:
+        columns = {r[1] for r in db.execute("PRAGMA table_info(paper_orders)")}
+        if not columns:
+            print("paper_orders 表不存在")
+            return
+        total = db.execute("SELECT COUNT(*) FROM paper_orders").fetchone()[0]
+        print(f"[总记录数] {total:,}")
+        if not {"strategy_id", "signal_id"}.issubset(columns):
+            print("缺少 strategy_id 或 signal_id 列，关联覆盖率未知")
+            return
+        linked, strategies = db.execute("""
+            SELECT COUNT(*), COUNT(DISTINCT strategy_id) FROM paper_orders WHERE trim(signal_id) <> ''
+        """).fetchone()
+        print(f"[有 signal_id] {linked:,} ({percentage(linked, total)})")
+        print(f"[有 signal_id 的策略数] {strategies:,}")
+        code = "code" if "code" in columns else "stock_code"
+        for row in db.execute(
+            f"SELECT id, strategy_id, signal_id, {code}, direction, status FROM paper_orders ORDER BY id LIMIT 3"
+        ):
+            print("  " + " | ".join(str(value) if value is not None else "(NULL)" for value in row))
+        candidates = db.execute(f"""
+            SELECT COUNT(DISTINCT po.strategy_id) FROM paper_orders po
+            JOIN ({strategy_rows(db)}) s ON s.id = po.strategy_id
+            WHERE trim(po.signal_id) <> '' AND s.recorded_lane = 'observe_incubation'
+        """).fetchone()[0]
+        print(f"observe + 有 signal_id 的 orders: {candidates:,} 个策略")
 
-    print("=" * 80)
-    print("Paper Orders 诊断")
-    print("=" * 80)
 
-    # 1. 检查表是否存在
-    cursor = conn.execute("""
-        SELECT name FROM sqlite_master
-        WHERE type='table' AND name='paper_orders'
-    """)
-    if not cursor.fetchone():
-        print("\n❌ paper_orders 表不存在！")
-        conn.close()
-        return
-
-    print("\n✅ paper_orders 表存在")
-
-    # 2. 总记录数
-    cursor = conn.execute("SELECT COUNT(*) FROM paper_orders")
-    total = cursor.fetchone()[0]
-    print(f"\n[总记录数] {total:,}")
-
-    if total == 0:
-        print("❌ paper_orders 表为空！这是 Phase 3e 失败的原因。")
-        conn.close()
-        return
-
-    # 3. 有 signal_id 的记录
-    cursor = conn.execute("""
-        SELECT COUNT(*) FROM paper_orders
-        WHERE signal_id IS NOT NULL AND signal_id != ''
-    """)
-    with_signal = cursor.fetchone()[0]
-    print(f"[有 signal_id] {with_signal:,} ({with_signal/total*100:.1f}%)")
-
-    if with_signal == 0:
-        print("❌ 所有 orders 都没有 signal_id！这是 Phase 3e 失败的原因。")
-
-    # 4. 策略分布
-    cursor = conn.execute("""
-        SELECT COUNT(DISTINCT strategy_id) FROM paper_orders
-        WHERE signal_id IS NOT NULL AND signal_id != ''
-    """)
-    strategies_with_signal = cursor.fetchone()[0]
-    print(f"[有 signal_id 的策略数] {strategies_with_signal:,}")
-
-    # 5. 示例数据
-    print(f"\n[示例 paper_orders (前 3 条)]")
-    cursor = conn.execute("""
-        SELECT id, strategy_id, signal_id, stock_code, direction, status
-        FROM paper_orders
-        LIMIT 3
-    """)
-    for row in cursor:
-        print(f"  {row[0][:20]}... | {row[1][:20]}... | signal: {row[2] or '(NULL)'} | {row[3]} | {row[4]} | {row[5]}")
-
-    # 6. Phase 3e 的候选集大小
-    print(f"\n[Phase 3e 理论候选集]")
-    cursor = conn.execute("""
-        SELECT COUNT(DISTINCT po.strategy_id)
-        FROM paper_orders po
-        WHERE po.signal_id IS NOT NULL
-        AND po.signal_id != ''
-        AND po.strategy_id IN (
-            SELECT strategy_id FROM strategies
-            WHERE incubating = 'observe_incubation'
-        )
-    """)
-    candidates = cursor.fetchone()[0]
-    print(f"  observe + 有 signal_id 的 orders: {candidates:,} 个策略")
-
-    if candidates == 0:
-        print("❌ 没有候选策略可以回填！")
-        print("   原因：observe 策略的 orders 都没有 signal_id")
-    else:
-        print(f"✅ 理论上应该回填 {candidates} 个策略")
-
-    conn.close()
-
-    print("\n" + "=" * 80)
-    print("诊断完成")
-    print("=" * 80)
-
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

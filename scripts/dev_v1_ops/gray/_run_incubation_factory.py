@@ -13,18 +13,17 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import sqlite3
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from collections import Counter
 import logging
 
 logger = logging.getLogger(__name__)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _integration_paths import aiask_root, default_sqlite_path
+from diagnostics._readonly import open_readonly  # noqa: E402
 
 ROOT = aiask_root()
 DB = str(default_sqlite_path())
@@ -46,29 +45,27 @@ sys.path.insert(0, str(ROOT / "packages" / "aiask-quant-core" / "src"))
 
 
 def db_paper_snapshot() -> dict:
-    con = sqlite3.connect(DB)
-    cur = con.cursor()
-    snap = {}
-    cur.execute(
-        "SELECT account_id, strategy_id, stage, status, bound_at "
-        "FROM strategy_incubation_accounts WHERE status='active' AND stage='paper'"
-    )
-    snap["paper_accounts"] = [
-        {"account_id": r[0], "strategy_id": r[1], "stage": r[2], "status": r[3], "bound_at": r[4]}
-        for r in cur.fetchall()
-    ]
-    snap["paper_count"] = len(snap["paper_accounts"])
+    with open_readonly(DB) as con:
+        cur = con.cursor()
+        snap = {}
+        cur.execute(
+            "SELECT account_id, strategy_id, stage, status, bound_at "
+            "FROM strategy_incubation_accounts WHERE status='active' AND stage='paper'"
+        )
+        snap["paper_accounts"] = [
+            {"account_id": r[0], "strategy_id": r[1], "stage": r[2], "status": r[3], "bound_at": r[4]}
+            for r in cur.fetchall()
+        ]
+        snap["paper_count"] = len(snap["paper_accounts"])
 
-    cur.execute(
-        "SELECT event_type, COUNT(*) FROM strategy_domain_events "
-        "WHERE event_type LIKE 'incubation%' GROUP BY event_type"
-    )
-    snap["events"] = dict(cur.fetchall())
+        cur.execute(
+            "SELECT event_type, COUNT(*) FROM strategy_domain_events "
+            "WHERE event_type LIKE 'incubation%' GROUP BY event_type"
+        )
+        snap["events"] = dict(cur.fetchall())
 
-    cur.execute("SELECT MAX(id) FROM strategy_domain_events")
-    snap["max_event_id"] = cur.fetchone()[0] or 0
-
-    con.close()
+        cur.execute("SELECT MAX(id) FROM strategy_domain_events")
+        snap["max_event_id"] = cur.fetchone()[0] or 0
     return snap
 
 
@@ -169,27 +166,26 @@ async def main():
 
     # === 新事件明细 ===
     if post["max_event_id"] > pre["max_event_id"]:
-        con = sqlite3.connect(DB)
-        cur = con.cursor()
-        cur.execute(
-            "SELECT id, event_type, strategy_id, payload, created_at "
-            "FROM strategy_domain_events WHERE id > ? ORDER BY id",
-            (pre["max_event_id"],)
-        )
-        print(f"\n  新事件 ({post['max_event_id'] - pre['max_event_id']} 条):")
-        for eid, etype, sid, pl_json, ts in cur.fetchall():
-            marker = " ★★★" if "paper_observation_recognized" in etype else ""
-            print(f"    {eid} | {etype} | sid={sid} | {ts}{marker}")
-            if marker:
-                # 详细 payload
-                try:
-                    pl = json.loads(pl_json) if pl_json else {}
-                    for k, v in pl.items():
-                        print(f"         payload.{k}: {v}")
-                except Exception as _swallowed:
-                    logger.warning("scripts/dev_v1_ops/gray/_run_incubation_factory.py:201: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-                    pass
-        con.close()
+        with open_readonly(DB) as con:
+            cur = con.cursor()
+            cur.execute(
+                "SELECT id, event_type, strategy_id, payload, created_at "
+                "FROM strategy_domain_events WHERE id > ? ORDER BY id",
+                (pre["max_event_id"],)
+            )
+            print(f"\n  新事件 ({post['max_event_id'] - pre['max_event_id']} 条):")
+            for eid, etype, sid, pl_json, ts in cur.fetchall():
+                marker = " ★★★" if "paper_observation_recognized" in etype else ""
+                print(f"    {eid} | {etype} | sid={sid} | {ts}{marker}")
+                if marker:
+                    # 详细 payload
+                    try:
+                        pl = json.loads(pl_json) if pl_json else {}
+                        for k, v in pl.items():
+                            print(f"         payload.{k}: {v}")
+                    except Exception as _swallowed:
+                        logger.warning("scripts/dev_v1_ops/gray/_run_incubation_factory.py:201: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        pass
 
     # === 总判定 ===
     p1_recognized_delta = post["events"].get("incubation_factory.paper_observation_recognized", 0) - \

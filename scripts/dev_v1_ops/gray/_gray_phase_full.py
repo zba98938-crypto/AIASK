@@ -22,8 +22,6 @@
 from __future__ import annotations
 
 import json
-import os
-import sqlite3
 import subprocess
 import sys
 import time
@@ -35,7 +33,8 @@ import logging
 logger = logging.getLogger(__name__)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from _integration_paths import aiask_root, default_sqlite_path, runtime_home
+from _integration_paths import aiask_root, default_sqlite_path, project_path, runtime_path
+from diagnostics._readonly import open_readonly  # noqa: E402
 
 ROOT = aiask_root()
 DB = str(default_sqlite_path())
@@ -44,104 +43,102 @@ MAX_CYCLES = 5  # 最多跑 5 个 cycle
 CYCLE_TIMEOUT_SEC = 15 * 60  # 单 cycle 超时 15 分钟
 RED_LINE_R2 = 200  # paper 账户增量上限
 
-LOG_DIR = runtime_home() / "logs" / "dev_v1_ops" / "_gray_full_logs"
+LOG_DIR = runtime_path("logs", "dev_v1_ops", "_gray_full_logs")
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def db_snapshot() -> dict:
     """对 DB 当前状态做快照."""
-    con = sqlite3.connect(DB)
-    cur = con.cursor()
-    snap = {}
-    cur.execute("SELECT COUNT(*) FROM strategy_quality_reports")
-    snap["quality_reports_total"] = cur.fetchone()[0]
-    cur.execute("SELECT MAX(id) FROM strategy_quality_reports")
-    snap["max_qr_id"] = cur.fetchone()[0] or 0
+    with open_readonly(DB) as con:
+        cur = con.cursor()
+        snap = {}
+        cur.execute("SELECT COUNT(*) FROM strategy_quality_reports")
+        snap["quality_reports_total"] = cur.fetchone()[0]
+        cur.execute("SELECT MAX(id) FROM strategy_quality_reports")
+        snap["max_qr_id"] = cur.fetchone()[0] or 0
 
-    cur.execute("PRAGMA table_info(strategy_incubation_accounts)")
-    has_acc = bool(cur.fetchall())
-    if has_acc:
-        cur.execute("SELECT stage, COUNT(*) FROM strategy_incubation_accounts WHERE status='active' GROUP BY stage")
-        snap["account_stages"] = dict(cur.fetchall())
-        cur.execute("SELECT COUNT(*) FROM strategy_incubation_accounts WHERE status='active' AND stage='paper'")
-        snap["paper_accounts"] = cur.fetchone()[0]
-    else:
-        snap["account_stages"] = {}
-        snap["paper_accounts"] = 0
-
-    # P1 事件:incubation_factory.paper_observation_recognized
-    try:
-        cur.execute("PRAGMA table_info(strategy_domain_events)")
-        if cur.fetchall():
-            cur.execute(
-                "SELECT COUNT(*) FROM strategy_domain_events WHERE event_type='incubation_factory.paper_observation_recognized'"
-            )
-            snap["p1_recognized_events"] = cur.fetchone()[0]
+        cur.execute("PRAGMA table_info(strategy_incubation_accounts)")
+        has_acc = bool(cur.fetchall())
+        if has_acc:
+            cur.execute("SELECT stage, COUNT(*) FROM strategy_incubation_accounts WHERE status='active' GROUP BY stage")
+            snap["account_stages"] = dict(cur.fetchall())
+            cur.execute("SELECT COUNT(*) FROM strategy_incubation_accounts WHERE status='active' AND stage='paper'")
+            snap["paper_accounts"] = cur.fetchone()[0]
         else:
-            snap["p1_recognized_events"] = 0
-    except Exception:
-        snap["p1_recognized_events"] = 0
+            snap["account_stages"] = {}
+            snap["paper_accounts"] = 0
 
-    con.close()
+        # P1 事件:incubation_factory.paper_observation_recognized
+        try:
+            cur.execute("PRAGMA table_info(strategy_domain_events)")
+            if cur.fetchall():
+                cur.execute(
+                    "SELECT COUNT(*) FROM strategy_domain_events WHERE event_type='incubation_factory.paper_observation_recognized'"
+                )
+                snap["p1_recognized_events"] = cur.fetchone()[0]
+            else:
+                snap["p1_recognized_events"] = 0
+        except Exception:
+            snap["p1_recognized_events"] = 0
     return snap
 
 
 def analyze_new_reports(prev_max_id: int) -> dict:
     """分析本 cycle 新增的 quality_reports."""
-    con = sqlite3.connect(DB)
-    cur = con.cursor()
-    cur.execute(
-        "SELECT id, strategy_id, summary FROM strategy_quality_reports WHERE id > ? ORDER BY id",
-        (prev_max_id,)
-    )
-    rows = cur.fetchall()
+    with open_readonly(DB) as con:
+        cur = con.cursor()
+        cur.execute(
+            "SELECT id, strategy_id, summary FROM strategy_quality_reports WHERE id > ? ORDER BY id",
+            (prev_max_id,)
+        )
+        rows = cur.fetchall()
 
-    stats = {
-        "new_count": len(rows),
-        "lanes": Counter(),
-        "grades": Counter(),
-        "gate_b": Counter(),
-        "observe_incubation_count": 0,
-        "d_grade_observe_count": 0,
-        "v5_pr1_inject_status": Counter(),
-        "v5_pr1_dsr_nonnull": 0,
-    }
+        stats = {
+            "new_count": len(rows),
+            "lanes": Counter(),
+            "grades": Counter(),
+            "gate_b": Counter(),
+            "observe_incubation_count": 0,
+            "d_grade_observe_count": 0,
+            "v5_pr1_inject_status": Counter(),
+            "v5_pr1_dsr_nonnull": 0,
+        }
 
-    for rid, sid, sj in rows:
-        try:
-            sm = json.loads(sj) if sj else {}
-        except Exception as _swallowed:
-            logger.warning("scripts/dev_v1_ops/gray/_gray_phase_full.py:125: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-            continue
-        lane = str(sm.get("submission_lane") or "")
-        grade = str(sm.get("validation_grade") or "")
-        gb_dec = str((sm.get("gate_b") or {}).get("decision") or "")
-        bootstrap_reason = str(sm.get("runtime_bootstrap_reason") or "")
+        for rid, sid, sj in rows:
+            try:
+                sm = json.loads(sj) if sj else {}
+                if not isinstance(sm, dict):
+                    raise ValueError("expected JSON object in quality report")
+            except Exception as _swallowed:
+                logger.warning("scripts/dev_v1_ops/gray/_gray_phase_full.py:125: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                continue
+            lane = str(sm.get("submission_lane") or "")
+            grade = str(sm.get("validation_grade") or "")
+            gb_dec = str((sm.get("gate_b") or {}).get("decision") or "")
+            bootstrap_reason = str(sm.get("runtime_bootstrap_reason") or "")
 
-        stats["lanes"][lane] += 1
-        stats["grades"][grade] += 1
-        stats["gate_b"][gb_dec] += 1
+            stats["lanes"][lane] += 1
+            stats["grades"][grade] += 1
+            stats["gate_b"][gb_dec] += 1
 
-        if lane == "observe_incubation":
-            stats["observe_incubation_count"] += 1
-        if "d_grade_observe" in bootstrap_reason:
-            stats["d_grade_observe_count"] += 1
+            if lane == "observe_incubation":
+                stats["observe_incubation_count"] += 1
+            if "d_grade_observe" in bootstrap_reason:
+                stats["d_grade_observe_count"] += 1
 
-        # V5-PR-1 字段
-        inj_st = sm.get("multiple_testing_inject_status")
-        if inj_st:
-            stats["v5_pr1_inject_status"][str(inj_st)] += 1
-        if sm.get("deflated_sharpe_ratio") is not None:
-            stats["v5_pr1_dsr_nonnull"] += 1
-
-    con.close()
+            # V5-PR-1 字段
+            inj_st = sm.get("multiple_testing_inject_status")
+            if inj_st:
+                stats["v5_pr1_inject_status"][str(inj_st)] += 1
+            if sm.get("deflated_sharpe_ratio") is not None:
+                stats["v5_pr1_dsr_nonnull"] += 1
     return stats
 
 
 def run_one_cycle(idx: int) -> dict:
     """执行 1 个 cycle,返回结果."""
-    log_file = LOG_DIR / f"cycle_{idx}.log"
-    err_file = LOG_DIR / f"cycle_{idx}.err.log"
+    log_file = project_path(LOG_DIR / f"cycle_{idx}.log")
+    err_file = project_path(LOG_DIR / f"cycle_{idx}.err.log")
 
     print(f"\n[cycle-{idx}] === 启动 ===", flush=True)
     print(f"[cycle-{idx}] 时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", flush=True)

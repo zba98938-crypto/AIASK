@@ -45,6 +45,11 @@ from ..contracts.candidate_contract import (
 from .param_perturbation_study import run_parameter_perturbation_study
 from .oos_replay import replay_frozen_holdout
 from .runtime import get_strategy_factory_package as _runtime_get_strategy_factory_package
+from .backtest_report import (
+    compact_backtest_metric_payload,
+    compact_small_mapping,
+    summarize_numeric_series,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -197,111 +202,9 @@ def _apply_preferred_code_order(codes: list[str], preferred: list[str]) -> list[
     return ordered
 
 
-def _summarize_numeric_series(values: Any) -> dict[str, Any]:
-    if not isinstance(values, (list, tuple)):
-        return {}
-    numeric: list[float] = []
-    for item in values:
-        try:
-            numeric.append(float(item))
-        except (TypeError, ValueError) as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/application/backtest_filter.py:192: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-            continue
-    if not numeric:
-        return {"points": len(list(values or []))} if values else {}
-    return {
-        "points": len(list(values)),
-        "first": round(float(numeric[0]), 6),
-        "last": round(float(numeric[-1]), 6),
-        "min": round(float(min(numeric)), 6),
-        "max": round(float(max(numeric)), 6),
-    }
-
-
-def _compact_small_mapping(value: Any, *, limit: int = 24) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        return {}
-    compact: dict[str, Any] = {}
-    for key, item in list(value.items())[:limit]:
-        if item in (None, "", [], {}):
-            continue
-        if isinstance(item, (str, int, float, bool)):
-            compact[str(key)] = item
-            continue
-        if isinstance(item, dict):
-            nested = {
-                str(nested_key): nested_value
-                for nested_key, nested_value in list(item.items())[:8]
-                if isinstance(nested_value, (str, int, float, bool)) or nested_value is None
-            }
-            if nested:
-                compact[str(key)] = nested
-            else:
-                compact[f"{key}_summary"] = {
-                    "node_type": "dict",
-                    "key_count": len(item),
-                    "keys": [str(nested_key) for nested_key in list(item.keys())[:12]],
-                }
-            continue
-        if isinstance(item, list):
-            if item and all(isinstance(entry, (str, int, float, bool)) or entry is None for entry in item[:16]):
-                compact[str(key)] = list(item[:16])
-            compact[f"{key}_count"] = len(item)
-            continue
-    if len(value) > limit:
-        compact["truncated_key_count"] = len(value) - limit
-    return compact
-
-
-def _compact_backtest_metric_payload(metric: Optional[dict[str, Any]]) -> dict[str, Any]:
-    payload = dict(metric or {})
-    compact: dict[str, Any] = {}
-    for key, value in payload.items():
-        if key in {
-            "equity_curve",
-            "cash_curve",
-            "gross_exposure_curve",
-            "net_exposure_curve",
-            "trades",
-            "fills",
-            "round_trip_positions",
-            "component_metrics",
-            "metrics",
-            "event_window_metrics",
-            "raw_events",
-            "samples",
-            "positions",
-            "orders",
-        }:
-            continue
-        if key == "target_layer_oos_return" and value is None:
-            compact[key] = None
-            continue
-        if key == "backtest_assumptions" and isinstance(value, dict):
-            # This is the engine's bounded execution contract, consumed by risk
-            # replay and admission. A display preview must not drop its rules
-            # or explicitly missing inputs.
-            compact[key] = deepcopy(value)
-            continue
-        if value in (None, "", [], {}):
-            continue
-        if isinstance(value, dict):
-            nested = _compact_small_mapping(value)
-            if nested:
-                compact[key] = nested
-            continue
-        if isinstance(value, list):
-            if value and all(isinstance(item, (str, int, float, bool)) or item is None for item in value):
-                compact[key] = list(value)[:16]
-            compact[f"{key}_count"] = len(value)
-            continue
-        compact[key] = value
-
-    for curve_key in ("equity_curve", "cash_curve", "gross_exposure_curve", "net_exposure_curve"):
-        summary = _summarize_numeric_series(payload.get(curve_key))
-        if summary:
-            compact[f"{curve_key}_summary"] = summary
-    return compact
+_summarize_numeric_series = summarize_numeric_series
+_compact_small_mapping = compact_small_mapping
+_compact_backtest_metric_payload = compact_backtest_metric_payload
 
 
 def build_target_quality_gate_summary(

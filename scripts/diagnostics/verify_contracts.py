@@ -1,0 +1,9 @@
+"""Report contract field coverage for the observe lane."""
+
+from diagnostics._readonly import open_readonly
+from diagnostics._strategy_snapshot import show_contract_coverage
+
+if __name__ == "__main__":
+    print("契约字段覆盖率（只统计非空字段，门禁结果以执行审计为准）")
+    with open_readonly() as db:
+        show_contract_coverage(db)

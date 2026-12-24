@@ -2,13 +2,14 @@
 """
 四工厂启动前置条件检查
 
-检查是否满足运行四工厂的所有条件
+只核对静态结构、文件和数据概况。
 """
-import sqlite3
-from pathlib import Path
+
 import sys
 
-from _paths import DB_PATH
+from _paths import DB_PATH, SCRIPTS_DIR, open_readonly, runtime_path
+from diagnostics._strategy_snapshot import show_lanes
+
 
 def check_database():
     """检查数据库状态"""
@@ -19,42 +20,29 @@ def check_database():
         print("  ❌ 数据库不存在")
         return False
 
-    conn = sqlite3.connect(str(DB_PATH))
-
-    # 检查 incubating 列
-    cursor = conn.execute("PRAGMA table_info(strategies)")
-    cols = {row[1] for row in cursor}
-
-    if 'incubating' not in cols:
-        print("  ❌ strategies 表缺少 incubating 列")
-        print("     需要先运行 Schema 迁移")
-        conn.close()
-        return False
-
-    print("  ✅ 数据库结构正常")
-
-    # 检查策略数量
-    cursor = conn.execute("SELECT COUNT(*) FROM strategies WHERE incubating = 'observe_incubation'")
-    observe_count = cursor.fetchone()[0]
-
-    print(f"  ✅ observe_incubation 策略: {observe_count}")
-
-    conn.close()
+    with open_readonly(DB_PATH) as db:
+        cols = {row[1] for row in db.execute("PRAGMA table_info(strategies)")}
+        if not {"status", "id"} <= cols or not cols.intersection({"params", "incubating"}):
+            print("  无法读取策略状态与通道字段")
+            return False
+        show_lanes(db)
     return True
+
 
 def check_quality_session():
     """检查是否有 Quality Session 正在运行"""
     print("\n[2] Quality Session 检查")
     print("-" * 80)
 
-    sessions_dir = Path("logs/strategy_factory_quality_sessions")
+    sessions_dir = runtime_path("logs", "strategy_factory_quality_sessions")
     if not sessions_dir.exists():
         print("  ⚠️  没有 Quality Session 历史")
         return True  # 不是必须的
 
     # 查找最新的会话
-    sessions = sorted(sessions_dir.glob("strategy_factory_quality_*"),
-                     key=lambda p: p.stat().st_mtime, reverse=True)
+    sessions = sorted(
+        sessions_dir.glob("strategy_factory_quality_*"), key=lambda p: p.stat().st_mtime, reverse=True
+    )
 
     if sessions:
         latest = sessions[0]
@@ -66,8 +54,9 @@ def check_quality_session():
             print("     建议: 让 Quality Session 运行完成或停止后再启动四工厂")
             return True
 
-    print("  ✅ 无冲突的 Quality Session")
+    print("  ✅ 最新会话未发现锁文件")
     return True
+
 
 def check_scripts():
     """检查必需的脚本文件"""
@@ -80,18 +69,21 @@ def check_scripts():
         "scripts/factories/run_incubation_factory.py",
         "scripts/factories/run_market_event_ingest.py",
         "scripts/factories/run_three_factories.py",
+        "scripts/factories/run_all_factories.py",
+        "scripts/factories/run_signal_tracker.py",
     ]
 
     all_exist = True
     for script in required:
-        path = Path(script)
-        if path.exists():
+        path = SCRIPTS_DIR.parent / script
+        if path.is_file():
             print(f"  ✅ {script}")
         else:
             print(f"  ❌ {script} 不存在")
             all_exist = False
 
     return all_exist
+
 
 def check_environment():
     """检查环境变量"""
@@ -102,58 +94,48 @@ def check_environment():
 
     # 检查语义契约
     semantic_contracts = [
-        'STRATEGY_FACTORY_EVIDENCE_CONTRACT_ENABLED',
-        'STRATEGY_FACTORY_PREDICTION_CONTRACT_ENABLED',
-        'STRATEGY_FACTORY_CONFIDENCE_CONTRACT_ENABLED',
+        "STRATEGY_FACTORY_EVIDENCE_CONTRACT_ENABLED",
+        "STRATEGY_FACTORY_PREDICTION_CONTRACT_ENABLED",
+        "STRATEGY_FACTORY_CONFIDENCE_CONTRACT_ENABLED",
     ]
 
     for key in semantic_contracts:
         value = os.environ.get(key)
-        if value == '1':
+        if value == "1":
             print(f"  ✅ {key}=1")
         else:
             print(f"  ⚠️  {key} 未设置（建议设置为 1）")
 
     # 检查 API key（如果需要）
-    api_key = os.environ.get('ANTHROPIC_API_KEY')
+    api_key = os.environ.get("ANTHROPIC_API_KEY")
     if api_key:
-        print(f"  ✅ ANTHROPIC_API_KEY 已设置")
+        print("  ✅ ANTHROPIC_API_KEY 已设置")
     else:
-        print(f"  ⚠️  ANTHROPIC_API_KEY 未设置（如果使用 LLM 生成因子，需要设置）")
+        print("  ⚠️  ANTHROPIC_API_KEY 未设置（如果使用 LLM 生成因子，需要设置）")
 
     return True
+
 
 def check_data_freshness():
     """检查数据新鲜度"""
     print("\n[5] 数据新鲜度检查")
     print("-" * 80)
 
-    conn = sqlite3.connect(str(DB_PATH))
-
-    # 检查最近的信号
-    cursor = conn.execute("""
-        SELECT MAX(signal_date) FROM strategy_signals
-    """)
-    latest_signal = cursor.fetchone()[0]
-
-    if latest_signal:
-        print(f"  ✅ 最新信号日期: {latest_signal}")
-    else:
-        print(f"  ⚠️  没有信号数据")
-
-    # 检查前向收益
-    cursor = conn.execute("SELECT COUNT(*) FROM signal_forward_returns")
-    forward_count = cursor.fetchone()[0]
-
-    print(f"  ✅ 前向收益记录: {forward_count}")
-
-    conn.close()
+    if not DB_PATH.is_file():
+        print("  数据库不存在，无法检查数据新鲜度")
+        return False
+    with open_readonly(DB_PATH) as db:
+        latest = db.execute("SELECT MAX(signal_date) FROM strategy_signals").fetchone()[0]
+        measured = db.execute("SELECT COUNT(actual_return) FROM signal_forward_returns").fetchone()[0]
+        print(f"  最新信号日期: {latest}" if latest else "  没有信号数据")
+        print(f"  前向收益非空记录: {measured}")
     return True
 
+
 def main():
-    print("="*80)
+    print("=" * 80)
     print("四工厂启动前置条件检查")
-    print("="*80)
+    print("=" * 80)
 
     checks = [
         ("数据库", check_database),
@@ -174,23 +156,16 @@ def main():
             all_passed = False
 
     # 总结
-    print("\n" + "="*80)
+    print("\n" + "=" * 80)
     print("检查结果总结")
-    print("="*80)
+    print("=" * 80)
 
     if all_passed:
-        print("\n  ✅ 所有前置条件满足，可以启动四工厂")
-        print("\n  启动命令:")
-        print("    python scripts/factories/run_three_factories.py")
-        print("\n  建议:")
-        print("    1. 如果 Quality Session 正在运行，建议先停止")
-        print("    2. 四工厂会持续运行，建议在后台或 screen/tmux 中启动")
-        print("    3. 启动后监控日志: logs/three_factories/")
+        print("静态检查完成。数据是否足够、会话锁是否有效和运行条件仍需单独核实。")
         return 0
-    else:
-        print("\n  ❌ 部分前置条件不满足")
-        print("\n  请先解决上述问题，然后重新检查")
-        return 1
+    print("部分静态检查失败，请核对上面的检查结果。")
+    return 1
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     sys.exit(main())

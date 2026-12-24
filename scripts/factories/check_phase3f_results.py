@@ -1,74 +1,44 @@
 #!/usr/bin/env python3
-"""
-检查 Phase 3f 质量门槛结果
-"""
-import sqlite3
-from pathlib import Path
+"""Count observed execution audit results, retaining legacy snapshot support."""
 
-from _paths import DB_PATH
+from _paths import DB_PATH, open_readonly
 
-conn = sqlite3.connect(str(DB_PATH))
 
-print("=" * 80)
-print("Phase 3f Quality Gate Results")
-print("=" * 80)
+def main():
+    with open_readonly(DB_PATH) as db:
+        current = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='strategy_execution_audit_snapshots'"
+        ).fetchone()
+        if current:
+            source = """
+                SELECT strategy_id, execution_hard_gate_passed AS passed,
+                       verdict_status AS verdict, verdict_reasons AS reasons
+                FROM strategy_execution_audit_snapshots WHERE submission_lane='observe_incubation'
+            """
+        else:
+            source = """
+                SELECT strategy_id, hard_gate_passed AS passed, execution_audit_gate_status AS verdict,
+                       execution_audit_gate_blockers AS reasons
+                FROM execution_audit_snapshot WHERE incubating='observe_incubation'
+            """
+        total, passed, failed = db.execute(f"""
+            SELECT COUNT(*), COUNT(*) FILTER (WHERE passed=1), COUNT(*) FILTER (WHERE passed=0)
+            FROM ({source})
+        """).fetchone()
+        print("Phase 3f Quality Gate Results (observe_incubation)")
+        print(f"  Total: {total}")
+        print(f"  hard_gate_passed=1: {passed}")
+        print(f"  hard_gate_passed=0: {failed}")
+        print(f"  unknown: {total - passed - failed}")
+        print("Gate Status Distribution:")
+        for verdict, count in db.execute(
+            f"SELECT verdict, COUNT(*) FROM ({source}) GROUP BY verdict ORDER BY COUNT(*) DESC"
+        ):
+            print(f"  {verdict or '(null)'}: {count}")
+        print("Sample strategies (first 5):")
+        for sid, value, verdict, reasons in db.execute(f"SELECT * FROM ({source}) ORDER BY strategy_id LIMIT 5"):
+            print(f"  {sid} hard_gate_passed: {value} gate_status: {verdict} blockers: {reasons}")
 
-# 1. 检查 execution_audit_snapshot 表
-cursor = conn.execute("""
-    SELECT
-        COUNT(*) as total,
-        SUM(CASE WHEN hard_gate_passed = 1 THEN 1 ELSE 0 END) as passed,
-        SUM(CASE WHEN hard_gate_passed = 0 THEN 1 ELSE 0 END) as failed
-    FROM execution_audit_snapshot
-    WHERE incubating = 'observe_incubation'
-""")
 
-row = cursor.fetchone()
-if row:
-    total, passed, failed = row
-    print(f"\nExecution Audit Snapshot:")
-    print(f"  Total: {total}")
-    print(f"  hard_gate_passed=1: {passed}")
-    print(f"  hard_gate_passed=0: {failed}")
-
-# 2. 检查失败原因
-cursor = conn.execute("""
-    SELECT
-        execution_audit_gate_status,
-        COUNT(*) as cnt
-    FROM execution_audit_snapshot
-    WHERE incubating = 'observe_incubation'
-    GROUP BY execution_audit_gate_status
-    ORDER BY cnt DESC
-""")
-
-print(f"\nGate Status Distribution:")
-for row in cursor:
-    status = row[0] or '(null)'
-    count = row[1]
-    print(f"  {status}: {count}")
-
-# 3. 检查一个失败样本的详细信息
-cursor = conn.execute("""
-    SELECT
-        strategy_id,
-        hard_gate_passed,
-        execution_audit_gate_status,
-        execution_audit_gate_blockers
-    FROM execution_audit_snapshot
-    WHERE incubating = 'observe_incubation'
-    LIMIT 5
-""")
-
-print(f"\nSample strategies (first 5):")
-for row in cursor:
-    sid, passed, status, blockers = row
-    print(f"  {sid[:30]}...")
-    print(f"    hard_gate_passed: {passed}")
-    print(f"    gate_status: {status}")
-    print(f"    blockers: {blockers}")
-    print()
-
-print("=" * 80)
-
-conn.close()
+if __name__ == "__main__":
+    main()

@@ -95,7 +95,7 @@ def test_legacy_scripts_select_project_db_before_starting_any_job(project, monke
         pass
 
     def stop_at_connect(path, *args, **kwargs):
-        raise DatabaseSelected(path)
+        raise DatabaseSelected(path, kwargs.get("uri"))
 
     # A few historical entries start work on import. Stop before opening a file
     # or executing a real job, even if a later change reorders their preflight.
@@ -107,4 +107,18 @@ def test_legacy_scripts_select_project_db_before_starting_any_job(project, monke
             namespace["db_paper_snapshot"]()
         else:
             namespace["db_snapshot"]()
-    assert Path(reached.value.args[0]) == project / "private/data/db/akshare_mcp.sqlite3"
+    expected = project / "private/data/db/akshare_mcp.sqlite3"
+    assert reached.value.args == (expected.as_uri() + "?mode=ro", True)
+
+
+def test_replay_bootstrap_uses_moved_scenario_checkout_root(project, monkeypatch):
+    from strategy_factory import runtime_bootstrap
+
+    replay = runpy.run_path(str(SCRIPTS / "strategy-incubation-history-replay.py"))
+    captured = {}
+    monkeypatch.setattr(runtime_bootstrap, "ensure_factory_runtime", lambda **kwargs: captured.update(kwargs))
+
+    repo = replay["_bootstrap_runtime"]()
+
+    assert repo == SCRIPTS.parent
+    assert captured["project_root"] == SCRIPTS.parent

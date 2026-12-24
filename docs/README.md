@@ -33,7 +33,7 @@
 | [2026-12-22 结构评估](reviews/项目结构深度解析与重构评估-2026-12-22.md) | 查看重构前的问题与建议 |
 | [2026-11-04 能力复核](reviews/项目能力与四工厂审查-当前结论-2026-11-04.md) · [确认问题验收](reviews/四工厂确认问题修复验收-2026-11-04.md) | 查阅当时的抽样范围和限制 |
 | [历史产品核查](CURRENT_PRODUCT_TRUTH.md) · [前端档案](archive/frontend/) | 追溯上游集成背景及已移除的前端范围 |
-| [四工厂资料索引](factory-architecture/README.md) · [历次质量记录](strategy-factory-quality/) | 查找旧设计、运行记录和门禁证据 |
+| [四工厂资料索引](factory-architecture/README.md) · [历次质量记录](strategy-factory-quality/) · [历史策略研究](archive/strategy-research/2026/README.md) | 查找旧设计、运行记录和门禁证据 |
 | [旧版本依赖说明](archive/dependencies/README.md) · [旧运维脚本](archive/ops/) | 核对旧锁、迁移来源与废弃启动器 |
 
 新增长期指南时在此页登记入口。带日期的报告保持原文，发现新问题时另记复核时间、版本和证据范围。
