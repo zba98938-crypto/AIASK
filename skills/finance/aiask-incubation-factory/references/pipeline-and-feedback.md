@@ -25,9 +25,9 @@ Current hit-rate implementation includes matrix/reporting across families, stage
 
 Useful tests:
 
-- `test_hit_rate_matrix_p3_1.py`
-- `test_hit_rate_reporter_matrix_p3_1.py`
-- `test_forward_horizons_p2_2.py`
+- `packages/akshare-mcp/tests/test_hit_rate_matrix_p3_1.py`
+- `packages/akshare-mcp/tests/test_hit_rate_reporter_matrix_p3_1.py`
+- `packages/akshare-mcp/tests/test_forward_horizons_p2_2.py`
 
 ## Observation And Execution Audit
 

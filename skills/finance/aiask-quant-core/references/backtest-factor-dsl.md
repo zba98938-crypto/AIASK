@@ -6,7 +6,7 @@ Primary folder: `packages/aiask-quant-core/src/aiask_quant_core/backtest`.
 
 Important areas:
 
-- Engines and runtime support in `engine.py`, `engine_parts/`, and `_engine_support*`.
+- `packages/aiask-quant-core/src/aiask_quant_core/backtest/engine.py` provides the single-instrument and portfolio entry points. Use the public API for integration.
 - Built-in, single-factor, multi-factor, fundamental, macro timing, DSL, and expanded factory strategies.
 - Parallel backtest helpers and artifacts/analytics.
 
@@ -16,9 +16,9 @@ Changing execution semantics, costs, slippage, sample windows, benchmark behavio
 
 Primary folders:
 
-- `factor_calculator/`: technical, volume, volatility, fundamental, analysis.
-- `data_pipeline/`: condition stats, cross-section utilities.
-- `risk_model.py` and `slippage.py`.
+- `packages/aiask-quant-core/src/aiask_quant_core/factor_calculator/`: technical, volume, volatility, fundamental, analysis.
+- `packages/aiask-quant-core/src/aiask_quant_core/data_pipeline/`: condition stats, cross-section utilities.
+- `packages/aiask-quant-core/src/aiask_quant_core/risk_model.py` and `packages/aiask-quant-core/src/aiask_quant_core/slippage.py`.
 
 Keep numerical behavior stable and explicit. Do not silently swap formulas or units.
 
@@ -26,10 +26,8 @@ Keep numerical behavior stable and explicit. Do not silently swap formulas or un
 
 Primary files:
 
-- `strategy_dsl.py`
-- `strategy_dsl_parts/context.py`
-- `strategy_dsl_parts/runtime.py`
-- `strategy_dsl_parts/specs.py`
+- `packages/aiask-quant-core/src/aiask_quant_core/strategy_dsl.py` owns normalization, validation and expression evaluation.
+- `packages/aiask-quant-core/src/aiask_quant_core/backtest/dsl_strategy.py` adapts the DSL to the backtest API.
 
 The DSL is used by generated strategy flows. Preserve validation errors, runtime assumptions, and compatibility with Strategy Factory generated specs.
 
@@ -37,4 +35,4 @@ The DSL is used by generated strategy flows. Preserve validation errors, runtime
 
 - AKShare MCP may adapt Quant Core features into MCP tools.
 - Strategy Factory may consume backtest, storage, DSL, and trade prediction contracts.
-- Agent and Desktop should reach Quant Core only through their owning packages.
+- Follow the declared package dependencies when integrating the Agent or external clients.

@@ -20,10 +20,10 @@ Use the selected Python with `-m strategy_factory.cli.run_factor_mining_factory`
 
 Service files:
 
-- `services/factor_mining_factory/factory.py`
-- `services/factor_mining_factory/qc_pipeline.py`
-- `services/factor_mining_factory/scheduler.py`
-- `services/factor_catalog.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/factory.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/qc_pipeline.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/scheduler.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/factor_catalog.py`
 - `packages/akshare-mcp/src/akshare_mcp/tools/quant.py`
 - `packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_classic.py`
 

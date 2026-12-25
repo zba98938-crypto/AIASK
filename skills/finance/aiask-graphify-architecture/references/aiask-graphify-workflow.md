@@ -20,7 +20,7 @@ For a clean Git checkout the default graph lives in `.aiask-local/evidence/code-
 
 - Agent HTTP runtime: `packages/agent/src/aiask_agent/server.py`
 - Agent tool registry and safety: `packages/agent/src/aiask_agent/tool_registry.py`, `packages/agent/src/aiask_agent/tools/policy.py`
-- AKShare MCP server and tools: `packages/akshare-mcp/src/akshare_mcp/server.py`, `tools/`, `services/`
+- AKShare MCP server and tools: `packages/akshare-mcp/src/akshare_mcp/server.py`, `packages/akshare-mcp/src/akshare_mcp/tools/`, `packages/akshare-mcp/src/akshare_mcp/services/`
 - Strategy Factory public facade: `packages/strategy-factory/src/strategy_factory/api/facade.py`
 - Quant Core: `packages/aiask-quant-core/src/aiask_quant_core/backtest`, `factor_calculator`, `storage/sqlite`
 - Finance MCP guards: `packages/finance-mcp-servers/src/aiask_finance_mcp/_shared/trade_guard.py`

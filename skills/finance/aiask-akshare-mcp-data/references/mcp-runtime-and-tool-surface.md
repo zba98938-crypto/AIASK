@@ -35,8 +35,8 @@ These expose AKShare MCP runtime skill contracts and may scan repo/user skill di
 
 Useful tests:
 
-- `test_tool_argument_contract.py`
-- `test_tool_catalog_vector_contracts.py`
-- `test_mcp_full_tool_regression_fixes.py`
-- `test_skill_capability_audit.py`
-- `test_provider_contracts.py`
+- `packages/akshare-mcp/tests/test_tool_argument_contract.py`
+- `packages/akshare-mcp/tests/test_tool_catalog_vector_contracts.py`
+- `packages/akshare-mcp/tests/test_mcp_full_tool_regression_fixes.py`
+- `packages/akshare-mcp/tests/test_skill_capability_audit.py`
+- `packages/akshare-mcp/tests/test_provider_contracts.py`

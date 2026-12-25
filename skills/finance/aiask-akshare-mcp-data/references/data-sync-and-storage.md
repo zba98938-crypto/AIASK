@@ -10,9 +10,9 @@ Current code uses local/market-source routing around:
 
 Important files:
 
-- `data_source/market_data.py`
-- `data_source/tdx_tqcenter.py`
-- `services/tdx_sync_service.py`
+- `packages/akshare-mcp/src/akshare_mcp/data_source/market_data.py`
+- `packages/akshare-mcp/src/akshare_mcp/data_source/tdx_tqcenter/`
+- `packages/akshare-mcp/src/akshare_mcp/services/tdx_sync_service.py`
 - `packages/akshare-mcp/src/akshare_mcp/tools/db_freshness.py`
 
 Preserve explicit source, fallback, stale, empty, degraded, and optional-unavailable states.
@@ -41,10 +41,10 @@ Scripts and tests cover core market warmup, factor context warmup, freshness che
 
 Relevant tests:
 
-- `test_data_source_tdx_routing.py`
-- `test_tdx_phase3_tools_e2e.py`
-- `test_tdx_storage_phase8.py`
-- `test_p0_1_data_readiness.py`
-- `test_warmup_audit_scripts_contract.py`
-- `test_market_data_db_first.py`
-- `test_sqlite_runtime_compat.py`
+- `packages/akshare-mcp/tests/test_data_source_tdx_routing.py`
+- `packages/akshare-mcp/tests/test_tdx_phase3_tools_e2e.py`
+- `packages/akshare-mcp/tests/test_tdx_storage_phase8.py`
+- `packages/akshare-mcp/tests/test_p0_1_data_readiness.py`
+- `packages/akshare-mcp/tests/test_warmup_audit_scripts_contract.py`
+- `packages/akshare-mcp/tests/test_market_data_db_first.py`
+- `packages/akshare-mcp/tests/test_sqlite_runtime_compat.py`

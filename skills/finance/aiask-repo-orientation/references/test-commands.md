@@ -41,12 +41,12 @@ Run the package suite after changing shared logic.
 
 Pick tests by domain:
 
-- Data source/TDX/TQCenter: `test_data_source_tdx_routing.py`, `test_tdx_phase3_tools_e2e.py`, `test_tdx_storage_phase8.py`
-- Data readiness/freshness: `test_p0_1_data_readiness.py`, `test_warmup_audit_scripts_contract.py`
-- Factor mining/research: `test_factor_catalog_p1_3.py`, `test_qc_pipeline_p2_1.py`, `test_batch_ic_neutralize_p0_2.py`
-- Incubation/hit-rate: `test_hit_rate_matrix_p3_1.py`, `test_hit_rate_reporter_matrix_p3_1.py`
-- Theme/event graph: `test_theme_graph_schema.py`
-- Manager/contracts: `test_strategy_mgr_capabilities_health.py`, `test_tool_argument_contract.py`
+- Data source/TDX/TQCenter: `packages/akshare-mcp/tests/test_data_source_tdx_routing.py`, `packages/akshare-mcp/tests/test_tdx_phase3_tools_e2e.py`, `packages/akshare-mcp/tests/test_tdx_storage_phase8.py`
+- Data readiness/freshness: `packages/akshare-mcp/tests/test_p0_1_data_readiness.py`, `packages/akshare-mcp/tests/test_warmup_audit_scripts_contract.py`
+- Factor mining/research: `packages/akshare-mcp/tests/test_factor_catalog_p1_3.py`, `packages/akshare-mcp/tests/test_qc_pipeline_p2_1.py`, `packages/akshare-mcp/tests/test_batch_ic_neutralize_p0_2.py`
+- Incubation/hit-rate: `packages/akshare-mcp/tests/test_hit_rate_matrix_p3_1.py`, `packages/akshare-mcp/tests/test_hit_rate_reporter_matrix_p3_1.py`
+- Theme/event graph: `packages/akshare-mcp/tests/test_theme_graph_schema.py`
+- Manager/contracts: `packages/akshare-mcp/tests/test_strategy_mgr_capabilities_health.py`, `packages/akshare-mcp/tests/test_tool_argument_contract.py`
 
 ## Quant Core
 

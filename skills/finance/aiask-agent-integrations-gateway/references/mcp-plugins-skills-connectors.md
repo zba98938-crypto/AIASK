@@ -30,10 +30,10 @@ Agent plugin and skill APIs include:
 
 Important files:
 
-- `plugin_runtime.py`
-- `skill_packs.py`
-- `capabilities/skill_store.py`
-- `financial_skill_templates.py`
+- `packages/agent/src/aiask_agent/plugin_runtime.py`
+- `packages/agent/src/aiask_agent/skill_packs.py`
+- `packages/agent/src/aiask_agent/capabilities/skill_store.py`
+- `packages/agent/src/aiask_agent/financial_skill_templates.py`
 
 The finance bundle in `skills/finance/` is separate from Agent runtime skills and AKShare MCP runtime skill contracts.
 

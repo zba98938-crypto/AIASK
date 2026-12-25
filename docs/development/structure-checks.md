@@ -15,7 +15,7 @@ make check PY="$PY"
 | 报错 | 核对方法 |
 |---|---|
 | 包或模块依赖 | 用[依赖图声明](../architecture/runtime-boundary.json)与八个包的发行名、导入名、直接依赖核对。跨包调用工厂使用 `strategy_factory.api` 或 `strategy_factory.runtime`。根据报告的环路检查顶层导入、相对导入与条件分支。 |
-| 路径与入口 | 修改实际调用者和清单。启动环境由仓库启动器选择，包内不能就地重写源码搜索路径。检查部署模板、技能、现行文档、相对链接和 `-m` 目标。模块入口需要主程序保护条件或包的 `__main__.py`。 |
+| 路径与入口 | 修改实际调用者和清单。启动环境由仓库启动器选择，包内不能就地重写源码搜索路径。检查部署模板、技能、现行文档、相对链接和 `-m` 目标。金融技能中的代码目录、源文件和测试写全相对仓库根的路径，确保可识别所属包。模块入口需要主程序保护条件或包的 `__main__.py`。 |
 | LLM 实现归属 | 配置与异常位于 [strategy_llm](../../packages/akshare-mcp/src/akshare_mcp/services/strategy_llm/)，复用 [llm_protocol](../../packages/akshare-mcp/src/akshare_mcp/services/llm_protocol.py)。新增协议解析器先核对已有实现和输入语义。 |
 | 日志位置 | 消息中保留业务动作、参数与错误类型。由 `LogRecord` 提供 `name`、`module`、`filename`、`lineno` 和 `funcName`。CLI 日志展示记录产生时的文件和行号。 |
 

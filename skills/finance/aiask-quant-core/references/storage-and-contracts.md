@@ -11,19 +11,19 @@ Primary folder: `packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite`.
 Important areas:
 
 - Market schemas split across `_schema_market_phase_*`.
-- Strategy schemas in `schema_strategy.py` and `schema_strategy_parts/`.
-- Strategy AI, strategy runtime, strategy incubation, strategy vector, and signal tracking storage.
-- TDX storage in `tdx_storage.py`.
+- Strategy Factory owns schema definitions under `packages/strategy-factory/src/strategy_factory/infrastructure/schema/`. Quant Core calls the registered initializer from `packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/schema_strategy.py`.
+- Strategy AI, strategy runtime, incubation, vector and signal repositories live in `packages/strategy-factory/src/strategy_factory/infrastructure/storage/`.
+- TDX storage in `packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/tdx_storage.py`.
 - Vector unified storage/index/doc helpers.
-- Strategy factory JSON budget helpers in `strategy_factory_json_budget.py`.
-- Strategy trade prediction in `strategy_trade_prediction.py`.
+- Strategy factory JSON budget helpers in `packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/strategy_factory_json_budget.py`.
+- Strategy Factory persists trade predictions in `packages/strategy-factory/src/strategy_factory/infrastructure/storage/strategy_trade_prediction.py`.
 
 ## Current Contract-Sensitive Tests
 
-- `test_strategy_trade_prediction_p0.py`: schema initialization, JSON round-trip, hash mutation rejection.
-- `test_storage_json_caps.py`: caps large strategy/factory JSON fields and backup behavior.
-- `test_kline_index_validator_fix10.py`: index/stock code validation.
-- `test_list_signal_forward_returns.py`: signal forward return listing.
+- `packages/strategy-factory/tests/test_strategy_trade_prediction_p0.py`: schema initialization, JSON round-trip, hash mutation rejection.
+- `packages/strategy-factory/tests/test_storage_json_caps.py`: caps large strategy/factory JSON fields and backup behavior.
+- `packages/aiask-quant-core/tests/test_kline_index_validator_fix10.py`: index/stock code validation.
+- `packages/strategy-factory/tests/test_list_signal_forward_returns.py`: signal forward return listing.
 
 ## Rules
 

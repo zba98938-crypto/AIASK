@@ -297,3 +297,121 @@ def test_same_owner_cannot_redefine_config(guard, repo):
 def test_late_bound_factory_facade_is_an_allowed_dependency(guard, repo):
     sources(repo, "facade", "from strategy_factory import api\nfrom strategy_factory import runtime\n")
     assert guard["audit_sources"](repo)[0] == []
+
+
+@pytest.mark.parametrize(
+    ("body", "marker"),
+    [
+        ("from importlib import import_module as load\nload('.domain', 'strategy_factory')", "factory API"),
+        (
+            "import importlib\nimportlib.import_module(name='.domain', package='strategy_factory')",
+            "factory API",
+        ),
+        ("import sys\nadd = sys.path.insert\nadd(0, './packages')", "source path"),
+        ("from sys import path as p\nextend = p.extend\nextend(['.'])", "source path"),
+        ("import os\nos.environ.update(PYTHONPATH='bad')", "source path"),
+        ("import os\nupdate = os.environ.update\nupdate({'PYTHONPATH': 'bad'})", "source path"),
+        ("import os\nos.environ.setdefault('PYTHONPATH','bad')", "source path"),
+        ("import os\nos.putenv('PYTHONPATH', 'bad')", "source path"),
+        ("import os\nos.environ |= {'PYTHONPATH': 'bad'}", "source path"),
+    ],
+)
+def test_bindings_that_affect_runtime_imports(guard, repo, body, marker):
+    sources(repo, "caller", body)
+    assert any(marker in e for e in guard["audit_sources"](repo)[0])
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "import_module('.b', __package__)",
+        "import_module(name='.b', package=__package__)",
+        "import_module('.b', 'akshare_mcp')",
+    ],
+)
+def test_relative_dynamic_initialization_cycle(guard, repo, call):
+    sources(repo, "a", "from importlib import import_module\n" + call)
+    sources(repo, "b", "from . import a")
+    assert any("module cycle" in e for e in guard["audit_sources"](repo)[0])
+
+
+def test_local_copies_can_be_changed(guard, repo):
+    sources(
+        repo,
+        "sandbox",
+        """
+import os, sys
+paths = sys.path[:]
+paths.append('child')
+sys.path[1:].clear()
+other = os.environ.copy()
+other.update(PYTHONPATH="child")
+os.environ.update(FOO="bar")
+""",
+    )
+    assert guard["audit_sources"](repo)[0] == []
+
+
+def test_copy_with_extra_whitespace_still_duplicates_protocol(guard, repo):
+    sources(repo, "services/llm_protocol", "def _parse_sse_events(text):\n items = []\n return items or text")
+    sources(
+        repo, "copy", "def unpack(text):\n items = []\n\n # no semantic difference\n return items or text"
+    )
+    assert any("duplicated protocol" in e for e in guard["audit_sources"](repo)[0])
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "bash ./stop_all_factories.sh",
+        "python ./scripts/factories/run_strategy_factory.py",
+        "node scripts/organize_tdx_quant_docs.mjs",
+        "bash stop_all_factories.sh",
+        "bash ./scripts/ops/../../stop_all_factories.sh",
+        "pwsh -File ./stop.ps1",
+        'bash "$PWD/stop_all_factories.sh"',
+    ],
+)
+def test_migrated_commands_cannot_return_to_runbooks(guard, repo, command):
+    put(
+        repo,
+        "packages/strategy-factory/src/strategy_factory/cli/run_strategy_factory.py",
+        "if __name__ == '__main__': pass",
+    )
+    put(
+        repo,
+        "docs/ops/entrypoint-migration.md",
+        """
+| `stop_all_factories.sh` | `scripts/ops/factories/stop_all_factories.sh` |
+| `scripts/factories/run_strategy_factory.py` | `-m strategy_factory.cli.run_strategy_factory` |
+| `scripts/organize_tdx_quant_docs.mjs` | `scripts/data/organize_tdx_quant_docs.mjs` |
+| `stop.ps1` | `scripts/ops/stop.ps1` |
+""",
+    )
+    put(repo, "docs/ops/now.md", f"Use `{command}`")
+    assert any("now.md" in e for e in guard["check_references"](repo))
+    put(repo, "scripts/ops/factories/stop_all_factories.sh", "")
+    put(repo, "docs/ops/now.md", 'Use `bash "./scripts/ops/factories/stop_all_factories.sh"`')
+    assert guard["check_references"](repo) == []
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        "data_source/tdx_tqcenter.py",
+        "_submitter_actions/",
+        "strategy_dsl_parts/runtime.py",
+        "test_wrong_owner.py",
+        "services/missing_file.py",
+    ],
+)
+def test_finance_code_references_must_identify_the_owner(guard, repo, token):
+    put(repo, "packages/strategy-factory/tests/test_wrong_owner.py", "")
+    put(repo, "skills/finance/example/references/setup.md", f"Use `{token}`")
+    assert guard["check_references"](repo)
+    put(
+        repo,
+        "skills/finance/example/references/setup.md",
+        "Use `packages/strategy-factory/tests/test_wrong_owner.py`",
+    )
+    assert guard["check_references"](repo) == []

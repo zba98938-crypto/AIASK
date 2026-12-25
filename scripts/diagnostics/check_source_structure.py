@@ -7,6 +7,7 @@ import graphlib
 from importlib.util import resolve_name
 import json
 from pathlib import Path
+import posixpath
 import re
 import tomllib
 from urllib.parse import unquote, urlsplit
@@ -37,7 +38,7 @@ OWNERS = {
 STATIC_POSITION = re.compile(r"[\w.-]+\.py:\d+:")
 PATH_MUTATIONS = {"append", "extend", "insert", "remove", "clear", "pop", "reverse", "sort", "__setitem__"}
 PYTHON_FILE = re.compile(
-    r"(?<![\w./-])(?:packages|tools|scripts|deploy|desktop)/[\w./-]+?\.(?:py|toml|sh|ps1|ts|yml|plist|json)\b"
+    r"(?<![\w./-])(?:\./)?(?:packages|tools|scripts|deploy|desktop)/[\w./-]+?\.(?:py|toml|sh|ps1|ts|mjs|js|bat|cmd|sql|ya?ml|plist|json)\b"
 )
 LINK = re.compile(r"\]\(([^\s)]+)\)")
 MODULE_ARG = re.compile(r"(?:^|\s|>|`)-m(?:\s+|</string>\s*<string>)([\w.]+)")
@@ -90,8 +91,6 @@ def binding(node: ast.expr, aliases: dict[str, str]) -> str:
         return aliases.get(node.id, node.id)
     if isinstance(node, ast.Attribute):
         return f"{binding(node.value, aliases)}.{node.attr}"
-    if isinstance(node, ast.Subscript):
-        return binding(node.value, aliases)
     return ""
 
 
@@ -106,6 +105,11 @@ def prefix(node):
     return ""
 
 
+def structure_key(node):
+    """Filter candidates by statement kinds, independent of whitespace and source locations."""
+    return tuple(type(item) for item in node.body)
+
+
 def protocol_bodies(production):
     """Ignore method names and type hints when comparing exact protocol copies."""
     bodies = {}
@@ -114,8 +118,29 @@ def protocol_bodies(production):
             for item in ast.walk(ast.parse(path.read_bytes())):
                 if isinstance(item, ast.FunctionDef) and item.name in OWNERS:
                     key = ast.dump(ast.Module(body=item.body, type_ignores=[]))
-                    bodies.setdefault(item.end_lineno - item.body[0].lineno, {})[key] = item.name
+                    bodies.setdefault(structure_key(item), {})[key] = item.name
     return bodies
+
+
+def argument(call, offset, key):
+    if len(call.args) > offset:
+        return call.args[offset]
+    return next((k.value for k in call.keywords if k.arg == key), None)
+
+
+def sets_pythonpath(node):
+    return isinstance(node, ast.Dict) and any(prefix(key) == "PYTHONPATH" for key in node.keys)
+
+
+def changes_environment(name, node):
+    if name in {"os.putenv", "os.environ.setdefault", "os.environ.__setitem__"}:
+        return prefix(argument(node, 0, "key")) == "PYTHONPATH"
+    if name == "os.environ.update":
+        return any(sets_pythonpath(arg) for arg in node.args) or any(
+            key.arg == "PYTHONPATH" or (key.arg is None and sets_pythonpath(key.value))
+            for key in node.keywords
+        )
+    return False
 
 
 class SourceAudit(ast.NodeVisitor):
@@ -189,7 +214,7 @@ class SourceAudit(ast.NodeVisitor):
         if function:
             count = node.end_lineno - node.lineno + 1
             if self.owner == "akshare_mcp" and self.module != SERVICES + "llm_protocol":
-                options = self.protocol.get(node.end_lineno - node.body[0].lineno)
+                options = self.protocol.get(structure_key(node))
                 if options:
                     matching = options.get(ast.dump(ast.Module(body=node.body, type_ignores=[])))
                     if matching:
@@ -220,7 +245,15 @@ class SourceAudit(ast.NodeVisitor):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             for target in targets:
                 if isinstance(target, ast.Name):
-                    if alias in {"sys.path", "sys", "os.environ", "importlib.import_module", "__import__"}:
+                    if alias in {
+                        "sys.path",
+                        "sys",
+                        "os.environ",
+                        "importlib.import_module",
+                        "__import__",
+                        "os.putenv",
+                        "builtins.__import__",
+                    } or alias.startswith(("sys.path.", "os.environ.")):
                         self.aliases[target.id] = alias
                     else:
                         self.aliases.pop(target.id, None)
@@ -228,13 +261,16 @@ class SourceAudit(ast.NodeVisitor):
     visit_AnnAssign = visit_Assign
 
     def visit_AugAssign(self, node):
-        if isinstance(node.target, ast.Name) and binding(node.target, self.aliases) == "sys.path":
+        name = binding(node.target, self.aliases)
+        if isinstance(node.target, ast.Name) and name == "sys.path":
             self.report(node, "source path mutation")
+        if self.module and name == "os.environ" and sets_pythonpath(node.value):
+            self.report(node, "source path mutation via PYTHONPATH")
         self.generic_visit(node)
 
     def visit_Attribute(self, node):
         if self.module and isinstance(node.ctx, (ast.Store, ast.Del)):
-            name = binding(node, self.aliases)
+            name = binding(node.value if isinstance(node, ast.Subscript) else node, self.aliases)
             if name == "sys.path":
                 self.report(node, "source path mutation")
             if (
@@ -248,6 +284,24 @@ class SourceAudit(ast.NodeVisitor):
 
     visit_Subscript = visit_Attribute
 
+    def dynamic_dependency(self, name, node):
+        target = prefix(argument(node, 0, "name"))
+        if not target:
+            return
+        if target.startswith(".") and name == "importlib.import_module":
+            package = argument(node, 1, "package")
+            anchor = {"__package__": self.package, "__name__": self.module}.get(
+                binding(package, self.aliases), prefix(package)
+            )
+            if not anchor:
+                return
+            try:
+                target = resolve_name(target, anchor)
+            except ImportError as exc:
+                self.report(node, f"invalid relative import: {exc}")
+                return
+        self.dependency(node, target)
+
     def visit_Call(self, node):
         name = binding(node.func, self.aliases)
         if (
@@ -256,12 +310,10 @@ class SourceAudit(ast.NodeVisitor):
             and name.rpartition(".")[-1] in PATH_MUTATIONS
         ):
             self.report(node, "source path mutation")
+        if self.module and changes_environment(name, node):
+            self.report(node, "source path mutation via PYTHONPATH")
         if name in {"__import__", "builtins.__import__", "importlib.import_module"}:
-            value = (
-                node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "name"), None)
-            )
-            if target := prefix(value):
-                self.dependency(node, target)
+            self.dynamic_dependency(name, node)
         if name.rpartition(".")[-1] in {
             "warning",
             "debug",
@@ -375,11 +427,36 @@ def runnable(path):
     return False
 
 
+def retired_paths(root):
+    table = root / "docs/ops/entrypoint-migration.md"
+    if not table.is_file():
+        return set()
+    text = table.read_text(encoding="utf-8")
+    return set(re.findall(r"^\| `([^`]+)` \|", text, re.MULTILINE))
+
+
+def retired_references(line, retired):
+    # Match a complete command argument so a retained basename in a new directory is valid.
+    clean = line.replace("REPLACE_WITH_AIASK_ROOT/", "")
+    for anchor in ("PWD", "AIASK_PROJECT_ROOT", "ROOT"):
+        clean = clean.replace("$" + anchor + "/", "").replace("$" + "{" + anchor + "}/", "")
+    for item in re.findall(r"(?<![\w./-])[\w./-]+", clean):
+        if "/" not in item and "." not in item:
+            continue
+        target = posixpath.normpath(item)
+        if (
+            target in retired
+            or any(f"{p}/" in retired for p in Path(target).parents)
+            or f"{target}/" in retired
+        ):
+            yield target
+
+
 def check_references(root):
     errors = []
     roots = {p.parent.name for p in root.glob("packages/*/src/*/__init__.py")}
     modules = {module_name(p.relative_to(root)): p for p in root.glob("packages/*/src/**/*.py")}
-    test_files = {p.name for p in root.glob("packages/*/tests/**/test*.py")}
+    retired = retired_paths(root)
     commands = set()
     for p in live_files(root):
         rel = p.relative_to(root).as_posix()
@@ -394,16 +471,22 @@ def check_references(root):
             ):
                 errors.append(f"{prefix}: retired development instructions")
             if rel.startswith("skills/"):
-                for test in re.findall(r"`(test_[\w-]+\.py)`", line):
-                    if test not in test_files:
-                        errors.append(f"{prefix}: missing test {test}")
+                for token in re.findall(r"`([\w./-]+(?:\.py|\.sh|\.ps1|/))`", line):
+                    if not token.startswith(
+                        ("packages/", "scripts/", "deploy/", "skills/", "reports/code-graph/", "docs/")
+                    ):
+                        errors.append(f"{prefix}: use the full path for a code reference: {token}")
                 if re.search(r"(?:^|`)python(?:3)?\s+(?:scripts/|-m\s+)", line):
                     errors.append(f"{prefix}: use the selected project interpreter")
+            for obsolete in retired_references(line, retired):
+                errors.append(f"{prefix}: retired command or path {obsolete}")
             for literal in PYTHON_FILE.findall(line.replace("REPLACE_WITH_AIASK_ROOT/", "")):
                 if not (root / literal).is_file():
                     errors.append(f"{prefix}: missing file {literal}")
             if p.suffix == ".md":
-                for literal in re.findall(r"`((?:docs|packages|scripts|deploy|skills)/[\w./-]+)`", line):
+                for literal in re.findall(
+                    r"`((?:docs|packages|scripts|deploy|skills|reports/code-graph)/[\w./-]+)`", line
+                ):
                     target = (root / literal).resolve()
                     if not target.is_relative_to(root) or not target.exists():
                         errors.append(f"{prefix}: missing local target {literal}")

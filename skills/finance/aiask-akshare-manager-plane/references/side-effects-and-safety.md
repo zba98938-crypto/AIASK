@@ -2,7 +2,7 @@
 
 ## Side-Effect Levels
 
-`manager_protocol.py` normalizes manager payloads and side-effect metadata. Preserve:
+`packages/akshare-mcp/src/akshare_mcp/tools/manager_protocol.py` normalizes manager payloads and side-effect metadata. Preserve:
 
 - Read-only actions for status, list, detail, readiness, reports, and health.
 - Stateful actions for persisted strategy/factory/data/portfolio/watchlist/user/paper changes.

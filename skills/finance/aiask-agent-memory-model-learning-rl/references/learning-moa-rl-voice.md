@@ -2,7 +2,7 @@
 
 ## Learning Loop
 
-Implementation: `learning_loop.py`.
+Implementation: `packages/agent/src/aiask_agent/learning_loop.py`.
 
 Routes:
 
@@ -21,7 +21,7 @@ Learning may create pending memory or skill proposals. Applying proposals must r
 
 ## Mixture Of Agents
 
-Implementation: `moa.py`.
+Implementation: `packages/agent/src/aiask_agent/moa.py`.
 
 Tool:
 
@@ -31,7 +31,7 @@ MoA uses configured reference models and an aggregator model through the current
 
 ## RL Atropos
 
-Implementation: `rl_atropos.py`.
+Implementation: `packages/agent/src/aiask_agent/rl_atropos.py`.
 
 Routes:
 
@@ -49,6 +49,6 @@ Training and inference may depend on optional external commands/services. Missin
 
 ## Voice
 
-Implementation: `voice.py`.
+Implementation: `packages/agent/src/aiask_agent/voice.py`.
 
 Voice config supports OpenAI, iFlytek, and local branches depending on STT/TTS provider settings. Some branches are placeholders or external dependency paths; preserve explicit status/errors rather than implying full implementation.

@@ -2,7 +2,7 @@
 
 ## Engines And Candidate Generation
 
-Engine-related code lives under `services/factor_mining_factory/engines/` and adjacent orchestration modules. Preserve engine identity, timeout/degradation behavior, and result metadata when changing search.
+Engine-related code lives under `packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/engines/` and adjacent orchestration modules. Preserve engine identity, timeout/degradation behavior, and result metadata when changing search.
 
 Do not let LLM-generated factors bypass validation or persist directly to the active pool.
 

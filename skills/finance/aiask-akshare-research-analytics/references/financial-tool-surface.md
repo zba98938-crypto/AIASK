@@ -26,11 +26,11 @@ Financial outputs should expose:
 
 Useful tests:
 
-- `test_stock_deep_analysis.py`
-- `test_tool_argument_contract.py`
-- `test_fix_valuation_consensus.py`
-- `test_failed_tool_regressions.py`
-- `test_full_chain_regression_repairs.py`
-- `test_data_validation_adapter_contract.py`
-- `test_conformal_adapter_runtime.py`
-- `test_baostock_optional_dependency.py`
+- `packages/akshare-mcp/tests/test_stock_deep_analysis.py`
+- `packages/akshare-mcp/tests/test_tool_argument_contract.py`
+- `packages/akshare-mcp/tests/test_fix_valuation_consensus.py`
+- `packages/akshare-mcp/tests/test_failed_tool_regressions.py`
+- `packages/akshare-mcp/tests/test_full_chain_regression_repairs.py`
+- `packages/akshare-mcp/tests/test_data_validation_adapter_contract.py`
+- `packages/akshare-mcp/tests/test_conformal_adapter_runtime.py`
+- `packages/akshare-mcp/tests/test_baostock_optional_dependency.py`
