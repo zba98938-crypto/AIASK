@@ -227,6 +227,8 @@ def test_quality_launcher_writes_only_its_own_logs_and_pids(launcher):
     add_process(records, 9000040, project.parent, "python -m strategy_factory.cli.run_strategy_factory_quality_session")
     check = launch(START)
     assert check.returncode == 0, check.stdout + check.stderr
+    assert "四工厂" not in check.stdout
+    assert "质量会话" in check.stdout and "轮次监控" in check.stdout
     assert operations.read_text().count("nohup ") == 2
     logs = runtime / "logs"
     for name in ("factory", "monitor"):

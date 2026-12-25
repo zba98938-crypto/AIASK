@@ -277,7 +277,7 @@ show_status() {
 # ============================================
 
 main() {
-    log_section "策略工厂四工厂24小时启动"
+    log_section "启动策略工厂 ${HOURS} 小时质量会话与轮次监控"
 
     # 1. 检查现有进程
     check_existing_processes
