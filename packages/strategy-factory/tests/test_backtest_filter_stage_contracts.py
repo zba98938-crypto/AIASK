@@ -136,3 +136,31 @@ def test_backtest_filter_standalone_evidence_retains_bounds_and_missing_measurem
     assert metrics["parameter_perturbation_trade_stability"] is None
     assert metrics["event_window_hit_ratio"] is None
     assert evidence._build_backtest_metrics_contract({}, payload)["profit_factor"] is None
+
+
+@pytest.mark.parametrize(
+    ("drawdown", "trades", "expected", "reason"),
+    [(0.30, 3, True, "passed"), (0.31, 3, False, "mdd="), (0.30, 2, False, "trades=")],
+)
+def test_backtest_filter_adaptive_hard_limits_override_strong_otherwise_passing_metrics(
+    drawdown, trades, expected, reason,
+):
+    from strategy_factory.application.screening.decisions import ScreeningDecisions
+
+    metrics = {
+        "max_drawdown": drawdown, "trades_count": trades, "sharpe_ratio": 1.4,
+        "total_return": 0.25, "win_rate": 0.5, "profit_factor": 1.9,
+    }
+    result = ScreeningDecisions()._adaptive_decision(
+        {"passed": False}, metrics, [{"benchmark_return": 0.15}],
+        {"mdd_max": 0.3, "trades_min": 3, "sharpe_min": 0.5},
+    )
+    assert result["passed"] is expected
+    assert result["metrics"]["adaptive_gate_2"]["passed_absolute"] is True
+    assert result["metrics"]["adaptive_gate_2"]["quality_score"] == 18
+    assert result["metrics"]["adaptive_gate_2"]["regime"] == "bull"
+    if expected:
+        assert result["reason_code"] == reason
+    else:
+        assert reason in result["reason"]
+        assert result["failed_metric"]["field"] == "adaptive_score"
