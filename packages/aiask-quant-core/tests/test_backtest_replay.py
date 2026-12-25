@@ -73,7 +73,7 @@ def test_next_open_ledger_costs_and_daily_equity(market, name, overrides, ending
             ("2025-09-03", "2025-09-04"),
             ("2025-09-08", "2025-09-09"),
         ]
-        position, = data["round_trip_positions"]
+        (position,) = data["round_trip_positions"]
         assert (position["entry_qty"], position["exited_qty"], position["remaining_qty"]) == (900, 900, 0)
 
 
@@ -99,7 +99,11 @@ def test_shared_cash_weight_priority_and_partial_final_liquidation(market):
     assert result == _expected("shared_cash")
     data = result["data"]
     assert [(t["code"], t["signal"] * t["shares"]) for t in data["trades"]] == [
-        ("B", 600), ("A", 700), ("A", -700), ("B", -100), ("B", -100),
+        ("B", 600),
+        ("A", 700),
+        ("A", -700),
+        ("B", -100),
+        ("B", -100),
     ]
     # Only 100 shares fit each of B's two last-session sale attempts.
     assert data["daily_equity"][-1] == data["cash_curve"][-1] + 400 * 21.5
@@ -115,5 +119,7 @@ def test_shared_cash_rejects_second_lot_after_impact():
     assert result == _expected("cash_after_costs")
     blocked = result["data"]["fills"][1]
     assert (blocked["code"], blocked["rejected_shares"], blocked["blocked_reason"]) == (
-        "B", 100, "cash_insufficient_after_slippage"
+        "B",
+        100,
+        "cash_insufficient_after_slippage",
     )
