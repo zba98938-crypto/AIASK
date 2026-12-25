@@ -31,22 +31,22 @@ from ..contracts.candidate_contract import (
     apply_resolved_candidate_envelope,
     build_candidate_contract_hash,
     build_factory_backtest_assumptions,
-    build_portfolio_candidate_contract,
-    build_tested_object_hash,
 )
 from .screening.evidence import ScreeningEvidence
 from .screening.execution import CodeExecution, collect_code_runs
 from .screening.decisions import ScreeningDecisions
 from .screening.metrics import _optional_finite_float as _optional_finite_float
-from .backtest_portfolio import PortfolioMetrics
-from .backtest_events import EventWindowMetrics
+from .screening.plan import ScreeningPlan, prepare_plan, reject_index_targets
+from .screening.layers import LayerAnalysis, PrimaryLayer
+from .screening.outcome import build_base_result
+from .screening.parameters import PerturbationInputs, _TASK_META_KEYS, _ensure_strategy_params as _ensure_strategy_params
 from .backtest_targets import (
     _TARGET_ONLY_VALIDATION_FOCUSES as _TARGET_ONLY_VALIDATION_FOCUSES,
     _apply_preferred_code_order,
     _has_explicit_research_task,
     _is_single_target_bulk_candidate_target_only,
     _preferred_target_order,
-    _resolve_required_sample_count,
+    _resolve_required_sample_count as _resolve_required_sample_count,
     _safe_float as _safe_float,
     _unique_reasons as _unique_reasons,
     build_target_quality_gate_summary,
@@ -85,61 +85,7 @@ _compact_small_mapping = compact_small_mapping
 _compact_backtest_metric_payload = compact_backtest_metric_payload
 
 
-# ── 参数补充工具函数（Gate-2 使用） ──────────────────────────────────────
-_TASK_META_KEYS = {
-    "task_attempt_count", "task_stage_attempt_count", "candidate_local_attempt_count",
-    "task_local_attempt_count", "candidate_local_selected_count", "task_local_selected_count",
-    "task_network_request_count", "task_real_request_count", "task_compatibility_skip_count",
-    "task_cooldown_skip_count", "task_compatibility_failure_count",
-    "task_effective_response_count", "task_empty_200_response_count",
-    "task_compatibility_failure_ratio", "task_effective_response_ratio",
-    "task_selected_count",
-}
-
-
-def _ensure_strategy_params(strategy_type: str, params: dict, *, research_task: dict | None = None) -> dict:
-    """确保 params 包含实际的策略参数，缺失时用 Spawner 默认值补充。
-
-    PR-S21：如果传入了 research_task，且其中带有 stock_profile 驱动的
-    ``param_search_space / profile_param_band``，优先用画像 band 的
-    ``preferred`` 作为默认值，其次再用 spawner legacy default。
-    这样在 candidate.params 为空（早期 LLM 失败、staged 流水线超时回退）时，
-    BULK 路径仍能拿到画像差异化的默认参数，而不是统一回到 family 默认。
-    """
-    resolved = dict(params or {})
-    strategy_params = {k: v for k, v in resolved.items() if k not in _TASK_META_KEYS}
-    if not strategy_params:
-        # PR-S21：先尝试从 task 的 param_search_space / profile_param_band 取 preferred
-        band_params: dict = {}
-        try:
-            from ..domain.parameter_distribution_registry import (
-                ParameterDistributionRegistry,
-            )
-            task = dict(research_task or {})
-            band = task.get("param_search_space") or task.get("profile_param_band")
-            band_sample = ParameterDistributionRegistry.sample_from_param_band(band, idx=0)
-            if band_sample:
-                band_params = dict(band_sample.get("params") or {})
-        except Exception:
-            band_params = {}
-
-        try:
-            from ..domain.spawner import StrategySpawner
-            spawner = StrategySpawner.__new__(StrategySpawner)
-            default_params = spawner._legacy_varied_defaults(str(strategy_type or "momentum"), 0, snapshot=None)
-            merged_defaults = dict(default_params or {})
-            if band_params:
-                merged_defaults.update(band_params)
-            if merged_defaults:
-                resolved = {**merged_defaults, **resolved}
-        except Exception:
-            if band_params:
-                resolved = {**band_params, **resolved}
-    return resolved
-# ── End 参数补充工具函数 ──────────────────────────────────────────────────
-
-
-class BacktestFilter(PortfolioMetrics, EventWindowMetrics, ScreeningEvidence, ScreeningDecisions):
+class BacktestFilter(LayerAnalysis, ScreeningEvidence, ScreeningDecisions, PerturbationInputs):
     """回测筛选候选策略。"""
 
     SHARPE_MIN = BACKTEST_DEFAULT_THRESHOLDS["sharpe_min"]
@@ -580,45 +526,6 @@ class BacktestFilter(PortfolioMetrics, EventWindowMetrics, ScreeningEvidence, Sc
         payload.setdefault("component_codes", list(market_data.keys()))
         return payload
 
-    @staticmethod
-    def _per_code_baseline_metrics(primary_results: List[dict]) -> dict[str, dict]:
-        """Index successful per-code backtest payloads by code.
-
-        Each entry of ``primary_results`` is already the engine's ``data``
-        payload (see ``_test_one``), so it is used as-is. Reading a nested
-        ``data`` key here once yielded ``{}`` for every code, which made every
-        perturbation study end with ``baseline_trades_unavailable``.
-        """
-        out: dict[str, dict] = {}
-        for item in primary_results or []:
-            if not isinstance(item, dict):
-                continue
-            code = item.get("code")
-            if code:
-                out.setdefault(str(code), dict(item))
-        return out
-
-    @staticmethod
-    def _strategy_tunable_keys(strategy_type: str) -> frozenset[str]:
-        """Numeric tunables the spawner defines for ``strategy_type``.
-
-        Empty when the type has no spawner defaults; the study then reports
-        ``no_numeric_params`` instead of perturbing metadata.
-        """
-        try:
-            from ..domain.spawner import StrategySpawner
-
-            spawner = StrategySpawner.__new__(StrategySpawner)
-            defaults = spawner._legacy_varied_defaults(str(strategy_type or ""), 0, snapshot=None)
-        except Exception:
-            logger.debug("BacktestFilter: no spawner defaults for %s", strategy_type, exc_info=True)
-            return frozenset()
-        return frozenset(
-            str(k)
-            for k, v in dict(defaults or {}).items()
-            if isinstance(v, (int, float)) and not isinstance(v, bool)
-        )
-
     async def _run_parameter_perturbation_study(
         self,
         candidate: dict,
@@ -771,305 +678,26 @@ class BacktestFilter(PortfolioMetrics, EventWindowMetrics, ScreeningEvidence, Sc
         evaluated_codes, target_codes, representative_codes, code_source, _ = cls._resolve_backtest_plan(candidate)
         return evaluated_codes, target_codes, representative_codes, code_source
 
-    async def _test_one(self, candidate: dict, db, engine) -> dict:
-        candidate = apply_resolved_candidate_envelope(candidate)
-        index_targets = _non_tradable_index_target_codes(candidate)
-        if index_targets:
-            # Reject this contract as written; removing members and renormalizing
-            # weights here would silently backtest a different candidate.
-            return {
-                "passed": False, "reason_code": "non_tradable_index_target",
-                "reason": "指数不能作为可交易目标: " + ",".join(index_targets),
-                "strategy_type": candidate.get("strategy_type") or "unknown",
-                "target_codes": _extract_target_codes_from_payload(candidate, limit=40),
-                "evaluated_codes": [], "successful_codes": [], "representative_codes": [],
-                "evaluated_code_count": 0, "successful_code_count": 0,
-                "sample_count": 0, "required_sample_count": 0,
-                "code_source": "structural_target_rejection", "primary_layer": "none",
-                "code_run_count": 0, "metrics": {}, "skipped_codes": [],
-                "failed_codes": [{"code": code, "reason": "non_tradable_index_target"}
-                                 for code in index_targets],
-            }
-        factory_pkg = _get_strategy_factory_package()
-        strategy_type = str(candidate.get("strategy_type") or "unknown")
-        thresholds = self._get_thresholds(strategy_type, candidate)
-        evaluated_codes, target_codes, representative_codes, code_source, validation_focus = self._resolve_backtest_plan(candidate)
-        contract_snapshot = build_portfolio_candidate_contract(candidate)
-        contract_hash = build_candidate_contract_hash(contract=contract_snapshot)
-        execution_contract_hash = str(candidate.get("execution_contract_hash") or "").strip() or contract_hash
-        tested_object_hash = str(candidate.get("tested_object_hash") or "").strip() or build_tested_object_hash(candidate)
-        candidate_identity_signature = str(candidate.get("candidate_identity_signature") or "").strip()
-        assumptions = self._build_backtest_assumptions(candidate)
-        assumptions_kwargs = assumptions.to_backtest_kwargs()
-        research_task = _normalize_research_task_contract(candidate.get("research_task"))
-        has_explicit_research_task = _has_explicit_research_task(candidate)
-        required_sample_count = _resolve_required_sample_count(
+    def _finalize_result(self, candidate: dict, result_payload: dict[str, Any]) -> dict[str, Any]:
+        payload = dict(result_payload or {})
+        payload["target_quality_summary"] = build_target_quality_gate_summary(
             candidate,
-            thresholds=thresholds,
-            research_task=research_task,
-            validation_focus=validation_focus,
-            target_codes=target_codes,
+            backtest_result=payload,
         )
-        target_set = set(target_codes)
-        candidate_started_at = time.perf_counter()
-        execution = CodeExecution(
-            factory_pkg=factory_pkg,
-            candidate=candidate,
-            db=db,
-            engine=engine,
-            target_set=target_set,
-            assumptions_kwargs=assumptions_kwargs,
-            kline_cache=self._kline_cache,
-            kline_cache_errors=self._kline_cache_errors,
-            resolve_params=_ensure_strategy_params,
-            timeout=_code_timeout,
-        )
-        code_results = await execution.run(evaluated_codes, _code_concurrency())
-        runs = collect_code_runs(code_results, self._merge_trade_profile_metrics)
-        results = runs.results
-        successful_codes = runs.successful_codes
-        layer_results = runs.layer_results
-        layer_successful_codes = runs.layer_successful_codes
+        payload["backtest_metrics_contract"] = self._build_backtest_metrics_contract(candidate, payload)
+        payload["backtest_metrics_contract_status"] = str(
+            dict(payload.get("backtest_metrics_contract") or {}).get("status") or "missing"
+        ).strip().lower() or "missing"
+        return payload
 
-        target_portfolio_metrics = await self._run_portfolio_engine_summary(
-            candidate=candidate,
-            engine=engine,
-            codes=layer_successful_codes["target"],
-            assumptions=assumptions,
-        )
-        combined_portfolio_metrics = await self._run_portfolio_engine_summary(
-            candidate=candidate,
-            engine=engine,
-            codes=successful_codes,
-            assumptions=assumptions,
-        )
-
-        target_metrics = target_portfolio_metrics or self._summarize_result_set(
-            layer_results["target"],
-            target_weight_scheme=assumptions.target_weight_scheme,
-            initial_capital=assumptions.initial_capital,
-            target_weight_map=assumptions.target_weight_map,
-        )
-        representative_metrics = self._summarize_result_set(
-            layer_results["representative"],
-            target_weight_scheme=assumptions.target_weight_scheme,
-            initial_capital=assumptions.initial_capital,
-        )
-        combined_metrics = combined_portfolio_metrics or self._summarize_result_set(
-            results,
-            target_weight_scheme=assumptions.target_weight_scheme,
-            initial_capital=assumptions.initial_capital,
-            target_weight_map=assumptions.target_weight_map,
-        )
-        target_trade_profile = self._aggregate_trade_profile_metrics(
-            layer_results["target"],
-            initial_capital=assumptions.initial_capital,
-        )
-        representative_trade_profile = self._aggregate_trade_profile_metrics(
-            layer_results["representative"],
-            initial_capital=assumptions.initial_capital,
-        )
-        combined_trade_profile = self._aggregate_trade_profile_metrics(
-            results,
-            initial_capital=assumptions.initial_capital,
-        )
-        if target_metrics and not target_metrics.get("trade_profile_available"):
-            target_metrics = {**target_metrics, **target_trade_profile}
-        if representative_metrics and not representative_metrics.get("trade_profile_available"):
-            representative_metrics = {**representative_metrics, **representative_trade_profile}
-        if combined_metrics and not combined_metrics.get("trade_profile_available"):
-            combined_metrics = {**combined_metrics, **combined_trade_profile}
-        event_window_metrics = self._build_event_window_metrics(
-            candidate=candidate,
-            target_results=layer_results["target"],
-            representative_results=layer_results["representative"],
-            fallback_results=results,
-            research_task=research_task,
-            target_weight_scheme=assumptions.target_weight_scheme,
-            initial_capital=assumptions.initial_capital,
-            target_weight_map=assumptions.target_weight_map,
-        )
-        if validation_focus == "event_target_only":
-            primary_results = layer_results["target"]
-            primary_layer = "target"
-        elif validation_focus == "broad_generalization":
-            primary_results = results
-            primary_layer = "combined"
-        else:
-            primary_results = layer_results["target"] if layer_results["target"] else results
-            primary_layer = "target" if layer_results["target"] else "combined"
-        primary_metrics_payload = (
-            target_metrics
-            if primary_layer == "target"
-            else combined_metrics
-        )
-        if primary_layer == "target" and not target_metrics:
-            primary_metrics_payload = combined_metrics
-        sample_audit = (
-            dict(primary_metrics_payload or {})
-            if bool((primary_metrics_payload or {}).get("portfolio_engine_used"))
-            else (dict(primary_results[0] or {}) if primary_results else (dict(results[0] or {}) if results else {}))
-        )
-        event_window_config = {
-            "event_window": dict(research_task.get("event_window") or {}),
-            "estimation_window": dict(research_task.get("estimation_window") or {}),
-            "holding_window": dict(research_task.get("holding_window") or {}),
-        }
-        contamination_summary = {
-            "validation_focus": validation_focus,
-            "target_code_count": len(target_codes),
-            "representative_code_count": len([code for code in evaluated_codes if code not in target_set]),
-            "representative_included": bool([code for code in evaluated_codes if code not in target_set]),
-            "mixed_layer_used": primary_layer == "combined",
-        }
-
-        def _finalize_result(result_payload: dict[str, Any]) -> dict[str, Any]:
-            payload = dict(result_payload or {})
-            payload["target_quality_summary"] = build_target_quality_gate_summary(
-                candidate,
-                backtest_result=payload,
-            )
-            payload["backtest_metrics_contract"] = self._build_backtest_metrics_contract(candidate, payload)
-            payload["backtest_metrics_contract_status"] = str(
-                dict(payload.get("backtest_metrics_contract") or {}).get("status") or "missing"
-            ).strip().lower() or "missing"
-            return payload
-
-        oos_validation = await replay_frozen_holdout(
-            candidate, self._kline_cache, engine,
-            {**_ensure_strategy_params(strategy_type, candidate.get("params") or {}, research_task=candidate.get("research_task")), **assumptions_kwargs},
-            codes=list(target_codes), timeout=float(BACKTEST_CODE_TIMEOUT_SEC),
-        )
-        base_result = {
-            "oos_validation": oos_validation,
-            "passed": False,
-            "reason_code": "unknown",
-            "reason": "初筛回测未完成",
-            "strategy_type": strategy_type,
-            "sample_count": len(primary_results),
-            "required_sample_count": required_sample_count,
-            "evaluated_code_count": len(evaluated_codes),
-            "successful_code_count": len(successful_codes),
-            "evaluated_codes": evaluated_codes,
-            "successful_codes": successful_codes,
-            "target_codes": target_codes,
-            "representative_codes": representative_codes,
-            "code_source": code_source,
-            "primary_layer": primary_layer,
-            "primary_validation_layer": primary_layer,
-            "validation_focus": validation_focus,
-            "candidate_contract_hash": contract_hash,
-            "execution_contract_hash": execution_contract_hash,
-            "tested_object_hash": tested_object_hash,
-            "candidate_identity_signature": candidate_identity_signature or None,
-            "candidate_contract_snapshot": contract_snapshot,
-            "logic_signature": str(candidate.get("logic_signature") or "").strip() or None,
-            "dsl_signature": str(candidate.get("dsl_signature") or "").strip() or None,
-            "factor_signature": str(candidate.get("factor_signature") or "").strip() or None,
-            "entry_exit_signature": str(candidate.get("entry_exit_signature") or "").strip() or None,
-            "queue_wait_ms": 0.0,
-            "backtest_run_ms": round((time.perf_counter() - candidate_started_at) * 1000, 2),
-            "code_run_ms_total": round(runs.code_run_ms_total, 2),
-            "code_run_count": len(code_results),
-            "avg_code_ms": round(runs.code_run_ms_total / len(code_results), 2) if code_results else 0.0,
-            "kline_cache_hit_count": runs.kline_cache_hit_count,
-            "skipped_codes": runs.skipped_codes,
-            "failed_codes": runs.failed_codes,
-            "thresholds": thresholds,
-            "constraint_check": dict(candidate.get("constraint_check") or {}),
-            "event_window_config": event_window_config,
-            "contamination_summary": contamination_summary,
-            "cost_assumptions": dict(sample_audit.get("cost_assumptions") or {}),
-            "explicit_cost_breakdown": dict(sample_audit.get("explicit_cost_breakdown") or {}),
-            "implicit_cost_breakdown": dict(sample_audit.get("implicit_cost_breakdown") or {}),
-            "tradability_summary": dict(sample_audit.get("tradability_summary") or {}),
-            "capacity_summary": dict(sample_audit.get("capacity_summary") or {}),
-            "economic_semantics": {
-                "holding_rationale": candidate.get("holding_rationale"),
-                "alpha_half_life": candidate.get("alpha_half_life"),
-                "market_regime_assumption": candidate.get("market_regime_assumption"),
-                "position_sizing_rationale": candidate.get("position_sizing_rationale"),
-                "capacity_bucket": candidate.get("capacity_bucket")
-                or dict(candidate.get("execution_assumptions") or {}).get("capacity_bucket"),
-                "turnover_cost_class": candidate.get("turnover_cost_class")
-                or dict(candidate.get("execution_assumptions") or {}).get("turnover_cost_class"),
-                "expected_turnover_band": candidate.get("expected_turnover_band")
-                or dict(candidate.get("holding_horizon") or {}).get("expected_turnover_band"),
-                "economic_semantics_score": candidate.get("economic_semantics_score"),
-                "economic_semantics_missing_fields": list(
-                    candidate.get("economic_semantics_missing_fields") or []
-                ),
-            },
-            "implementation_shortfall_model_source": sample_audit.get("implementation_shortfall_model_source"),
-            "implementation_shortfall_components": dict(sample_audit.get("implementation_shortfall_components") or {}),
-            "position_assumption": sample_audit.get("position_assumption"),
-            "backtest_assumptions": assumptions.to_audit_dict(),
-            "portfolio_backtest_mode": (
-                "portfolio_engine_shared_cash"
-                if bool((primary_metrics_payload or {}).get("portfolio_engine_used"))
-                else (
-                    "weighted_multi_name"
-                    if assumptions.target_weight_scheme != "single_name" and len(target_codes) > 1
-                    else "single_name"
-                )
-            ),
-            "portfolio_backtest_coverage": (
-                1.0
-                if bool((primary_metrics_payload or {}).get("portfolio_engine_used"))
-                else (
-                    1.0
-                    if assumptions.target_weight_scheme != "single_name" and len(target_codes) > 1 and bool(target_metrics)
-                    else 0.0
-                )
-            ),
-                "layers": {
-                    "target": {
-                        "requested_codes": target_codes,
-                        "successful_codes": layer_successful_codes["target"],
-                        "sample_count": len(layer_results["target"]),
-                        "metrics": target_metrics,
-                        "trade_profile": target_trade_profile,
-                        "metrics_source": "portfolio_engine" if target_portfolio_metrics else "proxy_aggregation",
-                    },
-                    "representative": {
-                        "requested_codes": representative_codes,
-                        "successful_codes": layer_successful_codes["representative"],
-                        "sample_count": len(layer_results["representative"]),
-                        "metrics": representative_metrics,
-                        "trade_profile": representative_trade_profile,
-                        "metrics_source": "proxy_aggregation",
-                    },
-                    "combined": {
-                        "requested_codes": evaluated_codes,
-                        "successful_codes": successful_codes,
-                        "sample_count": len(results),
-                        "metrics": combined_metrics,
-                        "trade_profile": combined_trade_profile,
-                        "metrics_source": "portfolio_engine" if combined_portfolio_metrics else "proxy_aggregation",
-                    },
-                },
-            "event_window_metrics": dict(event_window_metrics or target_metrics or combined_metrics),
-            "metrics": {},
-            "failed_metric": None,
-        }
-
-        primary_successful_codes = (
-            list(layer_successful_codes["target"])
-            if primary_layer == "target"
-            else list(successful_codes)
-        )
-        failure = self._evidence_failure(
-            base_result,
-            has_explicit_research_task=has_explicit_research_task,
-            target_weight_scheme=assumptions.target_weight_scheme,
-            primary_successful_codes=primary_successful_codes,
-            primary_metrics_payload=primary_metrics_payload,
-            research_task=research_task,
-            event_window_metrics=event_window_metrics,
-        )
-        if failure is not None:
-            return _finalize_result(failure)
-
+    async def _primary_metrics(
+        self, plan: ScreeningPlan, primary: PrimaryLayer, primary_successful_codes: list[str], engine: Any,
+    ) -> dict:
+        candidate = plan.candidate
+        strategy_type = plan.strategy_type
+        assumptions = plan.assumptions
+        primary_metrics_payload = primary.metrics
+        primary_results = primary.results
         avg = (
             dict(primary_metrics_payload or {})
             if bool((primary_metrics_payload or {}).get("portfolio_engine_used"))
@@ -1109,5 +737,59 @@ class BacktestFilter(PortfolioMetrics, EventWindowMetrics, ScreeningEvidence, Sc
                     initial_capital=assumptions.initial_capital,
                 ),
             }
+        return avg
 
-        return _finalize_result(self._adaptive_decision(base_result, avg, primary_results, thresholds))
+    async def _test_one(self, candidate: dict, db, engine) -> dict:
+        candidate = apply_resolved_candidate_envelope(candidate)
+        index_targets = _non_tradable_index_target_codes(candidate)
+        if index_targets:
+            return reject_index_targets(candidate, index_targets)
+
+        factory_pkg = _get_strategy_factory_package()
+        plan = prepare_plan(candidate, self._get_thresholds, self._resolve_backtest_plan, self._build_backtest_assumptions)
+        candidate_started_at = time.perf_counter()
+        execution = CodeExecution(
+            factory_pkg=factory_pkg,
+            candidate=candidate,
+            db=db,
+            engine=engine,
+            target_set=plan.target_set,
+            assumptions_kwargs=plan.assumptions_kwargs,
+            kline_cache=self._kline_cache,
+            kline_cache_errors=self._kline_cache_errors,
+            resolve_params=_ensure_strategy_params,
+            timeout=_code_timeout,
+        )
+        code_results = await execution.run(plan.evaluated_codes, _code_concurrency())
+        runs = collect_code_runs(code_results, self._merge_trade_profile_metrics)
+        evidence = await self._analyze_layers(plan, runs, engine, self._run_portfolio_engine_summary)
+        oos_validation = await replay_frozen_holdout(
+            candidate, self._kline_cache, engine,
+            {
+                **_ensure_strategy_params(
+                    plan.strategy_type, candidate.get("params") or {}, research_task=candidate.get("research_task"),
+                ),
+                **plan.assumptions_kwargs,
+            },
+            codes=list(plan.target_codes), timeout=float(BACKTEST_CODE_TIMEOUT_SEC),
+        )
+        base_result = build_base_result(plan, runs, evidence, oos_validation, candidate_started_at)
+        primary = evidence.primary
+        primary_codes = list(
+            runs.layer_successful_codes["target"] if primary.name == "target" else runs.successful_codes
+        )
+        failure = self._evidence_failure(
+            base_result,
+            has_explicit_research_task=plan.has_explicit_research_task,
+            target_weight_scheme=plan.assumptions.target_weight_scheme,
+            primary_successful_codes=primary_codes,
+            primary_metrics_payload=primary.metrics,
+            research_task=plan.research_task,
+            event_window_metrics=evidence.event_window_metrics,
+        )
+        if failure is not None:
+            return self._finalize_result(candidate, failure)
+
+        avg = await self._primary_metrics(plan, primary, primary_codes, engine)
+        decision = self._adaptive_decision(base_result, avg, primary.results, plan.thresholds)
+        return self._finalize_result(candidate, decision)

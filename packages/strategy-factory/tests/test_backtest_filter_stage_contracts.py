@@ -196,3 +196,22 @@ def test_backtest_filter_code_aggregation_preserves_layer_order_and_failure_diag
     assert runs.failed_codes == [{"code": "b", "layer": "target", "reason": "timeout"}]
     assert runs.skipped_codes[0]["available"] == 9
     assert runs.code_run_ms_total == 3.75 and runs.kline_cache_hit_count == 1
+
+
+@pytest.mark.parametrize(
+    ("focus", "expected_layer", "expected_count"),
+    [("event_target_only", "target", 0), ("broad_generalization", "combined", 1),
+     ("target_plus_representative", "combined", 1)],
+)
+def test_backtest_filter_primary_layer_never_substitutes_representative_event_samples(
+    focus, expected_layer, expected_count,
+):
+    from strategy_factory.application.screening.layers import select_primary_layer
+
+    combined = [{"code": "600519", "sharpe_ratio": 1.0}]
+    metrics = {"sharpe_ratio": 1.0}
+    selected = select_primary_layer(focus, {"target": [], "representative": combined}, combined, {}, metrics)
+    assert selected.name == expected_layer
+    assert len(selected.results) == expected_count
+    assert selected.metrics is metrics
+    assert selected.sample_audit == combined[0]
