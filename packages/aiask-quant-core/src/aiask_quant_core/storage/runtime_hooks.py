@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, fields, replace
+from threading import RLock
 from typing import Any, Protocol
 
 
@@ -65,12 +68,56 @@ class StorageContext:
     rejected_kline_recorder: RejectedKlineRecorder | None = None
 
 
-_default_context = StorageContext()
-_cleanup_callbacks: list[CleanupCallback] = []
+@dataclass(frozen=True, slots=True)
+class _Bindings:
+    context: StorageContext = StorageContext()
+    cleanup: tuple[CleanupCallback, ...] = ()
+
+    def overlay(self, additions: _Bindings) -> _Bindings:
+        changes = {
+            field.name: value
+            for field in fields(additions.context)
+            if (value := getattr(additions.context, field.name)) is not None
+        }
+        callbacks = list(self.cleanup)
+        for callback in additions.cleanup:
+            if callback not in callbacks:
+                callbacks.append(callback)
+        return _Bindings(replace(self.context, **changes), tuple(callbacks))
+
+
+_lock = RLock()
+_independent = _Bindings()
+_published = _Bindings()
+_pending: ContextVar[_Bindings | None] = ContextVar("pending_storage_hooks", default=None)
+
+
+@contextmanager
+def stage_storage_runtime_hooks() -> Iterator[None]:
+    """Replace host defaults only on success, after any enclosing validation.
+
+    Registrations outside host configuration survive a switch. Previously
+    published callbacks may still own live clients, even after a switch.
+    """
+    global _published
+    parent = _pending.get()
+    token = _pending.set(parent or _Bindings())
+    try:
+        yield
+        additions = _pending.get()
+        assert additions is not None
+    finally:
+        _pending.reset(token)
+    if parent is not None:
+        _pending.set(additions)
+        return
+    with _lock:
+        base = _Bindings(_independent.context, _published.cleanup)
+        _published = base.overlay(additions)
 
 
 def default_storage_context() -> StorageContext:
-    return _default_context
+    return _published.context
 
 
 def configure_storage_runtime_hooks(
@@ -86,7 +133,7 @@ def configure_storage_runtime_hooks(
     cleanup_callbacks: list[CleanupCallback] | tuple[CleanupCallback, ...] | None = None,
 ) -> None:
     """Compatibility bootstrap for new adapters. Existing snapshots are immutable."""
-    global _default_context
+    global _independent, _published
     supplied = StorageContext(
         signal_evidence_builder=signal_evidence_builder,
         execution_audit_snapshot_builder=execution_audit_snapshot_builder,
@@ -97,27 +144,29 @@ def configure_storage_runtime_hooks(
         text_embedding_service_factory=text_embedding_service_factory,
         rejected_kline_recorder=rejected_kline_recorder,
     )
-    changes = {
-        field.name: value
-        for field in fields(supplied)
-        if (value := getattr(supplied, field.name)) is not None
-    }
-    _default_context = replace(_default_context, **changes)
-    for callback in cleanup_callbacks or ():
-        if callback not in _cleanup_callbacks:
-            _cleanup_callbacks.append(callback)
+    additions = _Bindings(supplied, tuple(cleanup_callbacks or ()))
+    pending = _pending.get()
+    if pending is not None:
+        _pending.set(pending.overlay(additions))
+        return
+    with _lock:
+        _independent = _independent.overlay(additions)
+        _published = _published.overlay(additions)
 
 
 def clear_storage_runtime_hooks() -> None:
-    global _default_context
-    _default_context = StorageContext()
-    _cleanup_callbacks.clear()
+    global _independent, _published
+    if _pending.get() is not None:
+        _pending.set(_Bindings())
+        return
+    with _lock:
+        _independent = _published = _Bindings()
 
 
 def get_text_embedding_service_factory() -> Callable[[], TextEmbeddingService] | None:
     """Host readiness probe."""
-    return _default_context.text_embedding_service_factory
+    return default_storage_context().text_embedding_service_factory
 
 
 def iter_cleanup_callbacks() -> tuple[CleanupCallback, ...]:
-    return tuple(_cleanup_callbacks)
+    return _published.cleanup

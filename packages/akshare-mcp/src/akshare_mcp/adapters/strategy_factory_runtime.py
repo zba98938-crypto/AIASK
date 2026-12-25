@@ -205,10 +205,13 @@ def build_strategy_factory_providers():
 
 def configure_strategy_factory_runtime_services() -> None:
     """Compatibility entry for hosts that still populate the public registry."""
+    from aiask_quant_core.storage.runtime_hooks import stage_storage_runtime_hooks
     from strategy_factory.api.runtime import configure_runtime_services
 
-    configure_akshare_storage_runtime_hooks()
-    configure_runtime_services(**build_strategy_factory_providers().as_kwargs())
+    with stage_storage_runtime_hooks():
+        providers = build_strategy_factory_providers()
+        configure_akshare_storage_runtime_hooks()
+        configure_runtime_services(**providers.as_kwargs())
 
 
 def build_strategy_factory_runtime_adapters(db: Any | None = None) -> Any:

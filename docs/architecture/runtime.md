@@ -30,7 +30,9 @@
 3. 因子、孵化、市场事件与 SignalTracker 的构造器可显式接收 `providers`。只登记本实例拥有的清理回调，退出时等待调度器关闭或依赖对象的 `aclose()`。旧宿主可通过兼容注册入口提供默认值，装配时读取快照。行为示例见[双宿主隔离测试](../../packages/strategy-factory/tests/test_runtime_dependency_isolation.py)。
 4. [默认引导](../../packages/strategy-factory/src/strategy_factory/runtime/default_bootstrap.py)支持环境变量 `AIASK_STRATEGY_FACTORY_RUNTIME_CONFIGURATOR`，格式为 `模块:函数`。显式指定无法加载的提供方应报错。独立模式可使用本地 SQLite，缺少行情、研究或执行能力时应保留失败、跳过或降级原因。看到 `standalone_no_data_provider` 时不能推断真实数据任务已完成，也不能据此认定数据库只读。
 
-导入 `akshare_mcp.storage` 只提供存储接口，不再选择工厂宿主。Agent HTTP 生命周期、AKShare 服务启动和数据任务在第一次使用数据库前显式装配。直接嵌入服务时先调用 `akshare_mcp.runtime.configure_local_strategy_factory_runtime()`；只初始化数据库则使用[结构注册与完整审计](../ops/schema-audit.md)。显式配置按参数、环境变量顺序选择。新提供方在独立上下文中登记，必需项齐备才切换默认绑定；已建立的运行实例继续使用原依赖。
+导入 `akshare_mcp.storage` 只提供存储接口。Agent 在 FastAPI 生命周期启动时或 `--legacy-http` 绑定端口前显式装配工厂。AKShare 服务和数据任务也在首次使用数据库前完成装配。直接嵌入服务时先调用 `akshare_mcp.runtime.configure_local_strategy_factory_runtime()`。只初始化数据库则使用[结构注册与完整审计](../ops/schema-audit.md)。
+
+显式配置按参数、环境变量顺序选择。新宿主的提供方、[存储服务与清理回调](../../packages/aiask-quant-core/src/aiask_quant_core/storage/runtime_hooks.py)先在独立上下文中登记，必需项齐备后才更新默认绑定。切换回独立模式时，新适配器只使用宿主装配之外登记的存储服务。既有适配器保留创建时的快照，已登记的清理回调保留并去重。见[宿主切换与失败回归](../../packages/akshare-mcp/tests/test_storage_host_bootstrap.py)。
 
 源码启动使用当前检出的 `scripts/project_runtime.sh`，禁止从一个工作树加载另一个工作树的路径。安装态清除源码 `PYTHONPATH`，即使 `AIASK_PROJECT_ROOT` 指向包含源码的资料根，已安装工厂的子进程也不切回源码。插件的同目录模块使用相对导入（如 `from .helper import run`）；SDK 从配置目录加载，不向业务进程长期插入搜索路径。
 

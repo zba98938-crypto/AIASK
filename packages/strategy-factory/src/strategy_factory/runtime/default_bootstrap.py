@@ -174,7 +174,9 @@ def ensure_default_runtime_services(
         configurator = _load_configurator(configurator_path)
         _register_owned_schema()
         if not ready or not configured_by(configurator):
-            with stage_providers(configurator):
+            from aiask_quant_core.storage.runtime_hooks import stage_storage_runtime_hooks
+
+            with stage_providers(configurator), stage_storage_runtime_hooks():
                 configurator()
                 missing = get_missing_required_runtime_providers(required_providers)
                 if missing:
