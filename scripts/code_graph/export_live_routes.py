@@ -22,7 +22,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
-from _integration_paths import project_path
+from _integration_paths import inject_source_paths, project_path
 
 DEFAULT_OUT = REPO_ROOT / "reports" / "code-graph" / "live-routes.json"
 
@@ -31,23 +31,9 @@ DEFAULT_OUT = REPO_ROOT / "reports" / "code-graph" / "live-routes.json"
 FRAMEWORK_PREFIXES = ("/docs", "/redoc", "/openapi")
 
 
-def _package_paths() -> list[str]:
-    here = Path(__file__).resolve()
-    out = []
-    for anchor in ("agent", "aiask-quant-core", "akshare-mcp"):
-        out.append(str(here.parents[2] / "packages" / anchor / "src"))
-    return out
-
-
 def export_live_routes(out_path: Path) -> dict:
-    import os
     out_path = project_path(out_path, name="--out")
-    for p in _package_paths():
-        if p not in os.environ.get("PYTHONPATH", "").split(os.pathsep):
-            os.environ["PYTHONPATH"] = p + os.pathsep + os.environ.get("PYTHONPATH", "")
-    for p in _package_paths():
-        if p not in sys.path:
-            sys.path.insert(0, p)
+    inject_source_paths(REPO_ROOT)
 
     from aiask_agent.server import create_app
 

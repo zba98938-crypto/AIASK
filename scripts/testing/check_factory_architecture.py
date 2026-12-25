@@ -6,9 +6,10 @@ import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(PROJECT_ROOT / "packages" / "strategy-factory" / "src"))
-sys.path.insert(0, str(PROJECT_ROOT / "packages" / "akshare-mcp" / "src"))
-sys.path.insert(0, str(PROJECT_ROOT / "packages" / "aiask-quant-core" / "src"))
+sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+from _integration_paths import inject_source_paths
+
+inject_source_paths(PROJECT_ROOT)
 
 
 def _assert_runtime_result(label: str, result: object) -> str:

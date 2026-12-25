@@ -58,7 +58,7 @@ def main() -> None:
         for path in CANONICAL.rglob("*")
         if path.is_file() and not any(part.startswith(".") or part == "__pycache__" for part in path.relative_to(CANONICAL).parts)
     }
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    sys.path.insert(0, str(ROOT / "scripts"))
     from _integration_paths import runtime_temp_dir
 
     with tempfile.TemporaryDirectory(prefix="aiask-bundle-check-", dir=runtime_temp_dir()) as tmp:
