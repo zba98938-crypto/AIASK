@@ -127,3 +127,38 @@ def test_spawner_factor_pool_preserves_validation_source_across_fields():
     assert candidate["factor_pool_metadata"]["source_validation_artifact_id"] == "audit-a"
     assert candidate["params"]["candidate_provenance"] is candidate["candidate_provenance"]
     assert candidate["params"]["validation_profile"] is not candidate["validation_profile"]
+
+
+def test_spawner_quota_allocation_limits_trend_concentration_and_honors_freezes():
+    from strategy_factory.domain.spawning.quotas import QuotaFill
+
+    allocator = QuotaFill()
+    seeds = [{"strategy_type": "ma_cross"}]
+    fills = allocator._fill_gaps(
+        {"family_gate_feedback": {"quality_factor": {"freeze_active": True}}}, seeds,
+    )
+    assert fills and "quality_factor" not in [item["strategy_type"] for item in fills]
+    for index, item in enumerate(fills):
+        if item["strategy_type"] in allocator._TREND_CLUSTER_TYPES:
+            batch = seeds + fills[: index + 1]
+            assert allocator._trend_cluster_count(batch) * 2 <= len(batch)
+    assert seeds == [{"strategy_type": "ma_cross"}]
+    assert len(fills) <= allocator._quota_fill_budget({}, 1)
+
+
+def test_spawner_event_source_caps_preserve_order_and_uncapped_factor_pool(monkeypatch):
+    from strategy_factory.domain.spawning.budgets import SignalBudgets
+
+    monkeypatch.setattr(SignalBudgets, "_event_ready_source_cap", staticmethod(lambda **kwargs: 1))
+    monkeypatch.setattr(
+        SignalBudgets, "_event_ready_source_weights",
+        staticmethod(lambda **kwargs: {"fear_greed": 0.3, "factor_pool": 0.0}),
+    )
+    batches = {"fear_greed": [{"id": i} for i in range(4)], "factor_pool": [{"id": 5}, {"id": 6}]}
+    selected, raw, caps, weights = SignalBudgets._merge_signal_batches(
+        batches, event_ready=True, event_ready_supplemental=False,
+    )
+    assert [item["id"] for item in selected] == [0, 5, 6]
+    assert raw == {"fear_greed": 4, "factor_pool": 2}
+    assert caps["fear_greed"] == 1 and caps["factor_pool"] is None
+    assert weights["factor_pool"] == 0.0
