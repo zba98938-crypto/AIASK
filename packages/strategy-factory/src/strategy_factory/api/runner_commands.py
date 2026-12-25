@@ -46,17 +46,27 @@ def runner_environment() -> dict[str, str]:
 
     env = os.environ.copy()
     raw = env.get("AIASK_PROJECT_ROOT", "").strip()
-    if raw:
-        root = Path(raw).expanduser().resolve()
+    root = Path(raw).expanduser().resolve() if raw else None
+    if root is not None:
         env["AIASK_PROJECT_ROOT"] = str(root)
-        sources = checkout_sources(root)
-    else:
-        # No opt-in to source injection. Only keep already exported paths of
-        # the running checkout, never a different checkout or parent editable.
-        origin = Path(__file__).resolve().parents[2]
-        inherited = env.get("PYTHONPATH", "").split(os.pathsep)
-        sources = [entry for entry in inherited if entry and is_checkout_source(entry)
-                   and is_checkout_source(str(origin))
-                   and Path(entry).resolve().parent.parent == origin.parent.parent]
+
+    # An installed interpreter can use the checkout as its state root. That
+    # must not silently opt its children into a different build of the code.
+    module = Path(__file__).resolve()
+    origin = module.parents[2]
+    sources = []
+    if is_checkout_source(str(origin)):
+        checkout = origin.parents[2]
+        if root is not None:
+            if root != checkout and (root / module.relative_to(checkout)).is_file():
+                raise ValueError("AIASK_PROJECT_ROOT selects a different factory checkout")
+            sources = checkout_sources(root)
+        else:
+            # Without an explicit project only pass on this tree's exported paths.
+            sources = [
+                entry for entry in env.get("PYTHONPATH", "").split(os.pathsep)
+                if entry and is_checkout_source(entry)
+                and Path(entry).expanduser().resolve().parent.parent == origin.parent.parent
+            ]
     select_pythonpath(env, sources)
     return env

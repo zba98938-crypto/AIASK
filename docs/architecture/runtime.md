@@ -32,7 +32,7 @@
 
 导入 `akshare_mcp.storage` 只提供存储接口，不再选择工厂宿主。Agent HTTP 生命周期、AKShare 服务启动和数据任务在第一次使用数据库前显式装配。直接嵌入服务时先调用 `akshare_mcp.runtime.configure_local_strategy_factory_runtime()`；只初始化数据库则使用[结构注册与完整审计](../ops/schema-audit.md)。显式配置按参数、环境变量顺序选择。新提供方在独立上下文中登记，必需项齐备才切换默认绑定；已建立的运行实例继续使用原依赖。
 
-源码启动使用当前检出的 `scripts/project_runtime.sh`，禁止从一个工作树加载另一个工作树的路径。安装态不设置源码根和源码 `PYTHONPATH`。插件的同目录模块使用相对导入（如 `from .helper import run`）；SDK 从配置目录加载，不向业务进程长期插入搜索路径。
+源码启动使用当前检出的 `scripts/project_runtime.sh`，禁止从一个工作树加载另一个工作树的路径。安装态清除源码 `PYTHONPATH`，即使 `AIASK_PROJECT_ROOT` 指向包含源码的资料根，已安装工厂的子进程也不切回源码。插件的同目录模块使用相对导入（如 `from .helper import run`）；SDK 从配置目录加载，不向业务进程长期插入搜索路径。
 
 ## 实现入口和职责
 
