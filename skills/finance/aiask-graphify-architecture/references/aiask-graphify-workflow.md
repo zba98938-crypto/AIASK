@@ -2,13 +2,11 @@
 
 ## Evidence Sources
 
-Prefer these local facts:
+For a clean Git checkout the default graph lives in `.aiask-local/evidence/code-graph/<revision>/curated/`. Check the parent manifest and compare it with `git rev-parse HEAD`. Agent returns `CODE_GRAPH_UNAVAILABLE` when the default graph cannot be verified. Verify key claims against the repository.
 
-- `reports/code-graph/full-2026-05-29/curated/CURATED_SUMMARY.json`
-- `reports/code-graph/full-2026-05-29/curated/endpoint-map.json`
-- `reports/code-graph/full-2026-05-29/curated/cross-package-edges.json`
+- Current node, dependency and route evidence in `core.graph.json`, `CURATED_SUMMARY.json` and `endpoint-map.json`
 - `CLAUDE.md` and `docs/architecture/runtime.md`, with current code taking precedence
-- package manifests (see `pyproject.toml` for install order):
+- package manifests in the order recorded by `requirements/local.txt`:
   - `packages/agent/pyproject.toml`
   - `packages/akshare-mcp/pyproject.toml`
   - `packages/strategy-factory/pyproject.toml`
@@ -48,17 +46,6 @@ For report-only work, validate:
 - no secret-value patterns are present
 - Markdown diff check passes
 
-For an explicitly requested rebuild, create a new timestamped run. Never clean the
-historical reports above. Building without a supplied graph may download tools.
+Build locally with `make code-graph`. The parser reads tracked Python sources without importing the application. Preserve historical reports and externally supplied graphs separately. See `docs/development/code-graph.md` for refresh and verification commands.
 
-```bash
-make code-graph
-```
-
-For broader readiness validation:
-
-```bash
-make check
-make test-root
-make test
-```
+For broader readiness validation, run `make check`, `make test-root` and `make test` with the configured project interpreter.

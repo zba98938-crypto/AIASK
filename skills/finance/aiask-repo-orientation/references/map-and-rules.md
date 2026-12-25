@@ -4,13 +4,7 @@
 
 The repository is moving faster than historical docs and user-level skills. For every AIASK task, inspect current implementation files, package manifests, tests, and graph artifacts before making claims or edits.
 
-Use Graphify artifacts as architecture evidence when present, but verify important conclusions against code:
-
-- `reports/code-graph/full-2026-05-29/curated/CURATED_SUMMARY.json`
-- `reports/code-graph/full-2026-05-29/curated/endpoint-map.json`
-- `reports/code-graph/full-2026-05-29/curated/cross-package-edges.json`
-
-Those graph files predate several June changes, so treat them as baseline evidence, not complete truth.
+Query the graph built from the exact clean revision. The command `make code-graph` publishes to `.aiask-local/evidence/code-graph/<revision>/`. Check the revision, source state and timestamps against `docs/development/code-graph.md`. Keep historical graphs separate.
 
 ## Package Map
 
@@ -18,21 +12,10 @@ Those graph files predate several June changes, so treat them as baseline eviden
 
 FastAPI Agent runtime and system control plane. It owns:
 
-- HTTP APIs for Desktop, model responses, runs, sessions, intents, approvals, MCP aggregation, skills, plugins, gateway, connectors, jobs, webhooks, RL, learning, and diagnostics.
+- HTTP APIs for clients, model responses, runs, sessions, intents, approvals, MCP aggregation, skills, plugins, gateway, connectors, jobs, webhooks, RL, learning, and diagnostics.
 - Model-visible `agent_*` tool registry and toolset policy.
 - ActionIntent approval flow and control-token gated operations.
 - Native/full adapters for file, terminal, browser, web, media, todo, memory, jobs, gateway, Home Assistant, Feishu, Discord, RL, MoA, security, plugins, and skills.
-
-### `desktop`
-
-React/Vite/Tauri workbench. It owns UI, orchestration views, mode controls, and mock/live UX. It consumes Agent HTTP only.
-
-Current primary areas:
-
-- Workbench chat and recent sessions/runs.
-- Agent pages: Sessions, Runs/Events, Tools/Intents/Approvals, Gateway, Readiness/Health, MCP/Connectors, Plugins/Skills.
-- Finance workspaces: Financial Manager, Quant Research, Strategy Factory, Factor Factory, Incubation Factory, Data, Automation, Workflows, Factory Events.
-- Legacy/Advanced views remain as migration fallbacks.
 
 ### `packages/akshare-mcp`
 
@@ -50,28 +33,24 @@ Shared quant primitives without MCP or Strategy Factory ownership. It owns backt
 
 External finance software MCP servers for Tongdaxin, Tonghuashun, Eastmoney, and QMT. Read-only market/account operations and live order/cancel operations must stay separated by broker-token guardrails.
 
-### `scripts` and root launchers
+### Other installable packages
+
+- `packages/data-mcp` provides the neutral data MCP entry point.
+- `packages/aiask-skills` distributes the canonical finance bundle.
+- `packages/reference-host` exercises host contracts without the Agent.
+
+### Operational scripts
 
 Use `-m strategy_factory.cli.supervisor` with the selected Python. Shell and PowerShell launchers are under `scripts/ops/factories/`; see `docs/ops/entrypoint-migration.md` for retired commands.
 
 ## Non-Negotiable Boundaries
 
-- Desktop -> Agent HTTP only.
+- Clients call the Agent HTTP API or use the documented MCP interfaces.
 - Agent -> model-visible tools through `agent_*` facade only.
-- AKShare managers are internal/provider-facing; Desktop and model tools must not expose raw manager names.
+- AKShare managers are internal/provider-facing; clients and model tools must not expose raw manager names.
 - Strategy, factor, incubation, execution, gateway delivery, plugin mutation, file/terminal/browser writes, and live trading are side-effectful and must keep visible guardrails.
 - Live trading/order paths require explicit token/confirmation and rejected envelopes that surface trade-risk metadata.
-- Mock e2e proves UI behavior, not live backend readiness.
 
-## Skill Sync Policy
+## Skill distribution
 
-AIASK uses project-level skills as the long-term source and user-level skills as a local mirror.
-
-Update order:
-
-1. Edit `.codex/skills/aiask-*`.
-2. Validate the project-level skill folders.
-3. Mirror to `C:\Users\walking\.codex\skills\aiask-*`.
-4. Compare file lists and hashes for all mirrored AIASK skills.
-
-Do not manually diverge user-level copies unless the user explicitly asks for a personal override.
+Edit the canonical files in `skills/finance/`. Verify the direct wheel, source distribution and rebuilt wheel using the project build environment in `docs/ops/dependencies.md`. From the repository root, run `"$PY" -B scripts/testing/check_skill_artifacts.py`. Only the packaging hook creates the installed bundle.

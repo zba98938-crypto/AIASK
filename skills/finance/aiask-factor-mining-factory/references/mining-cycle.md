@@ -24,8 +24,8 @@ Service files:
 - `services/factor_mining_factory/qc_pipeline.py`
 - `services/factor_mining_factory/scheduler.py`
 - `services/factor_catalog.py`
-- `tools/quant.py`
-- `tools/managers/quant_mgr_classic.py`
+- `packages/akshare-mcp/src/akshare_mcp/tools/quant.py`
+- `packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_classic.py`
 
 ## Safe Validation
 

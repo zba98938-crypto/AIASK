@@ -13,7 +13,7 @@ Important files:
 - `data_source/market_data.py`
 - `data_source/tdx_tqcenter.py`
 - `services/tdx_sync_service.py`
-- `tools/db_freshness.py`
+- `packages/akshare-mcp/src/akshare_mcp/tools/db_freshness.py`
 
 Preserve explicit source, fallback, stale, empty, degraded, and optional-unavailable states.
 

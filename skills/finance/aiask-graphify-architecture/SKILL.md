@@ -14,20 +14,14 @@ side_effect: read_only
 ## Workflow
 
 1. Read [references/graphify-workflow.md](references/graphify-workflow.md) before producing architecture, capability, endpoint, impact, or readiness reports.
-2. Treat Graphify artifacts as evidence, not final truth. Confirm important conclusions with current code, manifests, and tests.
+2. Use the graph to locate dependencies. Confirm important conclusions with current code, manifests, and tests.
 3. Reuse existing graph artifacts unless the user asks to rebuild or artifacts are missing.
 4. Separate current architecture, implemented capabilities, and readiness risks.
 5. Do not read `.env`, operate on runtime DB/log/cache/broker state, or trigger live trading paths.
 
 ## AIASK Graph Artifacts
 
-Prefer:
-
-- `reports/code-graph/full-2026-05-29/curated/CURATED_SUMMARY.json`
-- `reports/code-graph/full-2026-05-29/curated/endpoint-map.json`
-- `reports/code-graph/full-2026-05-29/curated/cross-package-edges.json`
-
-These are historical reports, not a queryable graph. Verify them against the current eight packages. For Agent graph queries select a generated run containing `curated/core.graph.json`; see the [AIASK workflow](references/aiask-graphify-workflow.md).
+Start with `.aiask-local/evidence/code-graph/<revision>/curated/` for the current clean checkout. Use the [AIASK workflow](references/aiask-graphify-workflow.md) to verify its provenance. Files under `reports/code-graph/full-2026-05-29/` describe the historical baseline only.
 
 ## Useful Current Entrypoints
 

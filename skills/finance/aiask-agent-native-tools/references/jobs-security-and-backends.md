@@ -33,4 +33,4 @@ Rules:
 - `packages/agent/tests/test_db_retention_tool.py`
 - `packages/agent/tests/test_terminal_cross_platform.py`
 - `packages/agent/tests/test_native_full_parity.py`
-- Desktop settings/security tests where UI exposes these controls.
+- Agent capability and permission checks in `packages/agent/tests/test_capabilities_api.py`.

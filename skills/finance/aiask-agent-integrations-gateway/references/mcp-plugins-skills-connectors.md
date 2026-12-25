@@ -32,10 +32,10 @@ Important files:
 
 - `plugin_runtime.py`
 - `skill_packs.py`
-- `native_skill_store.py`
+- `capabilities/skill_store.py`
 - `financial_skill_templates.py`
 
-Codex skills under `.codex/skills` are separate from Agent runtime skills and AKShare MCP runtime skill contracts.
+The finance bundle in `skills/finance/` is separate from Agent runtime skills and AKShare MCP runtime skill contracts.
 
 ## Connectors
 
@@ -46,11 +46,11 @@ Agent connector APIs include:
 - `/v1/connectors/{connector_type}/{name}`
 - `/v1/connectors/{connector_type}/{name}/test`
 
-Desktop uses these through MCP/Connectors and settings/integrations pages. Keep connector failures structured and do not expose secret values.
+HTTP clients use the Agent connector endpoints. Keep connector failures structured and do not expose secret values.
 
 ## Tests
 
 - `packages/agent/tests/test_mcp_client.py`
 - `packages/agent/tests/test_native_full_parity.py`
 - `packages/agent/tests/test_hermes_full_expanded_capabilities.py`
-- `desktop/e2e/aiask-v1.spec.ts`
+- `packages/agent/tests/test_connector_health.py`

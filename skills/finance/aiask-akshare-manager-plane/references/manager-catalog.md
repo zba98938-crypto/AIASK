@@ -17,7 +17,7 @@ Inspect current files under `tools/managers/` before assuming action names; many
 Important contracts and compatibility layers:
 
 - `contracts/strategy_manager_contract.py`
-- `tools/manager_protocol.py`
+- `packages/akshare-mcp/src/akshare_mcp/tools/manager_protocol.py`
 - `services/_quant_core_compat.py`
 - Agent adapters under `packages/agent/src/aiask_agent/adapters/`
 

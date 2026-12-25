@@ -4,7 +4,7 @@
 
 Implementation:
 
-- `model_providers.py`
+- `models/providers.py`
 - `model_client.py`
 
 Current concepts include provider credentials/specs, usage accounting, OpenAI-compatible clients, mock client fallback, provider pools, fallback order, and error classification for auth, rate limit, timeout, network, and provider failures.
@@ -21,8 +21,8 @@ Do not expose raw API keys. Status output should describe configured/missing/pro
 
 Implementation:
 
-- `memory.py`
-- `memory_providers.py`
+- `sessions/memory.py`
+- `sessions/memory_providers.py`
 
 Tools:
 
@@ -55,6 +55,5 @@ API consumers expect recent sessions, recent runs, normalized run events, approv
 ## Tests
 
 - `packages/agent/tests/test_ai_status_and_smoke.py`
-- `packages/agent/tests/test_desktop_workbench_contracts.py`
+- `packages/agent/tests/test_workbench_contracts.py`
 - `packages/agent/tests/test_session_memory_todo.py`
-- `desktop/e2e/aiask-v1.spec.ts`

@@ -34,7 +34,7 @@ side_effect: read_only
 - `packages/strategy-factory/src/strategy_factory/application/cycle_pipeline.py`
 - `packages/strategy-factory/src/strategy_factory/application/services/`
 - `packages/strategy-factory/src/strategy_factory/application/stock_strategy_router.py`
-- `packages/strategy-factory/src/strategy_factory/application/trade_prediction_contract.py`
+- `packages/strategy-factory/src/strategy_factory/contracts/trade_prediction_contract.py`
 - `packages/strategy-factory/src/strategy_factory/runtime/default_bootstrap.py`
 - `packages/strategy-factory/src/strategy_factory/runtime/`
 - `packages/strategy-factory/tests/`

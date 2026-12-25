@@ -6,7 +6,7 @@ Primary files:
 
 - `packages/strategy-factory/src/strategy_factory/__init__.py`
 - `packages/strategy-factory/src/strategy_factory/api/facade.py`
-- `packages/strategy-factory/src/strategy_factory/api/dto_parts/runtime.py`
+- `packages/strategy-factory/src/strategy_factory/api/dto.py`
 
 Use the facade or established application service boundaries for public behavior. Avoid importing deep internals from AKShare MCP or Agent.
 
@@ -16,7 +16,7 @@ Important current application modules include:
 
 - `cycle_pipeline.py` and `cycle_runner.py`.
 - `factory_execution.py`, `factory_scheduler.py`, and scheduler loop/runtime/analysis parts.
-- `services/admission_authority.py`, `candidate_pipeline.py`, `readiness_service.py`, `submission_coordinator.py`, `lifecycle_coordinator.py`.
+- `services/admission_authority.py`, `candidate_pipeline.py`, `readiness_service.py`, `packages/strategy-factory/src/strategy_factory/application/submission/coordinator.py`, `lifecycle_coordinator.py`.
 - `stock_strategy_router.py`, `stock_strategy_matrix.py`, and matrix/router policy parts.
 - `trade_prediction_contract.py`.
 - `research/`: paper trading bridge, theme graph, theme exposure builder, theme response regression, walk-forward, statistical robustness, factor effectiveness, target baskets.
