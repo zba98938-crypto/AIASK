@@ -66,3 +66,49 @@ async def test_cycle_warmup_surfaces_structured_failure_and_never_wraps_cancella
     assert state.results["summary"]["warmup_error_topn"][0]["error_kind"] == "timeout"
     with pytest.raises(asyncio.CancelledError, match="shutdown"):
         await warmup(context.begin_cycle(), cancelled)
+
+
+@pytest.mark.asyncio
+async def test_cycle_factor_refresh_timeout_is_degraded_but_hard_failure_blocks_only_once():
+    from strategy_factory.application.cycle.research import run_factor_research
+    from strategy_factory.application.cycle.readiness import assess_readiness
+
+    async def timed_out(gateway, db, snapshot):
+        return {"summary": {"refresh_attempted": True, "refresh_status": "timeout", "active_factor_count": 2}}
+
+    async def failed(gateway, db, snapshot):
+        raise LookupError("factors missing")
+
+    state = _context().begin_cycle()
+    await run_factor_research(state, object(), timed_out)
+    assert state.results["stages"]["factor_research"]["status"] == "partial"
+    assert state.results["stages"]["factor_research"]["active_factor_count"] == 2
+    await run_factor_research(state, object(), failed)
+    reason = "factor_research_hard_failure"
+    readiness = assess_readiness(state, lambda *_: {"can_proceed": True, "blockers": [reason]})
+    assert readiness["can_proceed"] is False
+    assert readiness["blockers"] == readiness["critical_blockers"] == [reason]
+    assert state.snapshot["factor_research"]["source_chain"] == ["factor_research_error"]
+    assert state.snapshot["factory_readiness"]["blocking_stage"] == "factor_research"
+    assert state.results["stages"]["readiness"]["status"] == "failed"
+
+
+def test_cycle_governance_summary_preserves_larger_counts_from_both_sources_and_evidence():
+    from strategy_factory.application.cycle.planes import apply_governance_plane_summary
+
+    original = {"refresh_existing_count": 9, "spawn_revision_from_existing_count": 1}
+    summary = apply_governance_plane_summary(original, {
+        "dedup_artifact": {
+            "refreshed_existing_count": 4,
+            "refresh_mode_counts": {"spawn_revision_from_existing": 3},
+        },
+        "submission_artifact": {"raw_validation_total_score_p90": "0.84", "cohort_effective_trials": 2.12648},
+        "evidence_artifact": {"multiple_testing_registry_count": 11},
+    })
+    assert summary["refresh_existing_count"] == 9
+    assert summary["governance_refresh_existing_count"] == 4
+    assert summary["spawn_revision_from_existing_count"] == 3
+    assert summary["raw_validation_total_score_p90"] == 0.84
+    assert summary["cohort_effective_trials"] == 2.1265
+    assert summary["governance_multiple_testing_registry_count"] == 11
+    assert original == {"refresh_existing_count": 9, "spawn_revision_from_existing_count": 1}

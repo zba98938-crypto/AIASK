@@ -6,13 +6,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import inspect
-import os
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Awaitable, Callable
 
 from .services.cycle_artifacts import (
-    aggregate_vector_submission_metrics, apply_run_audit, compact_factor_research_snapshot, with_stage_meta,
+    aggregate_vector_submission_metrics, apply_run_audit, with_stage_meta,
 )
 from .services.cycle_audit import (
     aggregate_backtest_audit_metrics, aggregate_submission_audit_metrics, build_layered_run_summary,
@@ -43,17 +42,15 @@ from .cycle_pipeline import FactoryCyclePipeline, FactoryStageResult as FactoryS
 from .cycle.snapshot import _build_warmup_error_topn as _build_warmup_error_topn, collect_snapshot, warmup
 from .cycle.state import CycleState
 from .run_models import FactoryRunStatus, StageStatus, summarize_stage_results
-from .services.readiness_service import (
-    READINESS_CONTRACT_VERSION,
-    ReadinessService,
-    build_readiness_authority,
+from .services.readiness_service import ReadinessService
+from ..domain.constants import is_factory_runtime_enabled
+from .cycle.planes import apply_governance_plane_summary, apply_research_plane_summary
+from .cycle.readiness import (
+    assess_readiness, mark_readiness_denied, mark_runtime_disabled, resolve_readiness_stage_status,
 )
-from ..domain.constants import (
-    is_factory_readiness_hard_block_enabled,
-    is_factory_runtime_enabled,
-    resolve_event_runtime_mode,
+from .cycle.research import (
+    attach_research_artifact, factor_refresh_snapshot as factor_refresh_snapshot, run_factor_research,
 )
-
 logger = logging.getLogger(__name__)
 
 FactoryRunResult = dict[str, Any]
@@ -112,11 +109,6 @@ class FactoryCycleOutcome:
     persistence_failures: list[dict[str, Any]] = field(default_factory=list)
 
 
-def factor_refresh_snapshot(snapshot: dict[str, Any], *, read_only: bool) -> dict[str, Any]:
-    requested = str(os.getenv("STRATEGY_FACTORY_FACTOR_REFRESH_SELF_HEAL", "0") or "0").strip().lower()
-    return {**snapshot, "_factor_refresh_self_heal": not read_only and requested in {"1", "true", "yes", "on"}}
-
-
 class FactoryCycleRunner:
     """Runs one strategy factory cycle without owning scheduling state."""
 
@@ -160,23 +152,7 @@ class FactoryCycleRunner:
     ) -> dict[str, Any]:
         return self._readiness_service.evaluate(snapshot, factor_research)
 
-    @staticmethod
-    def _resolve_readiness_stage_status(readiness: dict[str, Any]) -> StageStatus:
-        if not bool(readiness.get("can_proceed")):
-            return StageStatus.FAILED
-        critical_blockers = [
-            str(item or "").strip()
-            for item in list(readiness.get("critical_blockers") or [])
-            if str(item or "").strip()
-        ]
-        soft_blockers = [
-            str(item or "").strip()
-            for item in list(readiness.get("blockers") or [])
-            if str(item or "").strip()
-        ]
-        if critical_blockers or soft_blockers:
-            return StageStatus.PARTIAL
-        return StageStatus.COMPLETED
+    _resolve_readiness_stage_status = staticmethod(resolve_readiness_stage_status)
 
     async def _persist_enriched_snapshot(self, db, snapshot: dict[str, Any]) -> dict[str, Any] | None:
         if bool(self._context.read_only):
@@ -315,257 +291,9 @@ class FactoryCycleRunner:
             submit_result=submit_result,
         )
 
-    @staticmethod
-    def _apply_research_plane_summary(
-        summary: dict[str, Any],
-        research_plane: dict[str, Any] | None,
-    ) -> dict[str, Any]:
-        payload = dict(summary or {})
-        plane = dict(research_plane or {})
-        research_artifact = dict(plane.get("research_artifact") or {})
-        task_artifact = dict(plane.get("task_artifact") or {})
-        candidate_artifact = dict(plane.get("candidate_artifact") or {})
-        evidence_artifact = dict(plane.get("evidence_artifact") or {})
-        payload.update(
-            {
-                "research_plane_contract_version": plane.get("contract_version"),
-                "research_plane_available": bool(plane.get("available")),
-                "research_artifact_contract_version": research_artifact.get("contract_version"),
-                "research_task_artifact_contract_version": task_artifact.get("contract_version"),
-                "research_candidate_artifact_contract_version": candidate_artifact.get("contract_version"),
-                "research_evidence_artifact_contract_version": evidence_artifact.get("contract_version"),
-                "research_task_artifact_available": bool(task_artifact.get("available")),
-                "research_candidate_artifact_available": bool(candidate_artifact.get("available")),
-                "research_evidence_artifact_available": bool(evidence_artifact.get("available")),
-                "research_task_count": int(task_artifact.get("planned_task_count") or 0),
-                "research_candidate_count": int(candidate_artifact.get("candidate_count") or 0),
-                "research_candidate_origin_counts": dict(
-                    candidate_artifact.get("candidate_origin_counts") or {}
-                ),
-                "research_local_rule_candidate_count": int(
-                    candidate_artifact.get("local_rule_candidate_count") or 0
-                ),
-                "research_external_autonomy_candidate_count": int(
-                    candidate_artifact.get("external_autonomy_candidate_count") or 0
-                ),
-                "research_governed_candidate_activation_count": int(
-                    candidate_artifact.get("governed_candidate_activation_count") or 0
-                ),
-                "research_experiment_count": int(evidence_artifact.get("experiment_count") or 0),
-                "research_task_evidence_count": int(evidence_artifact.get("task_evidence_count") or 0),
-                "research_task_origin_counts": dict(task_artifact.get("task_origin_counts") or {}),
-                "research_governed_candidate_activation_task_count": int(
-                    task_artifact.get("governed_candidate_activation_task_count") or 0
-                ),
-                "router_artifact_contract_version": task_artifact.get(
-                    "router_artifact_contract_version"
-                ),
-                "router_enabled": bool(task_artifact.get("router_enabled")),
-                "router_strict": bool(task_artifact.get("router_strict")),
-                "router_telemetry_enabled": bool(task_artifact.get("router_telemetry_enabled")),
-                "router_candidate_stock_count": int(
-                    task_artifact.get("router_candidate_stock_count") or 0
-                ),
-                "router_applied_count": int(task_artifact.get("router_applied_count") or 0),
-                "router_status_counts": dict(task_artifact.get("router_status_counts") or {}),
-                "router_fallback_reason_counts": dict(
-                    task_artifact.get("router_fallback_reason_counts") or {}
-                ),
-                "router_family_counts": dict(task_artifact.get("router_family_counts") or {}),
-                "router_holding_bucket_counts": dict(
-                    task_artifact.get("router_holding_bucket_counts") or {}
-                ),
-                "profile_summary_present_count": int(
-                    task_artifact.get("profile_summary_present_count") or 0
-                ),
-                "profile_summary_missing_count": int(
-                    task_artifact.get("profile_summary_missing_count") or 0
-                ),
-                "profile_summary_generated_count": int(
-                    task_artifact.get("profile_summary_generated_count") or 0
-                ),
-                "selected_router_applied_count": int(
-                    task_artifact.get("selected_router_applied_count") or 0
-                ),
-                "selected_profile_summary_missing_count": int(
-                    task_artifact.get("selected_profile_summary_missing_count") or 0
-                ),
-                "lifecycle_feedback_input_contract_version": research_artifact.get(
-                    "lifecycle_feedback_input_contract_version"
-                ),
-                "lifecycle_feedback_input_available": bool(
-                    research_artifact.get("lifecycle_feedback_input_available")
-                ),
-                "lifecycle_feedback_family_count": int(
-                    research_artifact.get("lifecycle_feedback_family_count") or 0
-                ),
-                "lifecycle_feedback_strategy_count": int(
-                    research_artifact.get("lifecycle_feedback_strategy_count") or 0
-                ),
-                "lifecycle_feedback_target_pool_scope_count": int(
-                    research_artifact.get("lifecycle_feedback_target_pool_scope_count") or 0
-                ),
-                "lifecycle_feedback_generator_mode_scope_count": int(
-                    research_artifact.get("lifecycle_feedback_generator_mode_scope_count") or 0
-                ),
-                "lifecycle_feedback_runtime_alert_count": int(
-                    research_artifact.get("lifecycle_feedback_runtime_alert_count") or 0
-                ),
-                "lifecycle_feedback_runtime_risk_event_count": int(
-                    research_artifact.get("lifecycle_feedback_runtime_risk_event_count") or 0
-                ),
-                "lifecycle_feedback_promotion_review_count": int(
-                    research_artifact.get("lifecycle_feedback_promotion_review_count") or 0
-                ),
-                "lifecycle_feedback_promotion_review_status_counts": dict(
-                    research_artifact.get("lifecycle_feedback_promotion_review_status_counts") or {}
-                ),
-            }
-        )
-        return payload
+    _apply_research_plane_summary = staticmethod(apply_research_plane_summary)
+    _apply_governance_plane_summary = staticmethod(apply_governance_plane_summary)
 
-    @staticmethod
-    def _apply_governance_plane_summary(
-        summary: dict[str, Any],
-        governance_plane: dict[str, Any] | None,
-    ) -> dict[str, Any]:
-        payload = dict(summary or {})
-        plane = dict(governance_plane or {})
-        gate_artifact = dict(plane.get("gate_artifact") or {})
-        dedup_artifact = dict(plane.get("dedup_artifact") or {})
-        submission_artifact = dict(plane.get("submission_artifact") or {})
-        evidence_artifact = dict(plane.get("evidence_artifact") or {})
-        refresh_existing_count = max(
-            int(payload.get("refresh_existing_count") or 0),
-            int(dedup_artifact.get("refreshed_existing_count") or 0),
-        )
-        spawn_revision_from_existing_count = max(
-            int(payload.get("spawn_revision_from_existing_count") or 0),
-            int(
-                dict(dedup_artifact.get("refresh_mode_counts") or {}).get(
-                    "spawn_revision_from_existing"
-                )
-                or 0
-            ),
-        )
-        payload.update(
-            {
-                "governance_plane_contract_version": plane.get("contract_version"),
-                "governance_plane_available": bool(plane.get("available")),
-                "governance_gate_artifact_contract_version": gate_artifact.get("contract_version"),
-                "governance_dedup_artifact_contract_version": dedup_artifact.get("contract_version"),
-                "governance_submission_artifact_contract_version": submission_artifact.get(
-                    "contract_version"
-                ),
-                "governance_evidence_artifact_contract_version": evidence_artifact.get(
-                    "contract_version"
-                ),
-                "governance_gate_artifact_available": bool(gate_artifact.get("available")),
-                "governance_dedup_artifact_available": bool(dedup_artifact.get("available")),
-                "governance_submission_artifact_available": bool(
-                    submission_artifact.get("available")
-                ),
-                "governance_evidence_artifact_available": bool(evidence_artifact.get("available")),
-                "governance_gate_2_passed": int(gate_artifact.get("gate_2_passed") or 0),
-                "governance_after_dedup": int(dedup_artifact.get("kept_count") or 0),
-                "governance_gate_3_passed": int(submission_artifact.get("gate_3_passed") or 0),
-                "governance_refresh_existing_count": int(
-                    dedup_artifact.get("refreshed_existing_count") or 0
-                ),
-                "refresh_existing_count": refresh_existing_count,
-                "spawn_revision_from_existing_count": spawn_revision_from_existing_count,
-                "research_only_count": int(submission_artifact.get("research_only_count") or 0),
-                "deferred_submission_count": int(
-                    submission_artifact.get("deferred_submission_count") or 0
-                ),
-                "validation_grade_distribution": dict(
-                    submission_artifact.get("validation_grade_distribution") or {}
-                ),
-                "raw_validation_grade_distribution": dict(
-                    submission_artifact.get("raw_validation_grade_distribution") or {}
-                ),
-                "effective_validation_grade_distribution": dict(
-                    submission_artifact.get("effective_validation_grade_distribution") or {}
-                ),
-                "raw_validation_total_score_mean": float(
-                    submission_artifact.get("raw_validation_total_score_mean") or 0.0
-                ),
-                "raw_validation_total_score_p50": float(
-                    submission_artifact.get("raw_validation_total_score_p50") or 0.0
-                ),
-                "raw_validation_total_score_p90": float(
-                    submission_artifact.get("raw_validation_total_score_p90") or 0.0
-                ),
-                "raw_validation_a_rate": float(
-                    submission_artifact.get("raw_validation_a_rate") or 0.0
-                ),
-                "raw_validation_b_rate": float(
-                    submission_artifact.get("raw_validation_b_rate") or 0.0
-                ),
-                "raw_validation_c_rate": float(
-                    submission_artifact.get("raw_validation_c_rate") or 0.0
-                ),
-                "raw_validation_d_rate": float(
-                    submission_artifact.get("raw_validation_d_rate") or 0.0
-                ),
-                "strict_incubation_ready_count": int(
-                    submission_artifact.get("strict_incubation_ready_count") or 0
-                ),
-                "strict_incubation_ready_rate": float(
-                    submission_artifact.get("strict_incubation_ready_rate") or 0.0
-                ),
-                "live_candidate_ready_count": int(
-                    submission_artifact.get("live_candidate_ready_count") or 0
-                ),
-                "live_candidate_ready_rate": float(
-                    submission_artifact.get("live_candidate_ready_rate") or 0.0
-                ),
-                "raw_b_or_above_count": int(
-                    submission_artifact.get("raw_b_or_above_count") or 0
-                ),
-                "raw_b_or_above_rate": float(
-                    submission_artifact.get("raw_b_or_above_rate") or 0.0
-                ),
-                "strict_ready_given_raw_b_count": int(
-                    submission_artifact.get("strict_ready_given_raw_b_count") or 0
-                ),
-                "strict_ready_given_raw_b_rate": float(
-                    submission_artifact.get("strict_ready_given_raw_b_rate") or 0.0
-                ),
-                "live_ready_given_raw_b_count": int(
-                    submission_artifact.get("live_ready_given_raw_b_count") or 0
-                ),
-                "live_ready_given_raw_b_rate": float(
-                    submission_artifact.get("live_ready_given_raw_b_rate") or 0.0
-                ),
-                "validation_family_quality_panel": list(
-                    submission_artifact.get("validation_family_quality_panel") or []
-                ),
-                "candidate_local_attempt_count": int(
-                    submission_artifact.get("candidate_local_attempt_count") or 0
-                ),
-                "task_local_attempt_count": int(
-                    submission_artifact.get("task_local_attempt_count") or 0
-                ),
-                "cohort_effective_trials": round(
-                    float(submission_artifact.get("cohort_effective_trials") or 0.0),
-                    4,
-                ),
-                "unique_family_holding_universe_count": int(
-                    submission_artifact.get("unique_family_holding_universe_count") or 0
-                ),
-                "economic_semantics_missing_count": int(
-                    submission_artifact.get("economic_semantics_missing_count") or 0
-                ),
-                "governance_multiple_testing_registry_count": int(
-                    evidence_artifact.get("multiple_testing_registry_count") or 0
-                ),
-                "governance_vector_profile_count": int(
-                    evidence_artifact.get("vector_profile_count") or 0
-                ),
-            }
-        )
-        return payload
     async def _run_stages(self) -> FactoryCycleOutcome:
         services = self._dependencies
         db = self._context.db
@@ -579,93 +307,7 @@ class FactoryCycleRunner:
         logger.info("StrategyFactory: starting daily cycle")
 
         if not is_factory_runtime_enabled():
-            readiness_authority = build_readiness_authority(
-                can_proceed=False,
-                hard_gate_enabled=is_factory_readiness_hard_block_enabled(),
-                blocking_reason_codes=["runtime_disabled"],
-                critical_blocking_reason_codes=["runtime_disabled"],
-                skip_reason="runtime_disabled",
-            )
-            results["status"] = FactoryRunStatus.SKIPPED.value
-            results["completed_at"] = services.now().isoformat()
-            results["elapsed_seconds"] = 0.0
-            results["stages"]["readiness"] = with_stage_meta(
-                "readiness",
-                trace_id,
-                {
-                    "readiness_contract_version": READINESS_CONTRACT_VERSION,
-                    "runtime_enabled": False,
-                    "event_runtime_mode": resolve_event_runtime_mode(),
-                    "hard_block_enabled": is_factory_readiness_hard_block_enabled(),
-                    "readiness_score": 0.0,
-                    "can_proceed": False,
-                    "warnings": [],
-                    "warning_count": 0,
-                    "blockers": ["runtime_disabled"],
-                    "blocker_count": 1,
-                    "critical_blockers": ["runtime_disabled"],
-                    "critical_blocker_count": 1,
-                    "authority": readiness_authority,
-                    "authority_contract_version": readiness_authority.get("authority_contract_version"),
-                    "decision": readiness_authority.get("decision"),
-                    "blocked": readiness_authority.get("blocked"),
-                    "hard_gate": readiness_authority.get("hard_gate"),
-                    "gate_mode": readiness_authority.get("gate_mode"),
-                    "blocking_stage": readiness_authority.get("blocking_stage"),
-                    "blocking_reason_codes": list(
-                        readiness_authority.get("blocking_reason_codes") or []
-                    ),
-                    "effective_blocking_reason_codes": list(
-                        readiness_authority.get("effective_blocking_reason_codes") or []
-                    ),
-                    "raw_blocking_reason_codes": list(
-                        readiness_authority.get("raw_blocking_reason_codes") or []
-                    ),
-                    "blocking_reason_codes_source": readiness_authority.get(
-                        "blocking_reason_codes_source"
-                    ),
-                    "critical_blocking_reason_codes": list(
-                        readiness_authority.get("critical_blocking_reason_codes") or []
-                    ),
-                    "skip_reason": readiness_authority.get("skip_reason"),
-                },
-                status=StageStatus.SKIPPED,
-                ok=True,
-                skip_reason="runtime_disabled",
-            )
-            results["summary"] = {
-                "trace_id": trace_id,
-                "runtime_enabled": False,
-                "event_runtime_mode": resolve_event_runtime_mode(),
-                "factory_readiness_contract_version": READINESS_CONTRACT_VERSION,
-                "factory_readiness_authority_version": readiness_authority.get(
-                    "authority_contract_version"
-                ),
-                "factory_readiness_decision": readiness_authority.get("decision"),
-                "factory_readiness_hard_gate": readiness_authority.get("hard_gate"),
-                "factory_readiness_blocking_stage": readiness_authority.get("blocking_stage"),
-                "factory_readiness_effective_blocking_reason_codes": list(
-                    readiness_authority.get("effective_blocking_reason_codes") or []
-                ),
-                "factory_readiness_blocking_reason_codes": list(
-                    readiness_authority.get("effective_blocking_reason_codes") or []
-                ),
-                "factory_readiness_raw_blocking_reason_codes": list(
-                    readiness_authority.get("blocking_reason_codes") or []
-                ),
-                "factory_readiness_blocking_reason_codes_source": readiness_authority.get(
-                    "blocking_reason_codes_source"
-                ),
-                "factory_readiness_critical_blocking_reason_codes": list(
-                    readiness_authority.get("critical_blocking_reason_codes") or []
-                ),
-                "factory_readiness_score": 0.0,
-                "factory_readiness_can_proceed": False,
-                "factory_readiness_blocker_count": 1,
-                "factory_readiness_warning_count": 0,
-                "skip_reason": readiness_authority.get("skip_reason"),
-                "elapsed_seconds": 0.0,
-            }
+            mark_runtime_disabled(state, services.now)
             governance_plane = self._build_governance_plane()
             results["governance_plane"] = governance_plane
             results["summary"] = self._apply_governance_plane_summary(
@@ -682,210 +324,8 @@ class FactoryCycleRunner:
             snapshot = state.snapshot
             read_options = state.read_options
 
-            factor_research = {}
-            try:
-                factor_gateway = services.factor_gateway
-                factor_research_snapshot = factor_refresh_snapshot(snapshot, read_only=self._context.read_only)
-                factor_research = await self._build_factor_research_artifact(
-                    factor_gateway,
-                    db,
-                    factor_research_snapshot,
-                )
-                snapshot["factor_research"] = dict(factor_research or {})
-                factor_summary = dict((snapshot.get("factor_research") or {}).get("summary") or {})
-                compact_factor_research = compact_factor_research_snapshot(snapshot.get("factor_research"))
-                results["stages"]["factor_research"] = with_stage_meta(
-                    "factor_research",
-                    trace_id,
-                    {
-                        "active_factor_count": int(factor_summary.get("active_factor_count") or 0),
-                        "active_candidate_count": int(factor_summary.get("active_candidate_count") or 0),
-                        "active_family_count": len(list(factor_summary.get("active_family_names") or [])),
-                        "active_regime_count": len(list(factor_summary.get("active_regime_names") or [])),
-                        "ranked_factor_count": int(factor_summary.get("ranked_factor_count") or 0),
-                        "top_factor_names": list(factor_summary.get("top_factor_names") or []),
-                        "top_candidate_names": list(factor_summary.get("top_candidate_names") or []),
-                        "active_family_names": list(factor_summary.get("active_family_names") or []),
-                        "active_regime_names": list(factor_summary.get("active_regime_names") or []),
-                        "preferred_strategy_types": list(factor_summary.get("preferred_strategy_types") or []),
-                        "family_preference_order": list(factor_summary.get("family_preference_order") or []),
-                        "family_preference_source_mode": factor_summary.get("family_preference_source_mode"),
-                        "factor_source_mode": factor_summary.get("factor_source_mode"),
-                        "governed_candidate_pool_mode": factor_summary.get("governed_candidate_pool_mode"),
-                        "governed_candidate_pool_provisional": bool(
-                            factor_summary.get("governed_candidate_pool_provisional")
-                        ),
-                        "governed_pending_ratio": factor_summary.get("governed_pending_ratio"),
-                        "governed_pending_candidate_count": int(
-                            factor_summary.get("governed_pending_candidate_count") or 0
-                        ),
-                        "governed_ineligible_candidate_count": int(
-                            factor_summary.get("governed_ineligible_candidate_count") or 0
-                        ),
-                        "governed_candidate_pool_provisional_spillover_count": int(
-                            factor_summary.get("governed_candidate_pool_provisional_spillover_count") or 0
-                        ),
-                        "governed_candidate_pool_provisional_spillover_policy_status": (
-                            factor_summary.get("governed_candidate_pool_provisional_spillover_policy_status")
-                        ),
-                        "governed_candidate_pool_provisional_pending_count": int(
-                            factor_summary.get("governed_candidate_pool_provisional_pending_count") or 0
-                        ),
-                        "governed_candidate_pool_strict_shortfall_count": int(
-                            factor_summary.get("governed_candidate_pool_strict_shortfall_count") or 0
-                        ),
-                        "degraded": bool((snapshot.get("factor_research") or {}).get("degraded")),
-                        "freshness_days": factor_summary.get("freshness_days"),
-                        "governed_freshness_days": factor_summary.get("governed_freshness_days"),
-                        "governed_blocked_ratio": factor_summary.get("governed_blocked_ratio"),
-                        "governed_latest_candidate_at": factor_summary.get("governed_latest_candidate_at"),
-                        "latest_factor_date": factor_summary.get("latest_factor_date"),
-                        "scheduler_recent_success": bool(factor_summary.get("scheduler_recent_success")),
-                        "scheduler_llm_validation_status": factor_summary.get("scheduler_llm_validation_status"),
-                        "stock_family_allocation_count": int(factor_summary.get("stock_family_allocation_count") or 0),
-                        "stock_family_allocation_entropy": factor_summary.get("stock_family_allocation_entropy"),
-                        "stock_family_allocation_source_mode": factor_summary.get("stock_family_allocation_source_mode"),
-                        "quality_flags": list(factor_summary.get("quality_flags") or []),
-                        "governed_blocking_reason_counts": dict(
-                            factor_summary.get("governed_blocking_reason_counts") or {}
-                        ),
-                        "governed_pending_reason_counts": dict(
-                            factor_summary.get("governed_pending_reason_counts") or {}
-                        ),
-                        "governed_ineligible_reason_counts": dict(
-                            factor_summary.get("governed_ineligible_reason_counts") or {}
-                        ),
-                        "governed_candidate_pool_provisional_spillover_policy": dict(
-                            factor_summary.get("governed_candidate_pool_provisional_spillover_policy") or {}
-                        ),
-                        "refresh_attempted": bool(factor_summary.get("refresh_attempted")),
-                        "refresh_status": factor_summary.get("refresh_status"),
-                        "refresh_trigger": factor_summary.get("refresh_trigger"),
-                        "refresh_error": factor_summary.get("refresh_error"),
-                        "active_candidate_pool": compact_factor_research.get("active_candidate_pool") or {},
-                        "source_chain": list((snapshot.get("factor_research") or {}).get("source_chain") or []),
-                    },
-                    status=(
-                        StageStatus.PARTIAL
-                        if bool((snapshot.get("factor_research") or {}).get("degraded"))
-                        or bool(factor_summary.get("stale"))
-                        or (
-                            bool(factor_summary.get("refresh_attempted"))
-                            and str(factor_summary.get("refresh_status") or "").strip().lower()
-                            not in {"success", "not_needed", "disabled"}
-                        )
-                        else StageStatus.COMPLETED
-                    ),
-                )
-            except Exception as exc:
-                logger.warning("StrategyFactory: factor research stage failed: %s", exc)
-                snapshot["factor_research"] = {
-                    "active_factors": [],
-                    "ranked_factors": [],
-                    "positive_rising_factors": [],
-                    "preferred_strategy_types": [],
-                    "governed_candidates": [],
-                    "active_candidate_pool": {},
-                    "active_family_summary": [],
-                    "active_regime_summary": [],
-                    "research_rationale": [str(exc)],
-                    "source_chain": ["factor_research_error"],
-                    "degraded": True,
-                    "summary": {
-                        "active_factor_count": 0,
-                        "active_candidate_count": 0,
-                        "ranked_factor_count": 0,
-                        "top_factor_names": [],
-                        "top_candidate_names": [],
-                        "active_family_names": [],
-                        "active_regime_names": [],
-                        "preferred_strategy_types": [],
-                        "factor_source_mode": "error_fallback",
-                        "governed_blocked_ratio": 0.0,
-                        "governed_freshness_days": None,
-                        "governed_latest_candidate_at": None,
-                        "scheduler_recent_success": False,
-                        "scheduler_llm_validation_status": None,
-                        "degraded": True,
-                        "quality_flags": ["failed"],
-                    },
-                }
-                results["stages"]["factor_research"] = with_stage_meta(
-                    "factor_research",
-                    trace_id,
-                    {
-                        "active_factor_count": 0,
-                        "active_candidate_count": 0,
-                        "active_family_count": 0,
-                        "active_regime_count": 0,
-                        "ranked_factor_count": 0,
-                        "top_factor_names": [],
-                        "top_candidate_names": [],
-                        "active_family_names": [],
-                        "active_regime_names": [],
-                        "preferred_strategy_types": [],
-                        "factor_source_mode": "error_fallback",
-                        "governed_blocked_ratio": 0.0,
-                        "governed_freshness_days": None,
-                        "governed_latest_candidate_at": None,
-                        "scheduler_recent_success": False,
-                        "scheduler_llm_validation_status": None,
-                        "degraded": True,
-                        "quality_flags": ["failed"],
-                        "error": str(exc),
-                    },
-                    status=StageStatus.FAILED,
-                    ok=False,
-                    hard_failure=True,
-                    degraded=True,
-                )
-
-            results["snapshot_summary"] = {
-                **dict(results.get("snapshot_summary") or {}),
-                "factor_research": compact_factor_research_snapshot(snapshot.get("factor_research")),
-            }
-
-            readiness = self._build_factory_readiness(snapshot, snapshot.get("factor_research"))
-            factor_stage = dict(results.get("stages", {}).get("factor_research") or {})
-            if bool(factor_stage.get("hard_failure")):
-                reason = "factor_research_hard_failure"
-                blockers = list(readiness.get("blockers") or [])
-                critical_blockers = list(readiness.get("critical_blockers") or [])
-                if reason not in blockers:
-                    blockers.append(reason)
-                if reason not in critical_blockers:
-                    critical_blockers.append(reason)
-                authority = build_readiness_authority(
-                    can_proceed=False,
-                    hard_gate_enabled=True,
-                    blocking_reason_codes=blockers,
-                    critical_blocking_reason_codes=critical_blockers,
-                    warning_reason_codes=list(readiness.get("warnings") or []),
-                    skip_reason=reason,
-                    blocking_stage="factor_research",
-                )
-                readiness.update(authority)
-                readiness.update(
-                    {
-                        "can_proceed": False,
-                        "blockers": blockers,
-                        "blocker_count": len(blockers),
-                        "critical_blockers": critical_blockers,
-                        "critical_blocker_count": len(critical_blockers),
-                        "skip_reason": reason,
-                    }
-                )
-            snapshot["factory_readiness"] = readiness
-            readiness_status = self._resolve_readiness_stage_status(readiness)
-            results["stages"]["readiness"] = with_stage_meta(
-                "readiness",
-                trace_id,
-                readiness,
-                status=readiness_status,
-                ok=readiness_status != StageStatus.FAILED,
-                hard_failure=False,
-                degraded=readiness_status == StageStatus.PARTIAL,
-            )
+            await run_factor_research(state, services.factor_gateway, self._build_factor_research_artifact)
+            readiness = assess_readiness(state, self._build_factory_readiness, self._resolve_readiness_stage_status)
             research_plane = self._build_research_plane(
                 snapshot=snapshot,
                 readiness=readiness,
@@ -893,89 +333,13 @@ class FactoryCycleRunner:
             results["research_plane"] = research_plane
             governance_plane = self._build_governance_plane()
             results["governance_plane"] = governance_plane
-            if "factor_research" in results.get("stages", {}):
-                results["stages"]["factor_research"]["research_plane_contract_version"] = (
-                    research_plane.get("contract_version")
-                )
-                results["stages"]["factor_research"]["research_artifact"] = dict(
-                    research_plane.get("research_artifact") or {}
-                )
+            attach_research_artifact(results, research_plane)
             snapshot_persist_failure = await self._persist_enriched_snapshot(db, snapshot)
             if snapshot_persist_failure is not None:
                 persistence_failures.append(snapshot_persist_failure)
 
             if not bool(readiness.get("can_proceed")):
-                elapsed = (services.now() - start).total_seconds()
-                factor_research_summary = dict((snapshot.get("factor_research") or {}).get("summary") or {})
-                factor_refresh_summary = dict((snapshot.get("factor_research") or {}).get("freshness_repair") or {})
-                results["status"] = FactoryRunStatus.SKIPPED.value
-                results["completed_at"] = services.now().isoformat()
-                results["elapsed_seconds"] = round(elapsed, 1)
-                results["summary"] = {
-                    "trace_id": trace_id,
-                    "runtime_enabled": bool(readiness.get("runtime_enabled")),
-                    "event_runtime_mode": readiness.get("event_runtime_mode"),
-                    "factory_readiness_contract_version": readiness.get("readiness_contract_version"),
-                    "factory_readiness_authority_version": readiness.get(
-                        "authority_contract_version"
-                    ),
-                    "factory_readiness_decision": readiness.get("decision"),
-                    "factory_readiness_hard_gate": readiness.get("hard_gate"),
-                    "factory_readiness_blocking_stage": readiness.get("blocking_stage"),
-                    "factory_readiness_effective_blocking_reason_codes": list(
-                        readiness.get("effective_blocking_reason_codes") or []
-                    ),
-                    "factory_readiness_blocking_reason_codes": list(
-                        readiness.get("effective_blocking_reason_codes") or []
-                    ),
-                    "factory_readiness_raw_blocking_reason_codes": list(
-                        readiness.get("blocking_reason_codes") or []
-                    ),
-                    "factory_readiness_blocking_reason_codes_source": readiness.get(
-                        "blocking_reason_codes_source"
-                    ),
-                    "factory_readiness_critical_blocking_reason_codes": list(
-                        readiness.get("critical_blocking_reason_codes") or []
-                    ),
-                    "factory_readiness_score": readiness.get("readiness_score"),
-                    "factory_readiness_can_proceed": False,
-                    "factory_readiness_blocker_count": readiness.get("blocker_count", 0),
-                    "factory_readiness_warning_count": readiness.get("warning_count", 0),
-                    "factor_source_mode": readiness.get("factor_source_mode"),
-                        "governed_candidate_pool_active": bool(readiness.get("governed_candidate_pool_active")),
-                        "governed_candidate_pool_runtime_state": readiness.get("governed_candidate_pool_runtime_state"),
-                        "active_candidate_count": int(readiness.get("active_candidate_count") or 0),
-                        "governed_source_candidate_count": int(readiness.get("governed_source_candidate_count") or 0),
-                        "governed_blocked_candidate_count": int(readiness.get("governed_blocked_candidate_count") or 0),
-                        "governed_blocked_ratio": readiness.get("governed_blocked_ratio"),
-                        "governed_pending_candidate_count": int(
-                            readiness.get("governed_pending_candidate_count") or 0
-                        ),
-                        "governed_pending_ratio": readiness.get("governed_pending_ratio"),
-                        "governed_freshness_days": readiness.get("governed_freshness_days"),
-                        "scheduler_recent_success": bool(readiness.get("scheduler_recent_success")),
-                        "scheduler_llm_validation_status": readiness.get("scheduler_llm_validation_status"),
-                        "factor_llm_provider_enabled": factor_research_summary.get("factor_llm_provider_enabled"),
-                        "factor_llm_provider_ready": factor_research_summary.get("factor_llm_provider_ready"),
-                    "factor_llm_provider_health_status": factor_research_summary.get("factor_llm_provider_health_status"),
-                    "factor_llm_provider_rebuild_count": factor_research_summary.get("factor_llm_provider_rebuild_count"),
-                    "factor_llm_provider_last_error_type": factor_research_summary.get("factor_llm_provider_last_error_type"),
-                    "factor_research_stale": bool(factor_research_summary.get("stale")),
-                    "factor_research_degraded": bool((snapshot.get("factor_research") or {}).get("degraded")),
-                    "factor_research_refresh_attempted": bool(factor_refresh_summary.get("refresh_attempted")),
-                        "factor_research_refresh_status": factor_refresh_summary.get("refresh_status"),
-                        "factor_research_refresh_trigger": factor_refresh_summary.get("refresh_trigger"),
-                        "governed_exclusion_reason_counts": dict(readiness.get("governed_exclusion_reason_counts") or {}),
-                        "governed_blocking_reason_counts": dict(
-                            readiness.get("governed_blocking_reason_counts") or {}
-                        ),
-                        "governed_pending_reason_counts": dict(
-                            readiness.get("governed_pending_reason_counts") or {}
-                        ),
-                        "governed_risk_counts": dict(readiness.get("governed_risk_counts") or {}),
-                        "skip_reason": readiness.get("skip_reason") or "readiness_blocked",
-                        "elapsed_seconds": round(elapsed, 1),
-                    }
+                mark_readiness_denied(state, readiness, services.now)
                 results["summary"] = self._apply_research_plane_summary(
                     results["summary"],
                     research_plane,
@@ -1053,13 +417,7 @@ class FactoryCycleRunner:
                 experiments=autonomy_experiments,
             )
             results["research_plane"] = research_plane
-            if "factor_research" in results.get("stages", {}):
-                results["stages"]["factor_research"]["research_plane_contract_version"] = (
-                    research_plane.get("contract_version")
-                )
-                results["stages"]["factor_research"]["research_artifact"] = dict(
-                    research_plane.get("research_artifact") or {}
-                )
+            attach_research_artifact(results, research_plane)
             if "autonomy" in results.get("stages", {}):
                 results["stages"]["autonomy"]["research_plane_contract_version"] = (
                     research_plane.get("contract_version")
