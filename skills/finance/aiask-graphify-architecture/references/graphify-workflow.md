@@ -5,10 +5,10 @@
 Use the smallest set that proves the claim:
 
 - Graph summary: node/edge counts, package subgraphs, top nodes.
-- Endpoint map: matched, server-only, desktop-only endpoints.
+- Endpoint map: current Agent routes and handler bindings.
 - Cross-package edges: dependencies and blast radius.
 - Manifests: package `pyproject.toml`.
-- Entrypoints: Agent server/tool registry, Desktop API/view registry, AKShare MCP server, Strategy Factory facade, Quant Core storage/backtest, Finance MCP guards.
+- Entrypoints: Agent server/tool registry, AKShare MCP server, Strategy Factory facade, Quant Core storage/backtest, Finance MCP guards.
 - Tests that enforce the boundary or behavior.
 
 ## AIASK Report Shape
@@ -29,15 +29,17 @@ For diagnostics or reviews, lead with findings and evidence instead.
 - Endpoint drift is not automatically a bug. Classify it as production endpoint, mock-only, text-only, future feature, deprecated route, or real gap.
 - Cross-package edges are not automatically bad. Use them to choose contract tests and impact scope.
 - Historical docs can explain intent, but current code and tests decide actual behavior.
-- Mock UI coverage proves Desktop behavior, not live backend readiness.
+- Compare static routes with the FastAPI application using the offline route exporter.
 
 ## Rebuild Command
 
 Use only when requested or when artifacts are missing/stale enough to block the task:
 
 ```bash
-python scripts/code_graph/build_aiask_code_graph.py --out reports/code-graph/full-2026-05-29 --clean
+make code-graph PY=/opt/miniconda3/envs/aiask/bin/python
 ```
+
+The offline builder publishes by Git revision. Keep the historical reports intact. See `docs/development/code-graph.md` for output locations and clean checkout requirements.
 
 ## Safety
 

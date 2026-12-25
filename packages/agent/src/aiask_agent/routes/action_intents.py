@@ -17,18 +17,14 @@ def _public_execution_params(params: dict[str, Any] | None) -> dict[str, Any]:
     }
 
 
-def create_external_action_intent_payload(
-    *,
-    intent_store: ActionIntentStore,
+def _prepare_intent(
     session_store: AgentSessionStore,
     action: str,
     params: dict[str, Any],
     request_payload: dict[str, Any],
-    headers: Any | None,
     rationale: str,
-    source_chain: list[str],
-    object_name: str,
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Keep internal execution parameters separate from the audited request."""
     execution_params = dict(params or {})
     if action.startswith(("memory.", "learning.", "rl.", "job.", "gateway.", "webhook.")):
         execution_params.setdefault("_state_path", str(session_store.path))
@@ -41,6 +37,45 @@ def create_external_action_intent_payload(
         },
         request_payload,
     )
+    return execution_params, intent_payload
+
+
+def _intent_response(
+    object_name: str,
+    side_effect: dict[str, Any],
+    source_chain: list[str],
+    *,
+    data: dict[str, Any],
+    error: BaseException | None = None,
+) -> dict[str, Any]:
+    return {
+        "object": object_name,
+        "success": error is None,
+        "data": data,
+        "error": redact_audit_text(error) if error is not None else None,
+        "error_code": "ACTION_INTENT_CREATE_FAILED" if error is not None else None,
+        "meta": {
+            "side_effect": side_effect,
+            "action_intent_required": True,
+            "source_chain": source_chain,
+        },
+        "secrets_redacted": True,
+    }
+
+
+def create_external_action_intent_payload(
+    *,
+    intent_store: ActionIntentStore,
+    session_store: AgentSessionStore,
+    action: str,
+    params: dict[str, Any],
+    request_payload: dict[str, Any],
+    headers: Any | None,
+    rationale: str,
+    source_chain: list[str],
+    object_name: str,
+) -> dict[str, Any]:
+    execution_params, intent_payload = _prepare_intent(session_store, action, params, request_payload, rationale)
     context = request_context_payload(intent_payload, headers=headers)
     side_effect = {
         "level": "stateful",
@@ -70,36 +105,17 @@ def create_external_action_intent_payload(
             ttl_seconds=int(request_payload.get("ttl_seconds") or 86400),
         )
         intent_id = str(intent.get("intent_id") or "")
-        result = {
-            "object": object_name,
-            "success": True,
-            "data": {
+        result = _intent_response(
+            object_name,
+            side_effect,
+            source_chain,
+            data={
                 "intent": public_intent(intent),
                 "required_confirmation_endpoint": f"/intents/{intent_id}/confirm",
             },
-            "error": None,
-            "error_code": None,
-            "meta": {
-                "side_effect": side_effect,
-                "action_intent_required": True,
-                "source_chain": source_chain,
-            },
-            "secrets_redacted": True,
-        }
+        )
     except Exception as exc:
-        result = {
-            "object": object_name,
-            "success": False,
-            "data": {"action": action},
-            "error": redact_audit_text(exc),
-            "error_code": "ACTION_INTENT_CREATE_FAILED",
-            "meta": {
-                "side_effect": side_effect,
-                "action_intent_required": True,
-                "source_chain": source_chain,
-            },
-            "secrets_redacted": True,
-        }
+        result = _intent_response(object_name, side_effect, source_chain, data={"action": action}, error=exc)
     result = sanitize_public_response(result, max_depth=10, max_items=300, max_text=4000)
     session_store.finish_tool_invocation(
         str(invocation.get("invocation_id") or ""),

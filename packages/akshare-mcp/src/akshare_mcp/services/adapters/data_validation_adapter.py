@@ -343,7 +343,7 @@ class GreatExpectationsAdapter(DataValidationAdapter):
             self._gx = gx
             self._pd = pd
         except ImportError as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/adapters/data_validation_adapter.py:343: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     @staticmethod

@@ -14,7 +14,7 @@ def _maybe_float(value):
             return None
         return float(value)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/decision_helpers.py:14: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -54,14 +54,14 @@ def _parse_loose_date(value) -> date | None:
         try:
             return parser(text)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/decision_helpers.py:53: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     digits = "".join(ch for ch in text if ch.isdigit())
     if len(digits) >= 8:
         try:
             return date.fromisoformat(f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}")
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/decision_helpers.py:59: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
     return None
 
@@ -162,7 +162,7 @@ def _apply_isotonic_calibration(raw_prob: float, history: dict) -> float | None:
     try:
         from sklearn.isotonic import IsotonicRegression
     except ImportError as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/decision_helpers.py:159: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
     pred = history.get("predicted_probs") or []
@@ -177,7 +177,7 @@ def _apply_isotonic_calibration(raw_prob: float, history: dict) -> float | None:
         if calibrated is not None and len(calibrated) > 0:
             return float(calibrated[0])
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/decision_helpers.py:173: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     return None
 

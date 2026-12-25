@@ -82,12 +82,9 @@ def test_quant_safe_float_rejects_non_finite_values():
 
 
 def test_ai_workflows_rejects_non_finite_numeric_inputs():
-    from akshare_mcp.tools.ai_workflows import (
-        _budget_fail_response,
-        _extract_rank_ic_history,
-        _normalize_binary_outcomes,
-        _safe_float,
-    )
+    from akshare_mcp.tools.workflows._shared import _safe_float
+    from akshare_mcp.tools.workflows.factor_candidate import _budget_fail_response, _extract_rank_ic_history
+    from akshare_mcp.tools.workflows.prediction_diagnosis import _normalize_binary_outcomes
 
     assert _safe_float("nan") is None
     assert _safe_float(float("inf")) is None

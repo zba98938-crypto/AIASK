@@ -42,7 +42,7 @@ class _ExecutionAcceptanceMixin:
             try:
                 return float(value) >= 0.999999
             except Exception as _swallowed:
-                logger.warning("strategy_factory/infrastructure/storage/strategy_incubation_repos/execution_acceptance.py:46: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return False
 
         realized_trade_count = int(audit_summary.get("realized_trade_count") or 0)

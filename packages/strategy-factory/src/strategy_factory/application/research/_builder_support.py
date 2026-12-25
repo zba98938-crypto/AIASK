@@ -35,7 +35,7 @@ class FactorResearchBuilderSupportMixin:
         try:
             return int(value or 0)
         except Exception as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/application/research/_builder_support.py:35: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return 0
 
     @classmethod
@@ -63,7 +63,6 @@ class FactorResearchBuilderSupportMixin:
             except Exception:
                 continue
         logger.warning(
-            "packages/strategy-factory/src/strategy_factory/application/research/_builder_support.py:54: "
             "could not parse %r as a date; both parsers failed",
             raw,
         )
@@ -77,7 +76,7 @@ class FactorResearchBuilderSupportMixin:
             baseline = reference_date or date.today()
             return max((baseline - value).days, 0)
         except Exception as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/application/research/_builder_support.py:65: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
 
     @classmethod

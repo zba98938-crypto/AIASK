@@ -70,7 +70,7 @@ class FactorPoolGateway:
                     all_zero = False
                     break
             except (TypeError, ValueError) as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/api.py:69: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
         unknown_oos = (
             not bool(labels.get("oos_pass"))

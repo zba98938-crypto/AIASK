@@ -120,7 +120,7 @@ make check PY="$PY"
 - 断言含精确缩进的多行字符串不存在 —— 跑一次格式化工具即空过。
 - 用 `return True/False` 代替 `assert`。pytest 忽略返回值，`passed=False` 也算通过。
 
-诊断脚本命名为 `check_*.py`，不要叫 `test_*.py` —— 后者会被 pytest 收集，把「需要活库、空库时 return True」的运维检查伪装成单元测试。`scripts/factories/` 下 8 个文件（1603 行、近乎零断言）因此被改名。
+诊断脚本命名为 `check_*.py`，不要叫 `test_*.py` —— 后者会被 pytest 收集，把「需要活库、空库时 return True」的运维检查伪装成单元测试。原工厂脚本目录中 8 个文件（1603 行、近乎零断言）因此被改名。现行诊断与运维入口见[脚本清单](docs/ops/scripts.md)。
 
 根 `pytest.ini` 的 `testpaths` 覆盖全部 8 个包；CI 里每个包都是阻塞门禁。曾经只列 2 个包、且最大的两个包设 `continue-on-error`，等于 1900+ 测试（含公式执行安全套件）的回归无法让构建失败。
 - **单列排序的分页是不稳定的。** 东财 datacenter 用 `pageNumber` 偏移分页：按 `DATE` 一列排序时一天有数千行并列，**页边界会在两次请求之间移动**——实测读回 6,000 行只有 557 行唯一（**74.9% 重复**），而且同时有行被跳过。复合排序键（`DATE,SCODE`）把它降到 0%。`fetch_report` 现在报告 `duplicate_rows`/`pagination_unstable`，因为这是唯一能察觉信号。

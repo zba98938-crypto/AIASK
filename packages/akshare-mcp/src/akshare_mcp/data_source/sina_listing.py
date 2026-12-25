@@ -83,7 +83,7 @@ def _to_float(value: Any) -> Optional[float]:
     try:
         parsed = float(value)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/data_source/sina_listing.py:86: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     return parsed
 

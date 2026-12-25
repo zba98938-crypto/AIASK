@@ -10,12 +10,15 @@ from __future__ import annotations
 from importlib import import_module
 import logging
 import os
+from threading import RLock
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
 from .composition import build_scheduler_runtime_kwargs
 from ..infrastructure.runtime_services import (
+    configured_by,
+    stage_providers,
     get_registered_runtime_provider_names,
     has_runtime_provider,
 )
@@ -76,7 +79,7 @@ def _configurator_importable(path: str) -> bool:
     try:
         return importlib.util.find_spec(module_name) is not None
     except (ImportError, ValueError) as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/runtime/default_bootstrap.py:79: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return False
 
 
@@ -95,12 +98,12 @@ def _resolve_configurator_path(configurator_path: str | None = None) -> str:
     that cannot be imported, that must surface as an error rather than being
     silently swapped for another provider set.
     """
-    explicit = str(configurator_path or os.getenv(RUNTIME_PROVIDER_CONFIGURATOR_ENV_KEY) or "").strip()
-    if explicit:
-        if ":" not in explicit:
-            raise ValueError(
-                "runtime configurator must use 'module.submodule:callable_name' format"
-            )
+    value = configurator_path if configurator_path is not None else os.getenv(RUNTIME_PROVIDER_CONFIGURATOR_ENV_KEY)
+    if value is not None:
+        explicit = value.strip()
+        module, _, attr = explicit.partition(":")
+        if not all(part.isidentifier() for part in module.split(".")) or not attr.isidentifier():
+            raise ValueError("runtime configurator must use 'module.submodule:callable_name' format")
         return explicit
 
     for candidate in RUNTIME_PROVIDER_CONFIGURATOR_CANDIDATES:
@@ -146,19 +149,15 @@ def runtime_services_ready(
     return not get_missing_required_runtime_providers(required_providers)
 
 
+_bootstrap_lock = RLock()
+
+
 def _register_owned_schema() -> None:
-    """Claim ownership of the factory-domain schema.
+    from ..infrastructure.factory_schema import register_factory_schema
 
-    Runs on every bootstrap path so the migration ledger records Strategy Factory
-    as the initializer regardless of who started the process. Best-effort: a
-    missing quant-core is reported by the provider checks, not here.
-    """
-    try:
-        from ..infrastructure.factory_schema import register_factory_schema
-
-        register_factory_schema()
-    except Exception as exc:  # noqa: BLE001 - never block bootstrap on provenance
-        logger.debug("factory schema ownership registration skipped: %s", exc)
+    result = register_factory_schema()
+    if not result["registered"]:
+        raise RuntimeError(result["reason"])
 
 
 def ensure_default_runtime_services(
@@ -166,19 +165,26 @@ def ensure_default_runtime_services(
     configurator_path: str | None = None,
     required_providers: tuple[str, ...] | list[str] = DEFAULT_REQUIRED_RUNTIME_PROVIDERS,
 ) -> tuple[str, ...]:
-    _register_owned_schema()
-    missing_before = get_missing_required_runtime_providers(required_providers)
-    if not missing_before:
+    with _bootstrap_lock:
+        explicit = configurator_path is not None or RUNTIME_PROVIDER_CONFIGURATOR_ENV_KEY in os.environ
+        ready = runtime_services_ready(required_providers)
+        if ready and not explicit:
+            _register_owned_schema()
+            return get_registered_runtime_provider_names()
+        configurator = _load_configurator(configurator_path)
+        _register_owned_schema()
+        if not ready or not configured_by(configurator):
+            from aiask_quant_core.storage.runtime_hooks import stage_storage_runtime_hooks
+
+            with stage_providers(configurator), stage_storage_runtime_hooks():
+                configurator()
+                missing = get_missing_required_runtime_providers(required_providers)
+                if missing:
+                    raise RuntimeError(
+                        "strategy-factory canonical bootstrap did not register required providers; "
+                        f"missing={missing}"
+                    )
         return get_registered_runtime_provider_names()
-    configurator = _load_configurator(configurator_path)
-    configurator()
-    missing_after = get_missing_required_runtime_providers(required_providers)
-    if missing_after:
-        raise RuntimeError(
-            "strategy-factory canonical bootstrap did not register required providers; "
-            f"missing={missing_after}"
-        )
-    return get_registered_runtime_provider_names()
 
 
 def build_default_runtime_adapters(db: Any | None = None) -> Any:

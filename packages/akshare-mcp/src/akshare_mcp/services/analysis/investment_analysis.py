@@ -86,10 +86,10 @@ async def get_investment_analysis(code: str, *, db_provider=None) -> dict:
                             }.get(key, key)
                             valuation[normalized_key] = round(float(val), 2)
                         except (ValueError, TypeError) as _swallowed:
-                            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/investment_analysis.py:86: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                             pass
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/investment_analysis.py:88: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         result["basic_info"] = {
             "code": code,
@@ -120,7 +120,7 @@ async def get_investment_analysis(code: str, *, db_provider=None) -> dict:
                 if peer_pbs:
                     valuation["industry_median_pb"] = round(float(statistics.median(peer_pbs)), 2)
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/investment_analysis.py:113: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
         result["valuation"] = valuation
 
@@ -151,11 +151,11 @@ async def get_investment_analysis(code: str, *, db_provider=None) -> dict:
                         try:
                             fundamentals[key] = round(float(val), 2)
                         except (ValueError, TypeError) as _swallowed:
-                            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/investment_analysis.py:143: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                             pass
                 fundamentals["report_count"] = len(fin_rows) if isinstance(fin_rows, list) else 1
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/investment_analysis.py:146: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         result["fundamentals"] = fundamentals
 
@@ -165,28 +165,28 @@ async def get_investment_analysis(code: str, *, db_provider=None) -> dict:
             try:
                 technical["rsi_14"] = round(factor_calculator.calculate_rsi(closes, 14), 2)
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/investment_analysis.py:155: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
             try:
                 technical["rsi_6"] = round(factor_calculator.calculate_rsi(closes, 6), 2)
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/investment_analysis.py:159: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
         if len(closes) >= 26:
             try:
                 technical["macd"] = round(factor_calculator.calculate_macd(closes), 4)
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/investment_analysis.py:164: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
             try:
                 technical["macd_signal"] = round(factor_calculator.calculate_macd_signal(closes), 4)
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/investment_analysis.py:168: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
             try:
                 technical["macd_hist"] = round(factor_calculator.calculate_macd_hist(closes), 4)
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/investment_analysis.py:172: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
         # 均线排列
@@ -220,7 +220,7 @@ async def get_investment_analysis(code: str, *, db_provider=None) -> dict:
                         factor_calculator.calculate_momentum(closes, days), 4
                     )
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/investment_analysis.py:205: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
         market_regime = "neutral"
         if momentum.get("mom_20d") is not None:
@@ -239,7 +239,7 @@ async def get_investment_analysis(code: str, *, db_provider=None) -> dict:
                     factor_calculator.calculate_volatility(closes, 20), 4
                 )
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/investment_analysis.py:223: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
         if len(closes) >= 61:
             try:
@@ -247,7 +247,7 @@ async def get_investment_analysis(code: str, *, db_provider=None) -> dict:
                     factor_calculator.calculate_volatility(closes, 60), 4
                 )
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/investment_analysis.py:230: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
         # 最大回撤（近 250 日）
         if len(closes) >= 20:

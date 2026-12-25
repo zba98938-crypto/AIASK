@@ -45,6 +45,14 @@ def test_all_manifest_local_dependencies_are_explicit_and_resolve_to_siblings():
             assert source["path"] == "../" + next(d for d, n in names.items() if n == name)
 
 
+@pytest.mark.parametrize("folder", ["agent", "strategy-factory", "akshare-mcp"])
+def test_checkout_and_storage_consumers_exclude_incompatible_quant_core(folder):
+    requirements = map(Requirement, _manifest(folder)["project"]["dependencies"])
+    quant = next(req for req in requirements if canonicalize_name(req.name) == "aiask-quant-core")
+    assert not quant.specifier.contains("0.1.1")
+    assert quant.specifier.contains(_manifest("aiask-quant-core")["project"]["version"])
+
+
 def test_default_graph_and_optional_legacy_policy():
     provider = _manifest("akshare-mcp")["project"]
     finance = _manifest("finance-mcp-servers")["project"]
@@ -65,7 +73,7 @@ def test_default_graph_and_optional_legacy_policy():
     assert locals_ == ["./" + directory for directory in order]
 
 
-def test_all_target_constraints_and_old_entry_point_verify_from_other_cwd(tmp_path):
+def test_all_target_constraints_and_canonical_entry_point_verify_from_other_cwd(tmp_path):
     assert {p.stem for p in LOCKS.glob("*.txt")} == TARGETS
     for target in TARGETS:
         rows = _entries(LOCKS / (target + ".txt"))
@@ -74,8 +82,7 @@ def test_all_target_constraints_and_old_entry_point_verify_from_other_cwd(tmp_pa
         assert pins["mcp"].startswith("2.")
         assert pins["httpx"] == "0.28.1"
         assert not set(pins) & {"akshare-mcp", "aiask-quant-core", "strategy-factory"}
-    for args in ([TOOL, "check"], [ROOT / "packages/akshare-mcp/scripts/check_dependency_consistency.py"]):
-        subprocess.run([sys.executable, "-B", *args], cwd=tmp_path, check=True)
+    subprocess.run([sys.executable, "-B", TOOL, "check"], cwd=tmp_path, check=True)
 
 
 def test_checker_detects_profile_and_transitive_drift_and_refuses_unknown_targets(tmp_path):
@@ -109,11 +116,26 @@ def test_historical_locks_match_their_archived_checksums():
 def _copy_manifests(tmp_path):
     for pattern in ["pyproject.toml", "packages/*/pyproject.toml", "requirements/*.in", "requirements/*.txt",
                     "requirements/constraints/*.txt", "packages/akshare-mcp/requirements.txt",
-                    "packages/akshare-mcp/src/akshare_mcp/__init__.py"]:
+                    "packages/*/src/*/__init__.py"]:
         for source in ROOT.glob(pattern):
             dest = tmp_path / source.relative_to(ROOT)
             dest.parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(source, dest)
+
+
+@pytest.mark.parametrize(("package", "module", "attr"), [
+    ("akshare-mcp", "akshare_mcp", "__version__"),
+    ("finance-mcp-servers", "aiask_finance_mcp", "__version__"),
+    ("aiask-skills", "aiask_skills", "VERSION"),
+])
+def test_declared_distribution_versions_match_runtime_exports(tmp_path, package, module, attr):
+    _copy_manifests(tmp_path)
+    check = runpy.run_path(str(TOOL))["check"]
+    check(tmp_path)
+    init = tmp_path / "packages" / package / "src" / module / "__init__.py"
+    init.write_text(f'{attr} = "0.0.0"\n')
+    with pytest.raises(ValueError, match="package version mismatch"):
+        check(tmp_path)
 
 
 @pytest.mark.parametrize("upgrade", [False, True])

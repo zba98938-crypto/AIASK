@@ -1,6 +1,6 @@
 [project]
 name = "aiask-finance-mcp-servers"
-version = "0.1.0"
+version = "0.1.1"
 description = "AIASK 金融软件 MCP Server 集合 — 通达信、同花顺、东方财富、QMT"
 requires-python = ">=3.10"
 license = "MIT"

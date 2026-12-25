@@ -107,7 +107,7 @@ def _extract_json_payload(stdout: str) -> dict[str, Any] | None:
         parsed = json.loads(text)
         return parsed if isinstance(parsed, dict) else None
     except json.JSONDecodeError as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/factory_cli.py:112: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     lines = text.splitlines()
     for start in range(len(lines)):
@@ -117,7 +117,7 @@ def _extract_json_payload(stdout: str) -> dict[str, Any] | None:
         try:
             parsed = json.loads(candidate)
         except json.JSONDecodeError as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/factory_cli.py:121: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
         if isinstance(parsed, dict):
             return parsed
@@ -331,7 +331,7 @@ def cmd_ops_status(args: argparse.Namespace) -> RunEnvelope:
     )
     envelope.data["runtime_home"] = str(runtime_home)
 
-    pid_dir = runtime_home / "pids"
+    pid_dir = runtime_home / "run"
     if not pid_dir.is_dir():
         envelope.data["processes"] = {}
         envelope.degrade("no_pid_directory")
@@ -370,13 +370,13 @@ def _pid_alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
     except ProcessLookupError as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/factory_cli.py:365: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return False
     except PermissionError:
         # Exists but owned by another user.
         return True
     except OSError as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/factory_cli.py:370: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return False
     return True
 

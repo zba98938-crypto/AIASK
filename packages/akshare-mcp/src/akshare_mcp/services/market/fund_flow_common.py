@@ -180,7 +180,7 @@ def _load_sector_flow_legacy_cache_file() -> Optional[list[dict]]:
             return None
         return data
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/fund_flow_common.py:183: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -190,7 +190,7 @@ def _load_sector_flow_cache() -> Optional[list[dict]]:
         if isinstance(cached_data, list) and cached_data:
             return cached_data
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/fund_flow_common.py:192: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
     legacy_cached = _load_sector_flow_legacy_cache_file()
@@ -198,7 +198,7 @@ def _load_sector_flow_cache() -> Optional[list[dict]]:
         try:
             cache.set(_SECTOR_FLOW_CACHE_KEY, legacy_cached)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/fund_flow_common.py:199: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         return legacy_cached
     return None
@@ -210,5 +210,5 @@ def _save_sector_flow_cache(data: list[dict]) -> None:
             return
         cache.set(_SECTOR_FLOW_CACHE_KEY, data)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/fund_flow_common.py:210: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return

@@ -38,13 +38,9 @@ def _launch(tmp_path, *args):
     )
 
 
-@pytest.mark.parametrize("entry", ["run_all_factories", "run_three_factories", "supervisor"])
-def test_supervisor_plans_the_same_four_modules_from_any_directory(tmp_path, entry):
-    command = ["-m", "strategy_factory.cli.supervisor"] if entry == "supervisor" else [
-        str(ROOT / "scripts" / "factories" / f"{entry}.py")
-    ]
+def test_supervisor_plans_the_same_four_modules_from_any_directory(tmp_path):
     result = _launch(
-        tmp_path, *command, "--dry-run", "--python", sys.executable,
+        tmp_path, "-m", "strategy_factory.cli.supervisor", "--dry-run", "--python", sys.executable,
         "--strategy-interval", "417", "--strategy-codes", "600519",
         "--incubation-interval", "900", "--factor-generations", "0",
     )
@@ -59,6 +55,21 @@ def test_supervisor_plans_the_same_four_modules_from_any_directory(tmp_path, ent
     assert not (tmp_path / "runtime/run/four_runtime_supervisor.lock").exists()
 
 
+def test_manual_incubation_runs_only_the_manual_cycle(monkeypatch):
+    from strategy_factory.cli import run_incubation_factory as cli
+
+    calls = []
+    monkeypatch.setattr(cli, "configure_stdio_utf8", lambda: None)
+    monkeypatch.setattr(cli, "run_manual_once", lambda: calls.append("manual"))
+    monkeypatch.setattr(cli, "bootstrap_runtime", lambda: pytest.fail("entered normal runtime"))
+    assert cli.main(["--manual-once"]) == 0
+    for option in ("--daemon", "--dry-run", "--status", "--json"):
+        with pytest.raises(SystemExit) as exc:
+            cli.main([option, "--manual-once"])
+        assert exc.value.code == 2
+    assert calls == ["manual"]
+
+
 def test_supervisor_log_dir_keeps_existing_legacy_history(tmp_path, monkeypatch):
     from strategy_factory.cli import supervisor
 
@@ -69,23 +80,49 @@ def test_supervisor_log_dir_keeps_existing_legacy_history(tmp_path, monkeypatch)
     assert Path(supervisor.parse_args([]).log_dir) == legacy
 
 
-@pytest.mark.parametrize("legacy", [False, True])
-def test_strategy_dry_run_reads_only_temporary_universe(tmp_path, legacy):
+@pytest.mark.parametrize("installed", [True, False])
+def test_supervisor_dotenv_cannot_reselect_child_sources(tmp_path, monkeypatch, installed):
+    from strategy_factory.api import runner_commands
+    from strategy_factory.cli import supervisor
+
+    root = tmp_path / "selected"
+    src = root / "packages/strategy-factory/src"
+    src.mkdir(parents=True)
+    (src.parent / "pyproject.toml").touch()
+    stale = tmp_path / "old/packages/strategy-factory/src"
+    stale.mkdir(parents=True)
+    dotenv = root / ".env"
+    dotenv.write_text(
+        f"PYTHONPATH={stale}\nPythonPath={stale}\nAIASK_AGENT_MODEL=from-file\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(supervisor, "project_env_file", lambda: dotenv)
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(root))
+    monkeypatch.setenv("AIASK_AGENT_MODEL", "from-parent")
+    monkeypatch.setenv("PYTHONPATH", str(stale))
+    if installed:
+        module = tmp_path / "site-packages/strategy_factory/api/runner_commands.py"
+        monkeypatch.setattr(runner_commands, "__file__", str(module))
+    env = supervisor._child_env()
+    assert env["AIASK_AGENT_MODEL"] == "from-file"
+    paths = {key: value for key, value in env.items() if key.upper() == "PYTHONPATH"}
+    assert paths == ({} if installed else {"PYTHONPATH": str(src.resolve())})
+
+
+@pytest.mark.parametrize(("limit", "expected_count"), [(1, 1), (5000, 2)])
+def test_strategy_dry_run_reads_only_temporary_universe(tmp_path, limit, expected_count):
     with sqlite3.connect(tmp_path / "test.sqlite3") as db:
         db.execute("CREATE TABLE stocks(stock_code TEXT)")
         db.executemany("INSERT INTO stocks VALUES (?)", [("600519",), ("000001",)])
-    command = [str(ROOT / "scripts/factories/run_strategy_factory.py")] if legacy else [
-        "-m", "strategy_factory.cli.run_strategy_factory"
-    ]
     result = _launch(
-        tmp_path, *command, "--once", "--dry-run", "--json", "--dispatch-default-universe",
-        "--dispatch-default-universe-limit", "1",
+        tmp_path, "-m", "strategy_factory.cli.run_strategy_factory", "--once", "--dry-run",
+        "--json", "--dispatch-default-universe", "--dispatch-default-universe-limit", str(limit),
     )
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
     assert payload["status"] == "dry_run"
     assert Path(payload["db_path"]) == (tmp_path / "test.sqlite3").resolve()
-    assert payload["target_code_count"] == 1
+    assert payload["target_code_count"] == expected_count
     assert payload["live_trading_enabled"] == payload["broker_allow_write"] == "0"
 
 

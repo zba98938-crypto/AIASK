@@ -30,6 +30,9 @@ class AgentAppLifecycle:
         async with AsyncExitStack() as cleanup:
             cleanup.push_async_callback(self._runtime.aclose)
             cleanup.push_async_callback(self._full_runtime_manager.aclose)
+            from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+            configure_local_strategy_factory_runtime()
             if os.getenv("AIASK_GATEWAY_DAEMON_ENABLED", "").strip().lower() in {"1", "true", "yes"}:
                 from .gateway_daemon import GatewayDaemon
 

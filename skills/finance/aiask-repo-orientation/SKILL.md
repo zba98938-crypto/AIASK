@@ -17,11 +17,11 @@ side_effect: read_only
 2. Read [references/map-and-rules.md](references/map-and-rules.md) before cross-package planning, reviews, or edits.
 3. Read [references/test-commands.md](references/test-commands.md) before choosing verification commands.
 4. Keep changes inside package ownership boundaries unless the task explicitly crosses them.
-5. Edit skills only in `skills/finance/<name>/`. Hatchling includes those resources and their SHA-256 manifest in the wheel and source distribution. Run `python scripts/check_skill_artifacts.py` to verify both build paths.
+5. Edit skills only in `skills/finance/<name>/`. Hatchling includes those resources and their SHA-256 manifest in the wheel and source distribution. Follow `docs/ops/dependencies.md` to select a project prefix with the build profile installed. Run `"$PY" -B scripts/testing/check_skill_artifacts.py` in that environment to verify both build paths.
 
 ## Hard Rules
 
-- This tree is backend-only: there is no `desktop/` directory and no frontend. Clients use the Agent HTTP API or MCP directly; they must not import Python packages or call managers directly.
+- This tree contains the backend. Clients use the Agent HTTP API or MCP directly; they must not import Python packages or call managers directly.
 - Model-visible Agent tools must be named `agent_*`.
 - Direct manager names must not be exposed as model-visible Agent tools.
 - Stateful, external-platform, strategy-lifecycle, or trade-risk actions require explicit guardrails, usually ActionIntent plus control token.

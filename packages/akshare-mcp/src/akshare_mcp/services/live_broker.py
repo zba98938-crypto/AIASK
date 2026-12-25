@@ -153,7 +153,7 @@ class BaseBrokerAdapter:
         try:
             await self._client.aclose()
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/live_broker.py:153: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     def is_configured(self) -> bool:
@@ -857,7 +857,7 @@ class TradierBrokerAdapter(BaseBrokerAdapter):
             try:
                 return await self.get_order(order_ref)
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/live_broker.py:856: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
         response_payload = dict(response.get("order") or response) if isinstance(response, dict) else {}
         response_payload.setdefault("symbol", symbol.upper())

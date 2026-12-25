@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import sys
-from pathlib import Path
 from typing import Any, Callable
 
 from ..numeric import bounded_float, bounded_int
@@ -103,23 +101,6 @@ def _unavailable_factory(exc: BaseException) -> dict[str, Any]:
     }
 
 
-def _ensure_monorepo_paths() -> None:
-    for parent in Path(__file__).resolve().parents:
-        candidates = [
-            parent / "aiask-quant-core" / "src",
-            parent / "akshare-mcp" / "src",
-            parent / "strategy-factory" / "src",
-        ]
-        added = False
-        for candidate in candidates:
-            if not candidate.exists():
-                continue
-            path = str(candidate)
-            if path not in sys.path:
-                sys.path.insert(0, path)
-            added = True
-        if added:
-            return
 
 
 async def _call_db_facade(
@@ -127,7 +108,6 @@ async def _call_db_facade(
     params: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     try:
-        _ensure_monorepo_paths()
         from akshare_mcp.storage import get_db
     except ModuleNotFoundError as exc:
         return _missing_factory_dependency(exc)
@@ -371,7 +351,6 @@ async def factory_event_outbox_status(arguments: dict[str, Any]) -> dict[str, An
 async def incubation_factory_status(arguments: dict[str, Any]) -> dict[str, Any]:
     """Read-only adapter to the incubation factory runner status."""
     try:
-        _ensure_monorepo_paths()
         from strategy_factory.runtime.default_bootstrap import ensure_default_runtime_services
         from strategy_factory.runtime.incubation import build_incubation_runtime
     except ModuleNotFoundError as exc:

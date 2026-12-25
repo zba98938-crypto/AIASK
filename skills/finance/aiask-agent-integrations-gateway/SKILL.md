@@ -25,7 +25,7 @@ side_effect: read_only
 - `packages/agent/src/aiask_agent/acp.py`
 - `packages/agent/src/aiask_agent/plugin_runtime.py`
 - `packages/agent/src/aiask_agent/skill_packs.py`
-- `packages/agent/src/aiask_agent/native_skill_store.py`
+- `packages/agent/src/aiask_agent/capabilities/skill_store.py`
 - `packages/agent/src/aiask_agent/connectors.py`
 - `packages/agent/src/aiask_agent/connector_manager.py`
 - `packages/agent/src/aiask_agent/routes/plugins_skills.py`

@@ -131,7 +131,7 @@ async def exec_fund_manager_pro(params: Dict[str, Any]) -> Dict[str, Any]:
                 try:
                     closes.append(float(row.get("close")))
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/skills_portfolio_workflows.py:131: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
             if len(closes) < 30:
                 dropped.append(code)

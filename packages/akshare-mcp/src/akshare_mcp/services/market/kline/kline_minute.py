@@ -70,7 +70,7 @@ def _parse_minute_period(period: str) -> Optional[int]:
     try:
         minutes = int(raw)
     except ValueError as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/kline/kline_minute.py:73: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if minutes in (1, 5, 15, 30, 60):
         return minutes
@@ -300,7 +300,7 @@ def _get_minute_kline_from_tencent(code: str, minutes: int, limit: int) -> list[
                     "source": "tencent",
                 })
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/kline/kline_minute.py:250: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
         return results
     except Exception as _failure:

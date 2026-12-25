@@ -4,7 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from ..app.audit import _is_read_only_desktop_tool, _metadata_allows_read_only_desktop_call
+from ..app.audit import read_only_tool_metadata
 from ..app.plugins import PluginGateway
 from ..route_auth import Auth
 from ..tool_risk import read_only_desktop_result_guard
@@ -21,9 +21,8 @@ def create_tools_router(
     async def tool_call_read_only(request: Request, tool_name: str) -> dict[str, Any]:
         auth.require_api(request)
         payload = await request.json()
-        tool = plugin_gateway.runtime.tool_registry.get(tool_name)
-        metadata = dict(getattr(tool, "metadata", {}) or {}) if tool else {}
-        if not _metadata_allows_read_only_desktop_call(metadata, tool_name) and not _is_read_only_desktop_tool(tool_name):
+        metadata = read_only_tool_metadata(plugin_gateway.runtime, tool_name)
+        if metadata is None:
             raise HTTPException(403, detail=f"tool is not available through the read-only desktop API: {tool_name}")
         return await plugin_gateway.audited_tool_call(
             plugin_gateway.runtime,

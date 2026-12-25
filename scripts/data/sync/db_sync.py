@@ -20,7 +20,7 @@
     python scripts/data/sync/db_sync.py --source auto --full   # 默认：TDX 优先 + Tushare 补齐 TDX 不提供的项
     python scripts/data/sync/db_sync.py --status               # 查看同步状态
 
-历史脚本 ``scripts/data/sync/db_sync_tdx.py`` 已合并到本文件，仅作过渡期保留。
+TDX 单源同步使用 --source tdx；旧参数转换见 docs/ops/entrypoint-migration.md。
 """
 
 import argparse
@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 # 设置项目路径
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _db_sync_common import (
     pro,
     tdx_local,
@@ -200,6 +200,9 @@ async def main():
         print()
 
     from akshare_mcp.storage.sqlite import get_db
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     db = get_db()
     await db.initialize()
 

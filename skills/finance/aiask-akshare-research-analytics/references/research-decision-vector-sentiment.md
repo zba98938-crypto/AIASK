@@ -6,18 +6,18 @@ Current services include staged strategy generation, strategy specs, runtime con
 
 Important files:
 
-- `services/_strategy_llm_provider_runtime.py`
-- `services/_strategy_llm_provider_normalize.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/strategy_llm/runtime.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/strategy_llm/normalization.py`
 - `services/_strategy_generators_*`
-- `services/strategy_spec/`
-- `services/strategy_stages.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/strategy_spec/`
+- `packages/akshare-mcp/src/akshare_mcp/services/strategy_stages.py`
 
 Useful tests:
 
-- `test_strategy_llm_provider_runtime.py`
-- `test_strategy_stages_validators.py`
-- `test_strategy_pipeline_quality_fixes.py`
-- `test_strategy_review_workflow_contract.py`
+- `packages/akshare-mcp/tests/test_strategy_llm_provider_runtime.py`
+- `packages/akshare-mcp/tests/test_strategy_stages_validators.py`
+- `packages/akshare-mcp/tests/test_strategy_pipeline_quality_fixes.py`
+- `packages/akshare-mcp/tests/test_strategy_review_workflow_contract.py`
 
 ## Factor And Regime Research
 
@@ -25,13 +25,13 @@ Current areas include factor catalog, external research, profile/regime analysis
 
 Useful tests:
 
-- `test_factor_catalog_p1_3.py`
-- `test_factor_external_research.py`
-- `test_profile_regime_p1_1.py`
-- `test_per_symbol_regime_p0_3.py`
-- `test_batch_ic_neutralize_p0_2.py`
-- `test_forward_horizons_p2_2.py`
-- `test_qc_pipeline_p2_1.py`
+- `packages/akshare-mcp/tests/test_factor_catalog_p1_3.py`
+- `packages/akshare-mcp/tests/test_factor_external_research.py`
+- `packages/akshare-mcp/tests/test_profile_regime_p1_1.py`
+- `packages/akshare-mcp/tests/test_per_symbol_regime_p0_3.py`
+- `packages/akshare-mcp/tests/test_batch_ic_neutralize_p0_2.py`
+- `packages/akshare-mcp/tests/test_forward_horizons_p2_2.py`
+- `packages/akshare-mcp/tests/test_qc_pipeline_p2_1.py`
 
 ## Vector/Search/Governance
 
@@ -39,6 +39,6 @@ Vector services include platform backends, indexes, profiles, search, governance
 
 Useful tests:
 
-- `test_tool_catalog_vector_contracts.py`
-- `test_reduce_semantics.py`
-- `test_provider_contracts.py`
+- `packages/akshare-mcp/tests/test_tool_catalog_vector_contracts.py`
+- `packages/akshare-mcp/tests/test_reduce_semantics.py`
+- `packages/akshare-mcp/tests/test_provider_contracts.py`

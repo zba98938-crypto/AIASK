@@ -39,7 +39,7 @@ def _resolve_forward_days() -> list[int]:
         try:
             val = int(tok)
         except ValueError as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py:42: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
         if val > 0 and val not in out:
             out.append(val)
@@ -109,12 +109,12 @@ def _coerce_event_date(value: Any) -> Optional[date]:
     try:
         return datetime.fromisoformat(normalized).date()
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py:111: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     try:
         return date.fromisoformat(text[:10])
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py:115: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -124,7 +124,7 @@ def _coerce_optional_float(value: Any) -> Optional[float]:
     try:
         return float(value)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py:124: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -176,7 +176,7 @@ def _normalize_signal_events(
         try:
             index = int(raw_event.get("index") or 0)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py:175: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
         if index < 0 or index >= max_length:
             continue
@@ -730,7 +730,7 @@ class SignalTracker:
             try:
                 max_active_symbols = max(max_active_symbols, int(raw_budget or 0))
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py:728: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
 
         resolved = [code for code in ordered if code not in excluded_symbols]
@@ -889,7 +889,7 @@ class SignalTracker:
                     try:
                         closes.append(float(row.get("close")))
                     except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py:886: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         continue
                 if len(closes) < 20:
                     continue
@@ -974,7 +974,7 @@ class SignalTracker:
                     )
                     generated = len(list(todays or []))
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py:970: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
         except Exception as exc:
             errors.append(f"sync_signals_to_orders:{exc}")
@@ -1279,7 +1279,7 @@ class SignalTracker:
         try:
             return date.fromisoformat(text[:10])
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py:1274: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
 
     def _build_close_series(self, klines: List[dict]) -> List[tuple[date, float]]:
@@ -1291,7 +1291,7 @@ class SignalTracker:
             try:
                 close = float(kline.get("close") or 0.0)
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py:1285: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
             if close <= 0:
                 continue
@@ -1380,7 +1380,7 @@ class SignalTracker:
                 )
             )
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py:1373: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         for provider_name, loader in providers:

@@ -15,13 +15,26 @@ def _public_gateway_payload(value: Any) -> Any:
     return sanitize_public_response(value, max_depth=8, max_items=200, max_text=4000)
 
 
-def create_gateway_router(
-    *,
-    auth: Auth,
-    plugin_gateway: PluginGateway,
-) -> APIRouter:
-    router = APIRouter()
+def _gateway_object(body: bytes, operation: str) -> dict[str, Any]:
+    payload = json.loads(body.decode("utf-8")) if body else {}
+    if not isinstance(payload, dict):
+        raise HTTPException(400, detail=f"{operation} payload must be a JSON object")
+    return payload
 
+
+def _delivery_params(payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "platform": str(payload.get("platform") or "local"),
+        "target": str(payload.get("target") or ""),
+        "message": str(payload.get("message") or ""),
+        "thread_id": payload.get("thread_id"),
+        "session_id": payload.get("session_id"),
+        "user_id": payload.get("user_id"),
+        "media_paths": [str(item) for item in list(payload.get("media_paths") or [])],
+    }
+
+
+def _register_directory(router: APIRouter, auth: Auth, plugin_gateway: PluginGateway) -> None:
     @router.get("/v1/gateway/status")
     async def gateway_status_api(request: Request) -> dict[str, Any]:
         auth.require_full(request)
@@ -96,10 +109,7 @@ def create_gateway_router(
     @router.post("/v1/gateway/directory/refresh")
     async def gateway_directory_refresh_api(request: Request) -> dict[str, Any]:
         auth.require_full(request)
-        raw_body = await request.body()
-        payload = json.loads(raw_body.decode("utf-8")) if raw_body else {}
-        if not isinstance(payload, dict):
-            raise HTTPException(400, detail="directory refresh payload must be a JSON object")
+        payload = _gateway_object(await request.body(), "directory refresh")
         return create_external_action_intent_payload(
             intent_store=plugin_gateway.intent_store,
             session_store=plugin_gateway.session_store,
@@ -112,6 +122,8 @@ def create_gateway_router(
             object_name="gateway.directory_refresh_intent",
         )
 
+
+def _register_delivery(router: APIRouter, auth: Auth, plugin_gateway: PluginGateway) -> None:
     @router.post("/v1/gateway/send")
     async def gateway_send_api(request: Request) -> dict[str, Any]:
         auth.require_full(request)
@@ -120,15 +132,7 @@ def create_gateway_router(
             intent_store=plugin_gateway.intent_store,
             session_store=plugin_gateway.session_store,
             action="gateway.send_message",
-            params={
-                "platform": str(payload.get("platform") or "local"),
-                "target": str(payload.get("target") or ""),
-                "message": str(payload.get("message") or ""),
-                "thread_id": payload.get("thread_id"),
-                "session_id": payload.get("session_id"),
-                "user_id": payload.get("user_id"),
-                "media_paths": [str(item) for item in list(payload.get("media_paths") or [])],
-            },
+            params=_delivery_params(payload),
             request_payload=payload,
             headers=request.headers,
             rationale=str(payload.get("rationale") or "Gateway HTTP send requires ActionIntent confirmation."),
@@ -144,15 +148,7 @@ def create_gateway_router(
             intent_store=plugin_gateway.intent_store,
             session_store=plugin_gateway.session_store,
             action="gateway.direct_deliver",
-            params={
-                "platform": str(payload.get("platform") or "local"),
-                "target": str(payload.get("target") or ""),
-                "message": str(payload.get("message") or ""),
-                "thread_id": payload.get("thread_id"),
-                "session_id": payload.get("session_id"),
-                "user_id": payload.get("user_id"),
-                "media_paths": [str(item) for item in list(payload.get("media_paths") or [])],
-            },
+            params=_delivery_params(payload),
             request_payload=payload,
             headers=request.headers,
             rationale=str(payload.get("rationale") or "Gateway direct delivery requires ActionIntent confirmation."),
@@ -163,10 +159,7 @@ def create_gateway_router(
     @router.post("/v1/gateway/messages/{message_id}/retry")
     async def gateway_retry_api(request: Request, message_id: str) -> dict[str, Any]:
         auth.require_full(request)
-        raw_body = await request.body()
-        payload = json.loads(raw_body.decode("utf-8")) if raw_body else {}
-        if not isinstance(payload, dict):
-            raise HTTPException(400, detail="retry payload must be a JSON object")
+        payload = _gateway_object(await request.body(), "retry")
         return create_external_action_intent_payload(
             intent_store=plugin_gateway.intent_store,
             session_store=plugin_gateway.session_store,
@@ -183,13 +176,12 @@ def create_gateway_router(
             object_name="gateway.retry_intent",
         )
 
+
+def _register_platforms(router: APIRouter, auth: Auth, plugin_gateway: PluginGateway) -> None:
     @router.post("/v1/gateway/platforms/{platform}/start")
     async def gateway_platform_start_api(request: Request, platform: str) -> dict[str, Any]:
         auth.require_full(request)
-        raw_body = await request.body()
-        payload = json.loads(raw_body.decode("utf-8")) if raw_body else {}
-        if not isinstance(payload, dict):
-            raise HTTPException(400, detail="platform start payload must be a JSON object")
+        payload = _gateway_object(await request.body(), "platform start")
         normalized = plugin_gateway.gateway.normalize_platform(platform)
         return create_external_action_intent_payload(
             intent_store=plugin_gateway.intent_store,
@@ -206,10 +198,7 @@ def create_gateway_router(
     @router.post("/v1/gateway/platforms/{platform}/stop")
     async def gateway_platform_stop_api(request: Request, platform: str) -> dict[str, Any]:
         auth.require_full(request)
-        raw_body = await request.body()
-        payload = json.loads(raw_body.decode("utf-8")) if raw_body else {}
-        if not isinstance(payload, dict):
-            raise HTTPException(400, detail="platform stop payload must be a JSON object")
+        payload = _gateway_object(await request.body(), "platform stop")
         normalized = plugin_gateway.gateway.normalize_platform(platform)
         return create_external_action_intent_payload(
             intent_store=plugin_gateway.intent_store,
@@ -238,9 +227,7 @@ def create_gateway_router(
     async def gateway_webhook_api(request: Request, platform: str) -> dict[str, Any]:
         auth.require_api(request)
         raw_body = await request.body()
-        payload = json.loads(raw_body.decode("utf-8")) if raw_body else {}
-        if not isinstance(payload, dict):
-            raise HTTPException(400, detail="webhook payload must be a JSON object")
+        payload = _gateway_object(raw_body, "webhook")
         signature = request.headers.get("X-AIASK-Gateway-Signature") or request.headers.get("X-Hub-Signature-256")
         status = plugin_gateway.gateway.config_store().platform_status(plugin_gateway.gateway.normalize_platform(platform))
         adapter_result = await plugin_gateway.gateway.adapter_for(status).handle_inbound(payload=payload, headers=dict(request.headers), body=raw_body)
@@ -258,4 +245,14 @@ def create_gateway_router(
         auth.require_full(request)
         return _public_gateway_payload(plugin_gateway.gateway.daemon_status_payload())
 
+
+def create_gateway_router(
+    *,
+    auth: Auth,
+    plugin_gateway: PluginGateway,
+) -> APIRouter:
+    router = APIRouter()
+    _register_directory(router, auth, plugin_gateway)
+    _register_delivery(router, auth, plugin_gateway)
+    _register_platforms(router, auth, plugin_gateway)
     return router

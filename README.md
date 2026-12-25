@@ -12,7 +12,7 @@ and storage ownership.
 ## Check a source checkout
 
 Run from the checkout root. The development interpreter below is read-only.
-The first two checks use local files. The supervisor preview prints child
+The structure checks use local files. The supervisor preview prints child
 commands without launching services or running a factory cycle. Sourcing the
 helper prepares project-local temporary storage.
 
@@ -22,16 +22,20 @@ export AIASK_FACTORY_PYTHON=/opt/miniconda3/envs/aiask/bin/python
 export AIASK_LOAD_PROJECT_ENV=0 AIASK_AGENT_LOAD_PROJECT_ENV=0
 . ./scripts/project_runtime.sh
 PY="$AIASK_FACTORY_PYTHON"
-"$PY" -B scripts/dependencies/profiles.py check
-"$PY" -B scripts/diagnostics/check_script_inventory.py
+make check PY="$PY"
 "$PY" -B -m strategy_factory.cli.supervisor --dry-run
 ```
 
-`make check` runs the first two checks. For test work, use the root or package
-test configuration with the project's isolation hooks. A focused example is
+`make check` verifies dependencies, script inventory, retired commands and
+[source structure](docs/development/structure-checks.md). From a clean checkout,
+`make code-graph PY="$PY"` builds the [offline graph](docs/development/code-graph.md)
+for the current commit. For test work, use the root or package
+test configuration with the project's isolation hooks. See the
+[release checks and rollback guide](docs/development/refactor-acceptance.md)
+for isolated verification. A focused example is
 `"$PY" -B -m pytest -p no:cacheprovider -q packages/strategy-factory/tests/test_factory_runner_topology.py`.
 The root suite is selected by [pytest.ini](pytest.ini). Run `make test-root` for
-root collection, both import orders and full regression; `make test` runs the
+root collection, both import orders and full regression. Use `make test` for the
 eight package suites separately. See the [test index](scripts/testing/README.md)
 for offline scenarios and non-editable install checks. The
 [CI definition](.github/workflows/tests.yml) describes the jobs scheduled on
@@ -133,9 +137,6 @@ provide additional context.
   `strategy_promotion_reviews` (76 rows at the 2026-10-20 measurement: 24
   `rejected`, 52 `watch`), not `promotion_reviews`. Reproduce with
   `SELECT status, COUNT(*) FROM strategy_promotion_reviews GROUP BY status`.
-- **No CI run is claimed:** this checkout has no git remote. GitHub Actions have
-  not run for this local branch; `scripts/ci_local.sh` is the intended local
-  pre-commit gate, not a substitute for a hosted CI result.
 - **Industry comes from East money's F10 report, not Sina's board list.** Sina
   classified 48% of the market and counted `次新股` — a listing-age bucket — as
   an industry. `stocks.industry` is East money `EM2016` level 1 (28 values) and

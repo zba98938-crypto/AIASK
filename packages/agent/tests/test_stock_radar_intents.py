@@ -256,7 +256,6 @@ def test_scheduled_job_blocks_script_outside_workspace(tmp_path, monkeypatch) ->
 def test_stock_radar_push_digest_dry_run_does_not_send_gateway(tmp_path, monkeypatch) -> None:
     import aiask_agent.adapters.confirmed_actions as confirmed_actions
 
-    confirmed_actions._ensure_monorepo_paths()
     calls: list[dict] = []
 
     class FakeDb:
@@ -309,7 +308,6 @@ def test_stock_radar_push_digest_dry_run_does_not_send_gateway(tmp_path, monkeyp
 def test_stock_radar_push_digest_blocked_does_not_send_gateway(tmp_path, monkeypatch) -> None:
     import aiask_agent.adapters.confirmed_actions as confirmed_actions
 
-    confirmed_actions._ensure_monorepo_paths()
     calls: list[dict] = []
 
     class FakeDb:
@@ -358,7 +356,6 @@ def test_stock_radar_push_digest_blocked_does_not_send_gateway(tmp_path, monkeyp
 def test_stock_radar_push_digest_non_dry_run_sends_gateway(tmp_path, monkeypatch) -> None:
     import aiask_agent.adapters.confirmed_actions as confirmed_actions
 
-    confirmed_actions._ensure_monorepo_paths()
     monkeypatch.setenv("AIASK_AGENT_HOME", str(tmp_path / "home"))
     calls: list[dict] = []
 

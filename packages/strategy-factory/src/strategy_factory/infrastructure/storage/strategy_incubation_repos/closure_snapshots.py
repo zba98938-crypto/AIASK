@@ -84,7 +84,7 @@ class _ClosureSnapshotsMixin:
         try:
             return date.fromisoformat(raw[:10])
         except Exception as _swallowed:
-            logger.warning("strategy_factory/infrastructure/storage/strategy_incubation_repos/closure_snapshots.py:48: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
 
     async def get_latest_execution_audit_snapshot(self, strategy_id: str) -> Optional[dict]:

@@ -58,7 +58,7 @@ def _parse_timeout_list(env_key: str, default: list[float]) -> list[float]:
         try:
             timeouts.append(float(part))
         except ValueError as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/spot.py:62: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     return timeouts or default
 
@@ -151,10 +151,10 @@ def _eastmoney_get(url: str, params: dict, timeout: float = 15) -> Optional[dict
             if resp.status_code == 200:
                 return resp.json()
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/spot.py:154: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/spot.py:156: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     return None
 

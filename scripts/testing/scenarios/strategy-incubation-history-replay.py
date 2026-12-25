@@ -222,6 +222,9 @@ async def _execute_history_replay(
         os.environ["AIASK_SQLITE_PATH"] = str(shadow_path)
         database_mode = "shadow"
 
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     db = get_db()
     try:
         strategies = []

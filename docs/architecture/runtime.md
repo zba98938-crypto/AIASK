@@ -30,15 +30,29 @@
 3. 因子、孵化、市场事件与 SignalTracker 的构造器可显式接收 `providers`。只登记本实例拥有的清理回调，退出时等待调度器关闭或依赖对象的 `aclose()`。旧宿主可通过兼容注册入口提供默认值，装配时读取快照。行为示例见[双宿主隔离测试](../../packages/strategy-factory/tests/test_runtime_dependency_isolation.py)。
 4. [默认引导](../../packages/strategy-factory/src/strategy_factory/runtime/default_bootstrap.py)支持环境变量 `AIASK_STRATEGY_FACTORY_RUNTIME_CONFIGURATOR`，格式为 `模块:函数`。显式指定无法加载的提供方应报错。独立模式可使用本地 SQLite，缺少行情、研究或执行能力时应保留失败、跳过或降级原因。看到 `standalone_no_data_provider` 时不能推断真实数据任务已完成，也不能据此认定数据库只读。
 
+导入 `akshare_mcp.storage` 只提供存储接口。Agent 在 FastAPI 生命周期启动时或 `--legacy-http` 绑定端口前显式装配工厂。AKShare 服务和数据任务也在首次使用数据库前完成装配。直接嵌入服务时先调用 `akshare_mcp.runtime.configure_local_strategy_factory_runtime()`。只初始化数据库则使用[结构注册与完整审计](../ops/schema-audit.md)。
+
+显式配置按参数、环境变量顺序选择。新宿主的提供方、[存储服务与清理回调](../../packages/aiask-quant-core/src/aiask_quant_core/storage/runtime_hooks.py)先在独立上下文中登记，必需项齐备后才更新默认绑定。切换回独立模式时，新适配器只使用宿主装配之外登记的存储服务。既有适配器保留创建时的快照，已登记的清理回调保留并去重。见[宿主切换与失败回归](../../packages/akshare-mcp/tests/test_storage_host_bootstrap.py)。
+
+源码启动使用当前检出的 `scripts/project_runtime.sh`，禁止从一个工作树加载另一个工作树的路径。安装态清除源码 `PYTHONPATH`，即使 `AIASK_PROJECT_ROOT` 指向包含源码的资料根，已安装工厂的子进程也不切回源码。插件的同目录模块使用相对导入（如 `from .helper import run`）；SDK 从配置目录加载，不向业务进程长期插入搜索路径。
+
 ## 实现入口和职责
 
 | 调用入口 | 内部实现与保留边界 |
 |---|---|
-| [回测筛选](../../packages/strategy-factory/src/strategy_factory/application/backtest_filter.py) | 同目录的 backtest_targets、backtest_trades、backtest_portfolio、backtest_events 和 backtest_report 分别负责目标、成交、组合、事件与展示。筛选器保持调用顺序与公开入口。 |
+| [LLM 服务](../../packages/akshare-mcp/src/akshare_mcp/services/strategy_llm/) | 配置与异常共用一个定义，策略和因子共用协议解析。请求重试、冷却、响应修复及业务校验按各自调用契约执行。 |
+| [工作流注册](../../packages/akshare-mcp/src/akshare_mcp/tools/ai_workflows.py) | 绑定七个[工具实现](../../packages/akshare-mcp/src/akshare_mcp/tools/workflows/)。[策略生成](../../packages/akshare-mcp/src/akshare_mcp/services/strategy_generation/)分离请求、阶段、重放、选择和候选转换。 |
+| [工厂周期](../../packages/strategy-factory/src/strategy_factory/application/cycle_runner.py) | [各阶段](../../packages/strategy-factory/src/strategy_factory/application/cycle/)依次处理预热和快照、研究与就绪、候选和评估、提交与淘汰、汇总与留证。取消与失败保留已完成阶段的证据。 |
+| [候选生成](../../packages/strategy-factory/src/strategy_factory/domain/spawning/) | 区分事件与因子来源、配额补位、参数与汇总。随机抽取顺序影响可复现性。 |
+| [量化回测](../../packages/aiask-quant-core/src/aiask_quant_core/backtest/engine.py) | 校验输入后由 [single](../../packages/aiask-quant-core/src/aiask_quant_core/backtest/single.py) 选择单标的回放或编译执行路径。[portfolio](../../packages/aiask-quant-core/src/aiask_quant_core/backtest/portfolio.py) 依次处理组合共享资金、卖出、买入和估值。两个路径共用成交限制与成本模型，分别保持原有的估值和清算时点。 |
+| [成交与核算](../../packages/aiask-quant-core/src/aiask_quant_core/backtest/execution.py) | [simulation](../../packages/aiask-quant-core/src/aiask_quant_core/backtest/simulation.py) 维护单标的逐日状态，[ledger](../../packages/aiask-quant-core/src/aiask_quant_core/backtest/ledger.py) 记录往返交易。费用与滑点、基准、指标分别见 [costs](../../packages/aiask-quant-core/src/aiask_quant_core/backtest/costs.py)、[benchmark](../../packages/aiask-quant-core/src/aiask_quant_core/backtest/benchmark.py)、[metrics](../../packages/aiask-quant-core/src/aiask_quant_core/backtest/metrics.py)。 |
+| [回测筛选](../../packages/strategy-factory/src/strategy_factory/application/backtest_filter.py) | 同目录的 backtest_targets、backtest_trades、backtest_portfolio、backtest_events 和 backtest_report 分别负责目标、成交、组合、事件与展示。[screening](../../packages/strategy-factory/src/strategy_factory/application/screening/) 负责分层、执行、决策和留证。 |
 | [预算反馈](../../packages/strategy-factory/src/strategy_factory/application/_budget_feedback.py) | [budget](../../packages/strategy-factory/src/strategy_factory/application/budget/) 处理输入、作用范围、评分、控制与解析；显式池、事件和标的池沿用原优先级。 |
 | [生命周期报告](../../packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/reporting.py) | 指标、质量面板、近轮诊断、孵化阻塞和轮次契约分别计算；报告保留原字段和缺失值语义。 |
-| [孵化](../../packages/akshare-mcp/src/akshare_mcp/services/incubation.py) | 信号、结算、指标、回放由同目录的 _incubation_* 模块实现。账户绑定、下单和强平继续通过原服务编排，结算使用调用者的账本。 |
-| [Agent HTTP](../../packages/agent/src/aiask_agent/app/composition.py) 与 [备用服务](../../packages/agent/src/aiask_agent/fallback_server.py) | 两者使用同一资源装配入口。备用服务按请求绑定运行时，响应、请求策略、目录及历史查询分别维护，写操作仍走原鉴权与审计。 |
+| [孵化](../../packages/akshare-mcp/src/akshare_mcp/services/incubation/__init__.py) | 服务协调账户绑定、信号、下单、强平和回放。orders 按日隔离订单状态，policy 判断冷却与退出条件，settlement 使用调用方账本，metrics 区分历史净值和当日估值。 |
+| [Agent 工具目录](../../packages/agent/src/aiask_agent/tools/catalog.py) 与 [工具注册](../../packages/agent/src/aiask_agent/tool_registry.py) | 金融与通用目录分别维护。注册器按策略和可用能力绑定工具。执行、会话、作业与外部工具处理在 [tools](../../packages/agent/src/aiask_agent/tools/) 下。 |
+| [已确认动作](../../packages/agent/src/aiask_agent/adapters/confirmed_actions.py) | 先检查目标和参数，再交给[对应执行器](../../packages/agent/src/aiask_agent/adapters/actions/)。共用[工具绑定器](../../packages/agent/src/aiask_agent/adapters/registered_tools.py)将本次调用绑定到正确的 MCP 工具。保留审批、预演、限额和脱敏。 |
+| [Agent HTTP](../../packages/agent/src/aiask_agent/app/composition.py) 与 [备用服务](../../packages/agent/src/aiask_agent/fallback_server.py) | 两者使用同一资源装配入口。备用服务按请求绑定运行时，响应、请求策略、目录及历史查询分别维护，写操作仍走原鉴权与审计。金融管理路由为查询和意图创建传入带请求上下文的审计调用器。 |
 
 **研究复现**　策略工厂和量化核心的源码路径及内容参与样本外执行标识。即使固定样本的计算结果相同，旧登记也不能改用新标识重放。保留原版本环境和源码；新研究按新版本登记。没有历史运行数据时不能据此恢复旧观察期或证明策略收益。
 
@@ -58,7 +72,7 @@
 | 每日市场同步 | `akshare_mcp.cli.run_daily_market_sync` | 默认单轮，`--daemon` 常驻 |
 | 质量验证会话 | `strategy_factory.cli.run_strategy_factory_quality_session` | 连续采集并输出报告，可能实际执行工厂任务 |
 
-[运行体清单](../../packages/strategy-factory/src/strategy_factory/api/runner_commands.py)固定为策略、因子挖掘、孵化、市场事件摄取。旧 `scripts/factories/run_three_factories.py` 和 `run_all_factories.py` 均转发到同一个 supervisor。[伴随服务脚本](../../scripts/ops/run_sidecars.py)另管 SignalTracker、因子定时计算、每日市场同步与 Agent HTTP。避免在同一库上重复启动同一角色。根目录的 `start_four_factories_24h.sh` 会启动质量会话和轮次监控，名称容易与四进程主管混淆。
+[运行体清单](../../packages/strategy-factory/src/strategy_factory/api/runner_commands.py)固定为策略、因子挖掘、孵化、市场事件摄取。主管入口为 `-m strategy_factory.cli.supervisor`。[伴随服务脚本](../../scripts/ops/run_sidecars.py)另管 SignalTracker、因子定时计算、每日市场同步与 Agent HTTP。避免在同一库上重复启动同一角色。`scripts/ops/factories/start_quality_session_24h.sh` 只启动质量会话和轮次监控。手动孵化用 `-m strategy_factory.cli.run_incubation_factory --manual-once`，与普通单轮、预演、守护模式分开。详见[入口迁移清单](../ops/entrypoint-migration.md)。
 
 数据刷新入口还有 `akshare_mcp.cli.free_data_daily_sync`、`akshare_mcp.cli.audit_sync_core_market_data` 和 `akshare_mcp.cli.audit_sync_factor_context_data`。名称带 audit 的后两项也能刷新数据。只核对结构时选择下方的只读审计。
 

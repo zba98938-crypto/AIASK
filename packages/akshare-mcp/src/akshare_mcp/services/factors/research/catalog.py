@@ -64,7 +64,7 @@ def _safe_optional_int(value: Any) -> int | None:
     try:
         return int(value)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/_quant_mgr_model_registry_catalog_common.py:64: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 def _now_iso() -> str:

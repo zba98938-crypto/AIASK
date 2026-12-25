@@ -449,19 +449,19 @@ def _path_allowed_for_artifact_read(path: Path) -> bool:
     try:
         roots.append(aiask_agent_home().expanduser().resolve())
     except Exception as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/evidence.py:449: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     try:
         roots.extend(Path(root).expanduser().resolve() for root in build_policy_from_env().workspace_roots)
     except Exception as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/evidence.py:453: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     for root in roots:
         try:
             path.relative_to(root)
             return True
         except ValueError as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/evidence.py:459: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     return False
 
@@ -480,7 +480,7 @@ def _read_preview(path: Path, *, limit: int = 4000) -> str | None:
     try:
         raw = path.read_bytes()[:limit]
     except Exception as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/evidence.py:477: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if b"\x00" in raw:
         return None

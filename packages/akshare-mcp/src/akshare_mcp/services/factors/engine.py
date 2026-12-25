@@ -430,7 +430,7 @@ async def _prefetch_market_data(
                         result[code]["klines"] = rows
                         meta["kline_batch_hits"] += 1
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factors/engine.py:470: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
     # 2) Kline：并发回退

@@ -389,7 +389,7 @@ async def _load_financial_row(db: Any, code: str, source_chain: list[str]) -> di
         if isinstance(financials, dict):
             return financials
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/_risk_manager_exposure.py:389: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     return None
 

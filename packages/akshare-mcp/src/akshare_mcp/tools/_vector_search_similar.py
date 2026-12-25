@@ -190,7 +190,7 @@ async def search_similar_stocks(
                 if financials:
                     target_financial_row = financials[0]
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/_vector_search_similar.py:190: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
         if resolved_similarity_type in ['technical', 'both']:
             try:

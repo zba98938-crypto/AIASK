@@ -45,9 +45,9 @@ These capabilities are not a replacement for `finance_safe`; they require explic
 - `packages/agent/src/aiask_agent/tools/catalog.py` lists model-visible tool descriptors.
 - `packages/agent/src/aiask_agent/tools/schemas.py` defines JSON schemas.
 - `packages/agent/src/aiask_agent/tool_registry.py` registers tools and adapts MCP/manager behavior.
-- `packages/agent/src/aiask_agent/capabilities.py` maps Hermes/reference capabilities to AIASK `agent_*` capabilities.
+- `packages/agent/src/aiask_agent/capabilities/catalog.py` maps Hermes/reference capabilities to AIASK `agent_*` capabilities.
 
-When adding a tool, update catalog, schema, registry behavior, tests, and Desktop capability inventory if user-visible.
+When adding a tool, update catalog, schema, registry behavior, tests, and the capability inventory for user-visible tools.
 
 ## Safety Invariants
 

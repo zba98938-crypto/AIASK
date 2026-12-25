@@ -84,6 +84,7 @@ from ..infrastructure.factory_repository import (
 )
 from ..infrastructure.factory_schema import (
     FACTORY_SCHEMA_NAMESPACE,
+    audit_full_schema,
     factory_domain_tables,
     init_factory_schema,
     register_factory_schema,
@@ -155,6 +156,7 @@ __all__ = [
     "factory_domain_methods",
     # Factory-domain schema ownership (Phase 2)
     "FACTORY_SCHEMA_NAMESPACE",
+    "audit_full_schema",
     "factory_domain_tables",
     "init_factory_schema",
     "register_factory_schema",

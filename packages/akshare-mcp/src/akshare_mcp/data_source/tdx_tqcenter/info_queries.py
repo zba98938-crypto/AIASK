@@ -15,7 +15,7 @@ ETF/可转债 等数据维度。
 - 数据归一化：tqcenter 大量字符串字段（含价格、量、PE/PB 等），统一通过
   ``_safe_float`` 转 float；交易日整数 ``YYYYMMDD`` 转 ``YYYY-MM-DD``。
 
-实测的数据形态 (来源 scripts/tdx_probe/result*.json + probe_shapes.py)：
+实测的数据形态 (来源 scripts/data/probes/tdx/result*.json + probe_shapes.py)：
 - ``get_market_data`` 返回 ``{field: DataFrame}``；columns 永远是 stock_code，
   index 永远是 ``pd.Timestamp``。单股 shape=(N,1)，多股 shape=(N,M)。
 - ``get_market_snapshot`` 返回 26 字段 dict（字符串），含五档盘口数组。

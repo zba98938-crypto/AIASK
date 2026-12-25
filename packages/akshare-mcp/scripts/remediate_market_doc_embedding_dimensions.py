@@ -53,7 +53,7 @@ def _affected_rows(tag: str) -> int:
     try:
         return int(text.split()[-1])
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/scripts/remediate_market_doc_embedding_dimensions.py:53: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return 0
 
 
@@ -610,6 +610,9 @@ async def _refresh_collection_metadata(
 
 
 async def remediate_market_doc_vectors(args: argparse.Namespace) -> dict[str, Any]:
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     db = get_db()
     doc_types = normalize_market_doc_types(args.doc_types) or ["news", "notice", "research"]
     fallback_dim = int(args.fallback_dim)

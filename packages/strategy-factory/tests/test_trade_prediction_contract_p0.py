@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from strategy_factory.contracts.candidate_contract import apply_resolved_candidate_envelope
@@ -400,30 +398,3 @@ def test_submitter_build_strategy_data_refreezes_contract_with_final_strategy_id
     assert data["params"]["trade_prediction_contract_hash"]
     assert contract["strategy_id"] == "strategy-final-id"
     assert contract["contract_hash"] == data["params"]["trade_prediction_contract_hash"]
-
-
-def test_llm_prompt_requires_trade_prediction_contract() -> None:
-    repo_root = Path(__file__).resolve().parents[3]
-    prompt_source = (
-        repo_root
-        / "packages"
-        / "akshare-mcp"
-        / "src"
-        / "akshare_mcp"
-        / "services"
-        / "_strategy_llm_provider_prompt.py"
-    ).read_text(encoding="utf-8")
-
-    assert "trade_prediction_contract" in prompt_source
-    assert prompt_source.count("trade_prediction_contract_required_fields") >= 2
-    for field_name in (
-        "stock_code",
-        "prediction_as_of",
-        "target_trading_date",
-        "direction",
-        "confidence",
-        "horizon",
-        "evidence_refs",
-    ):
-        assert field_name in prompt_source
-    assert "direction must be up|down|neutral" in prompt_source

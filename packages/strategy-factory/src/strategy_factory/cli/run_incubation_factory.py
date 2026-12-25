@@ -37,7 +37,7 @@ def _setup_logging(verbose: bool = False) -> None:
 
     logging.basicConfig(
         level=level,
-        format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
+        format="%(asctime)s [%(name)s] %(levelname)s %(filename)s:%(lineno)d: %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
         handlers=handlers,
     )
@@ -257,7 +257,14 @@ def main(argv: list[str] | None = None) -> int:
         help="enable verbose logging",
     )
 
+    parser.add_argument("--manual-once", action="store_true", help="run one manual incubation cycle")
     args = parser.parse_args(argv)
+    if args.manual_once:
+        if args.daemon or args.status or args.dry_run or args.json or args.interval or args.run_time != "18:30":
+            parser.error("--manual-once cannot be combined with scheduling, status, dry-run or JSON options")
+        configure_stdio_utf8()
+        run_manual_once()
+        return 0
     if args.interval < 0:
         parser.error("--interval must be non-negative")
     configure_stdio_utf8()

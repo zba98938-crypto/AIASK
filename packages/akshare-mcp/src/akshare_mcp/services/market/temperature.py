@@ -18,7 +18,7 @@ def _safe_float(value: Any) -> float | None:
     try:
         parsed = float(value)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/temperature.py:18: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     return parsed if math.isfinite(parsed) else None
 
@@ -79,7 +79,7 @@ async def _build_stock_row(db: Any, stock: dict[str, Any], *, as_of: str | None,
     except TypeError:
         klines = await db.get_klines(code, limit=max(21, int(min_bars or 20) + 1))
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/temperature.py:78: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if not klines:
         return None
@@ -295,7 +295,7 @@ def _parse_forward_horizons(value: Any) -> list[int]:
         try:
             parsed = float(item)
         except (TypeError, ValueError) as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/temperature.py:293: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
         if not math.isfinite(parsed):
             continue
@@ -365,7 +365,7 @@ def _parse_trade_date(value: Any) -> datetime | None:
     try:
         return datetime.strptime(text, "%Y-%m-%d")
     except ValueError as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/temperature.py:362: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -404,14 +404,14 @@ async def _load_benchmark_bars(
             except TypeError:
                 rows = await reader(code)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/temperature.py:400: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
         bars = []
         for raw_row in list(rows or []):
             try:
                 row = dict(raw_row or {})
             except (TypeError, ValueError) as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/temperature.py:406: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
             bar = _compact_benchmark_bar(row)
             if bar is not None:

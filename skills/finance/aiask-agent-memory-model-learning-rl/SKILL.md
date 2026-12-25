@@ -17,16 +17,16 @@ side_effect: read_only
 2. Read [references/learning-moa-rl-voice.md](references/learning-moa-rl-voice.md) before changing learning proposals, skill reflection, MoA, RL environments/runs/config, or voice provider configuration.
 3. Do not log or write secret values from provider env vars.
 4. Keep status/readiness explicit for missing providers, mock clients, unavailable RL backends, and placeholder voice branches.
-5. Update Desktop and Agent tests when route shapes or run/session metadata change.
+5. Update Agent HTTP contract and session tests when route shapes or run/session metadata change.
 
 ## Key Files
 
-- `packages/agent/src/aiask_agent/model_providers.py`
+- `packages/agent/src/aiask_agent/models/providers.py`
 - `packages/agent/src/aiask_agent/model_client.py`
-- `packages/agent/src/aiask_agent/memory.py`
-- `packages/agent/src/aiask_agent/memory_providers.py`
+- `packages/agent/src/aiask_agent/sessions/memory.py`
+- `packages/agent/src/aiask_agent/sessions/memory_providers.py`
 - `packages/agent/src/aiask_agent/session_store.py`
-- `packages/agent/src/aiask_agent/session_store_user_data.py`
+- `packages/agent/src/aiask_agent/sessions/user_data.py`
 - `packages/agent/src/aiask_agent/learning_loop.py`
 - `packages/agent/src/aiask_agent/moa.py`
 - `packages/agent/src/aiask_agent/rl_atropos.py`

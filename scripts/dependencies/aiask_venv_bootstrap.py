@@ -137,7 +137,7 @@ def _probe_python_version(executable: str | Path) -> tuple[int, int, int] | None
             timeout=15,
         )
     except Exception as _swallowed:
-        logger.warning("scripts/dependencies/aiask_venv_bootstrap.py:140: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if proc.returncode != 0:
         return None
@@ -147,7 +147,7 @@ def _probe_python_version(executable: str | Path) -> tuple[int, int, int] | None
     try:
         return int(parts[0]), int(parts[1]), int(parts[2])
     except ValueError as _swallowed:
-        logger.warning("scripts/dependencies/aiask_venv_bootstrap.py:149: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -204,7 +204,7 @@ def _resolve_base_python(explicit: str | None) -> dict[str, Any]:
                     timeout=15,
                 )
             except Exception as _swallowed:
-                logger.warning("scripts/dependencies/aiask_venv_bootstrap.py:205: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
             if proc.returncode != 0:
                 continue
@@ -214,7 +214,7 @@ def _resolve_base_python(explicit: str | None) -> dict[str, Any]:
             try:
                 version = (int(parts[0]), int(parts[1]), int(parts[2]))
             except ValueError as _swallowed:
-                logger.warning("scripts/dependencies/aiask_venv_bootstrap.py:214: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
         if _version_supported(version[:2]):
             return {"launcher": launcher, "version": version}

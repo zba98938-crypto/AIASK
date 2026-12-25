@@ -74,6 +74,9 @@ async def main(args):
     from akshare_mcp.services.tdx_sync_service import TdxSyncService
     from akshare_mcp.storage import close_db
 
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     svc = TdxSyncService(
         limit_more_info=args.universe_size,
         limit_consensus=args.universe_size,

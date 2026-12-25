@@ -27,7 +27,7 @@ def _safe_float(value):
             return None
         return float(value)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:51: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 def db_supports_acquire(db) -> bool:
@@ -40,7 +40,7 @@ def _safe_int(value):
             return None
         return int(value)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:63: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 def _canonical_stock_code(code: str | None) -> str:
@@ -265,7 +265,7 @@ async def _get_previous_close(code: str, db, quote: dict | None = None) -> float
             if prev_close is not None and prev_close > 0:
                 return prev_close
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:253: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     return None
 
@@ -291,7 +291,7 @@ async def get_sellable_quantity(conn, account_id: str, code: str) -> int:
     try:
         return max(int(sellable or 0), 0)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:285: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return 0
 
 async def validate_sell_request(conn, account_id: str, code: str, shares: int) -> str | None:
@@ -381,7 +381,7 @@ async def refresh_account_prices(db, account_id: str) -> list[dict]:
         # 改用旁路: 设置 _refresh_status 字段后,上层用聚合
         pass
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:378: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
     return refreshed_positions_list
@@ -624,7 +624,7 @@ async def _record_trade_position_fill(
             },
         )
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/execution/paper.py:788: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return
 
 async def fill_order(conn, account_id: str, code: str, trade_type: str,

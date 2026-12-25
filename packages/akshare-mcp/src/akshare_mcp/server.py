@@ -156,7 +156,7 @@ class _AsyncTaskServiceHandle:
             try:
                 await self._task
             except asyncio.CancelledError as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/server.py:157: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return
             except Exception as exc:  # pragma: no cover - defensive logging
                 logging.getLogger(__name__).warning("[Server] background task %s failed: %s", self._name, exc)
@@ -166,7 +166,7 @@ class _AsyncTaskServiceHandle:
         try:
             await self._task
         except asyncio.CancelledError as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/server.py:166: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return
         except Exception as exc:  # pragma: no cover - defensive logging
             logging.getLogger(__name__).warning("[Server] background task %s failed during shutdown: %s", self._name, exc)
@@ -218,7 +218,7 @@ def _acquire_background_services_leader() -> bool:
         try:
             handle.close()
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/server.py:215: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         logger.info("[Server] background services leader lock already held: %s", lock_path)
         return False
@@ -226,7 +226,7 @@ def _acquire_background_services_leader() -> bool:
         try:
             handle.close()
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/server.py:222: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         logger.warning("[Server] background services leader lock failed: %s", exc)
         return False
@@ -248,7 +248,7 @@ def _release_background_services_leader() -> None:
         try:
             handle.close()
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/server.py:243: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
 
@@ -619,8 +619,10 @@ async def _main_async(transport: str, mount_path: str | None) -> None:
     startup_profile = _resolve_startup_profile()
     logger = logging.getLogger(__name__)
     logger.info("[Server] startup profile=%s transport=%s", startup_profile, transport)
+    from .runtime import configure_local_strategy_factory_runtime
     from .storage import get_db
 
+    configure_local_strategy_factory_runtime()
     await get_db().initialize()
     logger.info("[Server] MCP schema bootstrap completed")
 

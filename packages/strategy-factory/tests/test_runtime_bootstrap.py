@@ -43,7 +43,7 @@ def test_direct_script_detection_skips_pytest_import_context(monkeypatch):
 
     monkeypatch.setattr(rb.sys, "argv", ["pytest", "packages/strategy-factory/tests/test_runtime_provider_boundary.py"])
 
-    assert rb._is_direct_script_invocation(Path("C:/repo/scripts/factories/run_strategy_factory.py")) is False
+    assert rb._is_direct_script_invocation(Path("C:/repo/scripts/other.py")) is False
 
 
 
@@ -108,8 +108,7 @@ def test_standalone_preflight_requires_no_akshare_distribution(monkeypatch):
     assert seen == ["strategy-factory", "aiask-quant-core"]
 
 
-@pytest.mark.parametrize("path", ["scripts/factories", "packages/akshare-mcp/scripts"])
-def test_signal_tracker_runs_preflight_before_entering_a_cycle(monkeypatch, path):
+def test_signal_tracker_runs_preflight_before_entering_a_cycle(monkeypatch):
     from strategy_factory.cli import _bootstrap, run_signal_tracker
 
     def absent():
@@ -118,19 +117,29 @@ def test_signal_tracker_runs_preflight_before_entering_a_cycle(monkeypatch, path
     monkeypatch.setattr(_bootstrap, "require_runtime", absent)
     monkeypatch.setattr(run_signal_tracker, "_configure_stdio_utf8", lambda: None)
     monkeypatch.setattr(run_signal_tracker, "_build_runtime", lambda: pytest.fail("started before preflight"))
-    wrapper = runpy.run_path(str(ROOT / path / "run_signal_tracker.py"))
-    assert wrapper["main"] is run_signal_tracker.main
     with pytest.raises(SystemExit, match="missing fake runtime"):
-        wrapper["main"](["--once"])
+        run_signal_tracker.main(["--once"])
 
 
 @pytest.mark.parametrize("entry", [
     "run_factor_mining_factory", "run_incubation_factory", "run_market_event_ingest",
     "run_signal_tracker", "run_strategy_factory", "run_strategy_factory_quality_session",
 ])
-def test_root_launchers_delegate_to_installed_main(entry):
+def test_module_entrypoints_have_an_importable_main(entry):
     from importlib import import_module
 
     canonical = import_module(f"strategy_factory.cli.{entry}")
-    wrapper = runpy.run_path(str(ROOT / "scripts/factories" / f"{entry}.py"))
-    assert wrapper["main"] is canonical.main
+    assert callable(canonical.main)
+    assert Path(canonical.__file__).is_relative_to(ROOT / "packages/strategy-factory/src")
+
+
+def test_cli_logs_receive_live_location_fields(monkeypatch):
+    import logging
+    from strategy_factory.cli import _bootstrap
+
+    settings = {}
+    monkeypatch.setattr(logging, "basicConfig", lambda **kw: settings.update(kw))
+    _bootstrap.configure_logging()
+    record = logging.LogRecord("sample.worker", logging.WARNING, "/path/worker.py", 17, "invalid %s", ("input",), None)
+    rendered = logging.Formatter(settings["format"]).format(record)
+    assert "sample.worker" in rendered and "worker.py:17" in rendered and "invalid input" in rendered

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .plugin_runtime import _safe_slug
 from .sessions.utils import redact_audit_text, sanitize_for_audit
 
 
@@ -50,3 +51,61 @@ def plugin_self_test_payload(plugin: dict[str, Any], name: str) -> dict[str, Any
         "error": None,
         "secrets_redacted": True,
     }
+
+
+def wrapped_plugin_name(plugin: dict[str, Any], fallback: str, raw_name: str, *, kind: str) -> str:
+    plugin_name = _safe_slug(str(plugin.get("name") or fallback)).replace("-", "_")
+    tool_name = _safe_slug(raw_name).replace("-", "_")
+    if kind == "command":
+        return f"agent_plugin_{plugin_name}_command_{tool_name}"
+    return f"agent_plugin_{plugin_name}_{tool_name}"
+
+
+def plugin_result_payload(*, object_name: str, result: dict[str, Any]) -> dict[str, Any]:
+    payload = dict(result or {})
+    return public_plugin_test_payload(
+        object_name=object_name,
+        success=payload.get("success") is not False,
+        data=payload.get("data"),
+        error=payload.get("error"),
+        error_code=payload.get("error_code"),
+    )
+
+
+def plugin_unavailable_payload(
+    plugin: dict[str, Any],
+    *,
+    name: str,
+    member: str,
+    kind: str,
+    wrapped: str,
+    collisions: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Keep tool and command diagnostics distinct on both HTTP transports."""
+    data = {"plugin": str(plugin.get("name") or name) if kind == "tool" else name, kind: member}
+    if collisions:
+        data.update(wrapped_name=wrapped, collisions=collisions)
+        error = f"plugin {kind} wrapper name collision for {wrapped}"
+        code = f"PLUGIN_{kind.upper()}_NAME_COLLISION"
+    else:
+        if kind == "tool":
+            data["available_tools"] = [str(item.get("name") or "") for item in plugin_tools(plugin)]
+        error = f"plugin {kind} is not configured: {wrapped}"
+        code = f"PLUGIN_{kind.upper()}_NOT_CONFIGURED"
+    return public_plugin_test_payload(
+        object_name=f"plugin.{kind}_test",
+        success=False,
+        data={**data, "configured": False},
+        error=error,
+        error_code=code,
+    )
+
+
+def missing_plugin_command(name: str, command: str) -> dict[str, Any]:
+    return public_plugin_test_payload(
+        object_name="plugin.command_test",
+        success=False,
+        data={"plugin": name, "command": command, "configured": False},
+        error=f"plugin not found: {name}",
+        error_code="PLUGIN_COMMAND_NOT_CONFIGURED",
+    )

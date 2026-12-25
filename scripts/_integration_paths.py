@@ -31,17 +31,10 @@ def aiask_root() -> Path:
 
 def inject_source_paths(root: Path) -> list[str]:
     """Select one source checkout for both this interpreter and -m children."""
-    sources = [
-        str(path) for name in (
-            "aiask-quant-core", "strategy-factory", "akshare-mcp", "data-mcp",
-            "finance-mcp-servers", "aiask-skills", "reference-host", "agent",
-        )
-        if (path := root / "packages" / name / "src").is_dir()
-    ]
+    sources = checkout_sources(root)
     if sources:
-        sys.path[:] = [*sources, *(path for path in sys.path if path not in sources)]
-        inherited = filter(None, os.getenv("PYTHONPATH", "").split(os.pathsep))
-        os.environ["PYTHONPATH"] = os.pathsep.join(dict.fromkeys([*sources, *inherited]))
+        sys.path[:] = [*sources, *(p for p in sys.path if not p or not _paths.is_checkout_source(p))]
+        select_pythonpath(os.environ, sources)
     return sources
 
 
@@ -58,6 +51,8 @@ def _load_runtime_paths():
 
 
 _paths = _load_runtime_paths()
+checkout_sources = _paths.checkout_sources
+select_pythonpath = _paths.select_pythonpath
 runtime_home = _paths.runtime_home
 runtime_path = _paths.runtime_path
 runtime_temp_dir = _paths.runtime_temp_dir
@@ -134,7 +129,7 @@ def _conda_env_roots(name: str) -> list[Path]:
         except OSError as _swallowed:
             # An unreadable registry only costs us this one source; the
             # conventional locations below are still tried.
-            logger.warning("scripts/_integration_paths.py:115: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     for base in (
@@ -245,23 +240,17 @@ def shell_runtime_path(*parts: str) -> Path:
     return resolved
 
 
-_FACTORY_SCRIPTS = {
-    "scripts/factories/run_all_factories.py": "supervisor",
-    "scripts/factories/run_three_factories.py": "supervisor",
-    "scripts/factories/run_strategy_factory_quality_session.py": "session",
-    "scripts/monitoring/monitor_strategy_factory_rounds.py": "monitor",
-    "scripts/factories/run_strategy_factory.py": "worker",
-    "scripts/factories/run_factor_mining_factory.py": "worker",
-    "scripts/factories/run_incubation_factory.py": "worker",
-    "scripts/factories/run_signal_tracker.py": "worker",
-    "scripts/factories/run_market_event_ingest.py": "worker",
-}
+_FACTORY_SCRIPTS = {"scripts/monitoring/monitor_strategy_factory_rounds.py": "monitor"}
+# Stop owns the four supervisor children and the quality session. The signal
+# tracker has its own sidecar manager and must survive a factory shutdown.
 _FACTORY_MODULES = {
-    "strategy_factory.cli." + Path(script).stem: role
-    for script, role in _FACTORY_SCRIPTS.items()
-    if role in {"worker", "session"}
+    "strategy_factory.cli.supervisor": "supervisor",
+    "strategy_factory.cli.run_strategy_factory_quality_session": "session",
+    "strategy_factory.cli.run_strategy_factory": "worker",
+    "strategy_factory.cli.run_factor_mining_factory": "worker",
+    "strategy_factory.cli.run_incubation_factory": "worker",
+    "strategy_factory.cli.run_market_event_ingest": "worker",
 }
-_FACTORY_MODULES["strategy_factory.cli.supervisor"] = "supervisor"
 
 
 def _process_cwd(pid: str) -> Path | None:

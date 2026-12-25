@@ -7,7 +7,9 @@ through ``configure_runtime_services``.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from types import SimpleNamespace
 from typing import Any
 from weakref import WeakKeyDictionary
@@ -37,6 +39,36 @@ _RUNTIME_PROVIDER_ERROR = (
 )
 
 _PROVIDERS: dict[str, Any] = {}
+_pending: ContextVar[dict[str, Any] | None] = ContextVar("pending_providers", default=None)
+_configured_by: Callable | None = None
+
+
+def _bindings() -> dict[str, Any]:
+    pending = _pending.get()
+    return _PROVIDERS if pending is None else pending
+
+
+def configured_by(configurator: Callable) -> bool:
+    return _configured_by is configurator
+
+
+@contextmanager
+def stage_providers(configurator: Callable) -> Iterator[None]:
+    """Publish a complete host at once. Failed configuration leaves live bindings alone."""
+    global _PROVIDERS, _configured_by
+    if _pending.get() is not None:
+        raise RuntimeError("recursive runtime provider configuration")
+    pending = {}
+    token = _pending.set(pending)
+    try:
+        yield
+    finally:
+        _pending.reset(token)
+    _detach_schedulers()
+    _PROVIDERS = pending
+    _configured_by = configurator
+
+
 # Keep the current compatibility dispatcher between commands. Older dispatchers
 # can still own live work, but the registry must not keep those hosts alive.
 _active_scheduler: RuntimeDependencies | None = None
@@ -72,38 +104,44 @@ def configure_runtime_services(**providers: Any) -> None:
     opaque callables/objects so the package does not depend on host modules.
     """
 
-    if any(_PROVIDERS.get(name) is not provider for name, provider in providers.items()):
+    global _configured_by
+    target = _bindings()
+    if target is _PROVIDERS and any(target.get(k) is not v for k, v in providers.items()):
         _detach_schedulers()
+        _configured_by = None
     for name, provider in providers.items():
         if provider is None:
-            _PROVIDERS.pop(name, None)
+            target.pop(name, None)
         else:
-            _PROVIDERS[name] = provider
+            target[name] = provider
 
 
 def registered_runtime_providers() -> dict[str, Any]:
     """A detached snapshot for the public compatibility boundary."""
-    return dict(_PROVIDERS)
+    return dict(_bindings())
 
 
 def clear_runtime_services() -> None:
-    _detach_schedulers()
-    _PROVIDERS.clear()
+    global _configured_by
+    if _pending.get() is None:
+        _detach_schedulers()
+        _configured_by = None
+    _bindings().clear()
 
 
 def get_registered_runtime_provider_names() -> tuple[str, ...]:
-    return tuple(sorted(_PROVIDERS))
+    return tuple(sorted(_bindings()))
 
 
 def has_runtime_provider(name: str) -> bool:
-    return str(name or "").strip() in _PROVIDERS
+    return str(name or "").strip() in _bindings()
 
 
 def missing_runtime_providers(required: tuple[str, ...] | list[str]) -> list[str]:
     missing: list[str] = []
     for raw_name in required:
         name = str(raw_name or "").strip()
-        if name and name not in _PROVIDERS:
+        if name and name not in _bindings():
             missing.append(name)
     return missing
 
@@ -113,7 +151,7 @@ def _provider_error(name: str) -> RuntimeError:
 
 
 def _required(name: str, *, call: bool = False) -> Any:
-    provider = _PROVIDERS.get(name)
+    provider = _bindings().get(name)
     if provider is None:
         raise _provider_error(name)
     if call and callable(provider):
@@ -122,7 +160,7 @@ def _required(name: str, *, call: bool = False) -> Any:
 
 
 def _optional(name: str, default: Any = None, *, call: bool = False) -> Any:
-    provider = _PROVIDERS.get(name)
+    provider = _bindings().get(name)
     if provider is None:
         return default
     if call and callable(provider):

@@ -53,8 +53,39 @@ def check(root: Path) -> tuple[int, list[str]]:
     return len(expected), errors
 
 
+def check_migration(root: Path) -> list[str]:
+    """Use the published migration table, not a second list of retired paths."""
+    table = root / "docs/ops/entrypoint-migration.md"
+    errors = []
+    retired = set()
+    for number, line in enumerate(table.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.startswith("| `"):
+            continue
+        fields = [cell.strip().strip("`") for cell in line.strip("|").split("|")]
+        if len(fields) != 2 or not all(fields):
+            errors.append(f"{table}:{number} 入口映射格式无效")
+            continue
+        old, command = fields
+        if old in retired or (root / old).exists():
+            errors.append(f"重复或重新出现的旧入口 {old}")
+        retired.add(old)
+        args = command.split()
+        if args[0] == "-m":
+            matches = list(root.glob(f"packages/*/src/{args[1].replace('.', '/')}.py")) if len(args) > 1 else []
+            valid = len(matches) == 1 and matches[0].is_file()
+        else:
+            path = root / args[0]
+            valid = path.is_dir() if args[0].endswith("/") else path.is_file()
+        if not valid:
+            errors.append(f"{table}:{number} 迁移目标失效 {command}")
+    if not retired:
+        errors.append(f"{table} 缺少入口映射")
+    return errors
+
+
 def main() -> int:
     count, errors = check(ROOT)
+    errors.extend(check_migration(ROOT))
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1

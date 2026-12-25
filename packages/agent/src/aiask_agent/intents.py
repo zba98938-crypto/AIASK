@@ -180,7 +180,7 @@ def _parse_datetime(value: Any) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(str(value))
     except Exception as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/intents.py:180: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if parsed.tzinfo is None:
         return parsed.replace(tzinfo=timezone.utc)

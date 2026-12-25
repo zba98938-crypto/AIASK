@@ -271,7 +271,7 @@ async def compute_batch_factors(request: BatchFactorRequest, *, db: Any) -> Batc
                                 style_market_caps.append(styles.get("market_cap"))
                                 style_betas.append(styles.get("beta"))
                     except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_classic.py:617: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         continue
 
                 if len(factor_vals) >= 10:

@@ -60,6 +60,31 @@ def test_modal_wrapper_terminal_backend_executes_real_command(tmp_path, monkeypa
     assert result["data"]["backend"] == "modal"
 
 
+def test_plugins_with_same_sibling_name_do_not_swap_paths_during_await(tmp_path):
+    from aiask_agent.plugin_runtime import NativePluginManager
+
+    manager = NativePluginManager(root=tmp_path)
+    original = list(sys.path)
+    modules = {key for key in sys.modules if key.startswith("_aiask_plugin_")}
+
+    async def call(name):
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "sibling.py").write_text(f"VALUE = {name!r}")
+        (folder / "runner.py").write_text(
+            "import asyncio,sys\nasync def run(payload):\n    await asyncio.sleep(0)\n"
+            "    from .sibling import VALUE\n    return VALUE,list(sys.path)\n"
+        )
+        return await manager._run_python_module({"module": "runner"}, plugin={"name": name}, tool="x", arguments={})
+
+    async def both():
+        return await asyncio.gather(call("left"), call("right"))
+
+    assert asyncio.run(both()) == [("left", original), ("right", original)]
+    assert sys.path == original
+    assert {key for key in sys.modules if key.startswith("_aiask_plugin_")} == modules
+
+
 def test_plugin_python_module_and_subprocess_runners_execute(tmp_path, monkeypatch) -> None:
     home = tmp_path / "home"
     monkeypatch.setenv("AIASK_AGENT_HOME", str(home))

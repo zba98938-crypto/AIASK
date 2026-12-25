@@ -84,7 +84,7 @@ def init_pro(token: str, http_url: str | None) -> Any:
             pro._DataApi__token = token
             pro._DataApi__http_url = http_url
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/scripts/scan_tushare_permissions.py:84: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
     return pro
 
@@ -127,7 +127,7 @@ def main() -> int:
                 cache["fut_code"] = str(df.iloc[0]["ts_code"])
                 return cache["fut_code"]
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/scripts/scan_tushare_permissions.py:121: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         cache["fut_code"] = ""
         return ""

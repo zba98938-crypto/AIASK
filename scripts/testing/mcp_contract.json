@@ -1,0 +1,6760 @@
+{
+  "aiask-factories": {
+    "factory_list": {
+      "properties": {},
+      "type": "object"
+    },
+    "factory_readiness_read": {
+      "properties": {
+        "factory": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "factory_run_read": {
+      "properties": {
+        "run_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "type": "object"
+    },
+    "factory_runs_read": {
+      "properties": {
+        "factory": {
+          "default": "",
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "type": "integer"
+        },
+        "status": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "factory_status_read": {
+      "properties": {
+        "factory": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "factory"
+      ],
+      "type": "object"
+    },
+    "factory_tradeability_certificates_read": {
+      "properties": {
+        "run_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "type": "object"
+    }
+  },
+  "aiask-finance-em": {
+    "em_bond_data": {
+      "properties": {
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "em_dragon_tiger_list": {
+      "properties": {
+        "date": {
+          "description": "日期 YYYY-MM-DD，留空为最新",
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "em_fund_info": {
+      "properties": {
+        "code": {
+          "description": "基金代码",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "em_fund_nav": {
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "em_futures_data": {
+      "properties": {
+        "code": {
+          "description": "期货合约代码",
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "em_kline_history": {
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "period": {
+          "enum": [
+            "1min",
+            "5min",
+            "15min",
+            "30min",
+            "60min",
+            "daily",
+            "weekly",
+            "monthly"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "em_news_flow": {
+      "properties": {
+        "limit": {
+          "description": "新闻条数，默认20",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "em_realtime_quote": {
+      "properties": {
+        "codes": {
+          "description": "股票代码，多个用逗号分隔",
+          "type": "string"
+        }
+      },
+      "required": [
+        "codes"
+      ],
+      "type": "object"
+    }
+  },
+  "aiask-finance-qmt": {
+    "qmt_query_account": {
+      "properties": {},
+      "type": "object"
+    },
+    "qmt_query_orders": {
+      "properties": {},
+      "type": "object"
+    },
+    "qmt_query_position": {
+      "properties": {},
+      "type": "object"
+    },
+    "qmt_query_stock_data": {
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "period": {
+          "enum": [
+            "1m",
+            "5m",
+            "15m",
+            "30m",
+            "1h",
+            "1d",
+            "1w",
+            "1mon"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    }
+  },
+  "aiask-finance-tdx": {
+    "tdx_finance_info": {
+      "properties": {
+        "code": {
+          "description": "股票代码",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "tdx_kline_history": {
+      "properties": {
+        "code": {
+          "description": "股票代码，例如 '600519'",
+          "type": "string"
+        },
+        "count": {
+          "description": "获取条数，默认 100，最大 800",
+          "type": "integer"
+        },
+        "period": {
+          "description": "K 线周期，默认 daily",
+          "enum": [
+            "1min",
+            "5min",
+            "15min",
+            "30min",
+            "1hour",
+            "daily",
+            "weekly",
+            "monthly"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "tdx_market_snapshot": {
+      "properties": {
+        "codes": {
+          "description": "股票/指数代码，多个用逗号分隔。留空则返回主要指数",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "tdx_minute_data": {
+      "properties": {
+        "code": {
+          "description": "股票代码",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "tdx_realtime_quote": {
+      "properties": {
+        "codes": {
+          "description": "股票代码，多个用逗号分隔。例如: '600519,000001,300750'",
+          "type": "string"
+        }
+      },
+      "required": [
+        "codes"
+      ],
+      "type": "object"
+    },
+    "tdx_tick_data": {
+      "properties": {
+        "code": {
+          "description": "股票代码",
+          "type": "string"
+        },
+        "count": {
+          "description": "获取条数，默认 100",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    }
+  },
+  "aiask-finance-ths": {
+    "ths_query_balance": {
+      "properties": {},
+      "type": "object"
+    },
+    "ths_query_deals": {
+      "properties": {},
+      "type": "object"
+    },
+    "ths_query_orders": {
+      "properties": {},
+      "type": "object"
+    },
+    "ths_query_position": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  "akshare-mcp": {
+    "ai_workflow_artifact": {
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id"
+      ],
+      "type": "object"
+    },
+    "alerts_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "alert_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "indicator": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "analyze_portfolio_risk": {
+      "properties": {
+        "codes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "holdings": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lookback_days": {
+          "default": 252,
+          "type": "integer"
+        },
+        "portfolio_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "weights": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "analyze_portfolio_risk_barra": {
+      "properties": {
+        "holdings": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "lookback_days": {
+          "default": 252,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "holdings"
+      ],
+      "type": "object"
+    },
+    "analyze_research_report": {
+      "properties": {
+        "code": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "analyze_stock_product_workflow": {
+      "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "investment_style": {
+          "default": "balanced",
+          "type": "string"
+        },
+        "market": {
+          "default": "cn",
+          "type": "string"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "task": {
+          "default": "deep_analysis",
+          "type": "string"
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "analyze_stock_workflow": {
+      "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "code": {
+          "type": "string"
+        },
+        "include_decision": {
+          "default": true,
+          "type": "boolean"
+        },
+        "include_financials": {
+          "default": true,
+          "type": "boolean"
+        },
+        "include_kline": {
+          "default": true,
+          "type": "boolean"
+        },
+        "investment_style": {
+          "default": "balanced",
+          "type": "string"
+        },
+        "kline_limit": {
+          "default": 90,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "available_tools": {
+      "properties": {
+        "category": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "include_contracts": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "backtest_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "benchmark_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "build_event_context": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "news_limit": {
+          "default": 12,
+          "type": "integer"
+        },
+        "notice_days": {
+          "default": 30,
+          "type": "integer"
+        },
+        "report_limit": {
+          "default": 6,
+          "type": "integer"
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "build_quant_context": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "build_stock_context": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "calculate_stop_levels": {
+      "properties": {
+        "atr_multiplier": {
+          "default": 2.0,
+          "type": "number"
+        },
+        "capital": {
+          "default": 0,
+          "type": "number"
+        },
+        "code": {
+          "type": "string"
+        },
+        "direction": {
+          "default": "long",
+          "type": "string"
+        },
+        "entry_price": {
+          "type": "number"
+        },
+        "risk_per_trade": {
+          "default": 0.02,
+          "type": "number"
+        }
+      },
+      "required": [
+        "code",
+        "entry_price"
+      ],
+      "type": "object"
+    },
+    "calculate_technical_indicators": {
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "indicators": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "limit": {
+          "default": 250,
+          "type": "integer"
+        },
+        "period": {
+          "default": "daily",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "indicators"
+      ],
+      "type": "object"
+    },
+    "check_all_alerts": {
+      "properties": {
+        "alert_type": {
+          "default": "all",
+          "type": "string"
+        },
+        "status": {
+          "default": "active",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "check_candlestick_patterns": {
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "limit": {
+          "default": 100,
+          "type": "integer"
+        },
+        "period": {
+          "default": "daily",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "check_db_freshness": {
+      "properties": {
+        "codes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max_stale_days": {
+          "default": 5,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "check_market_temperature_cache_readiness": {
+      "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max_stale_days": {
+          "default": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "check_p0_1_data_readiness": {
+      "properties": {
+        "codes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "factor_ic_max_stale_days": {
+          "default": 5,
+          "type": "integer"
+        },
+        "max_codes": {
+          "default": 200,
+          "type": "integer"
+        },
+        "max_stale_days": {
+          "default": 5,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "compliance_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "comprehensive_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "create_combo_alert": {
+      "properties": {
+        "conditions": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "logic": {
+          "default": "AND",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "conditions"
+      ],
+      "type": "object"
+    },
+    "create_indicator_alert": {
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "condition": {
+          "type": "string"
+        },
+        "indicator": {
+          "type": "string"
+        },
+        "value": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "code",
+        "indicator",
+        "condition",
+        "value"
+      ],
+      "type": "object"
+    },
+    "data_quality_workflow": {
+      "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "as_of_field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "as_of_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dataset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "minimum_quality_threshold": {
+          "default": 0.95,
+          "type": "number"
+        },
+        "output_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "persist_artifact": {
+          "default": false,
+          "type": "boolean"
+        },
+        "records": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "required_fields": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "source": {
+          "default": "workflow.input",
+          "type": "string"
+        },
+        "source_chain": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "data_validation": {
+      "properties": {
+        "action": {
+          "default": "validate",
+          "type": "string"
+        },
+        "checkpoint_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dataset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "expectations": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "minimum_quality_threshold": {
+          "default": 0.95,
+          "type": "number"
+        },
+        "records": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "validation_results": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "data_warmup": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "force_update": {
+          "default": false,
+          "type": "boolean"
+        },
+        "include_financials": {
+          "default": true,
+          "type": "boolean"
+        },
+        "lookback_days": {
+          "default": 250,
+          "type": "integer"
+        },
+        "stocks": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "dcf_valuation": {
+      "properties": {
+        "beta": {
+          "default": 1.0,
+          "type": "number"
+        },
+        "capex_ratio": {
+          "default": 0.04,
+          "type": "number"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cost_of_debt": {
+          "default": 0.05,
+          "type": "number"
+        },
+        "debt_weight": {
+          "default": 0.3,
+          "type": "number"
+        },
+        "depreciation_ratio": {
+          "default": 0.03,
+          "type": "number"
+        },
+        "discount_rate": {
+          "default": 0.1,
+          "type": "number"
+        },
+        "distribution_discount_std": {
+          "default": 0.1,
+          "type": "number"
+        },
+        "distribution_growth_std": {
+          "default": 0.2,
+          "type": "number"
+        },
+        "distribution_margin_std": {
+          "default": 0.15,
+          "type": "number"
+        },
+        "distribution_samples": {
+          "default": 1000,
+          "type": "integer"
+        },
+        "distribution_seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "distribution_terminal_std": {
+          "default": 0.1,
+          "type": "number"
+        },
+        "enable_distribution": {
+          "default": false,
+          "type": "boolean"
+        },
+        "enable_sensitivity": {
+          "default": true,
+          "type": "boolean"
+        },
+        "equity_weight": {
+          "default": 0.7,
+          "type": "number"
+        },
+        "growth_rate": {
+          "default": 0.05,
+          "type": "number"
+        },
+        "market_risk_premium": {
+          "default": 0.06,
+          "type": "number"
+        },
+        "nwc_ratio": {
+          "default": 0.01,
+          "type": "number"
+        },
+        "risk_free_rate": {
+          "default": 0.03,
+          "type": "number"
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tax_rate": {
+          "default": 0.25,
+          "type": "number"
+        },
+        "terminal_growth_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "years": {
+          "default": 5,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "ddm_valuation": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dividend": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "growth_rate": {
+          "default": 0.05,
+          "type": "number"
+        },
+        "required_return": {
+          "default": 0.1,
+          "type": "number"
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "decision_consensus": {
+      "properties": {
+        "buy_price": {
+          "default": 0,
+          "type": "number"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "holding_days": {
+          "default": 0,
+          "type": "integer"
+        },
+        "investment_style": {
+          "default": "balanced",
+          "type": "string"
+        },
+        "min_agreement_ratio": {
+          "default": 0.6,
+          "type": "number"
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "decision_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "codes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "criteria": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "investment_style": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kwargs": {
+          "default": null
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "portfolio_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "weights": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "event_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "execution_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "type": "boolean"
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "experiment_tracker": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "artifact_data": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "artifact_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "experiment_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "limit": {
+          "default": 20,
+          "type": "integer"
+        },
+        "metric_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "metric_step": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "metric_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "factor_candidate_workflow": {
+      "properties": {
+        "allow_fallback": {
+          "default": true,
+          "type": "boolean"
+        },
+        "artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "as_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "candidate_count": {
+          "default": 6,
+          "type": "integer"
+        },
+        "candidate_index": {
+          "default": 0,
+          "type": "integer"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "codes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "horizon_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lookback_bars": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max_dates": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "persist_artifact": {
+          "default": true,
+          "type": "boolean"
+        },
+        "run_scheduler_now": {
+          "default": false,
+          "type": "boolean"
+        },
+        "task": {
+          "default": "pipeline",
+          "type": "string"
+        },
+        "write_memory": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "fundamental_analysis_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "fuse_decision_payload": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "event_context": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "gate": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "investment_style": {
+          "default": "balanced",
+          "type": "string"
+        },
+        "quant_context": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stock_context": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "user_context": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "generate_daily_report": {
+      "properties": {
+        "date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "generate_trade_plan": {
+      "properties": {
+        "capital": {
+          "default": 1000000,
+          "type": "number"
+        },
+        "code": {
+          "type": "string"
+        },
+        "risk_per_trade": {
+          "default": 0.02,
+          "type": "number"
+        },
+        "style": {
+          "default": "balanced",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "get_analyst_ranking": {
+      "properties": {
+        "year": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_available_categories": {
+      "properties": {},
+      "type": "object"
+    },
+    "get_available_patterns": {
+      "properties": {},
+      "type": "object"
+    },
+    "get_batch_quotes": {
+      "properties": {
+        "stock_codes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "stock_codes"
+      ],
+      "type": "object"
+    },
+    "get_batch_quotes_compat": {
+      "properties": {
+        "codes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "codes"
+      ],
+      "type": "object"
+    },
+    "get_block_stocks": {
+      "properties": {
+        "block_code": {
+          "type": "string"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 50
+        }
+      },
+      "required": [
+        "block_code"
+      ],
+      "type": "object"
+    },
+    "get_block_trades": {
+      "properties": {
+        "date": {
+          "default": "",
+          "type": "string"
+        },
+        "limit": {
+          "default": 500,
+          "type": "integer"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_cb_info": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "get_concept_fund_flow": {
+      "properties": {
+        "top_n": {
+          "default": 20,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "get_dragon_tiger": {
+      "properties": {
+        "date": {
+          "default": "",
+          "type": "string"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_financials": {
+      "properties": {
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "ticker": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_historical_valuation": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "days": {
+          "default": 30,
+          "type": "integer"
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "get_index_quote": {
+      "properties": {
+        "index_code": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "index_code"
+      ],
+      "type": "object"
+    },
+    "get_industry_chain": {
+      "properties": {
+        "chain_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "keyword": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "get_investment_analysis": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "get_ipo_info": {
+      "properties": {
+        "include_future": {
+          "default": true,
+          "type": "boolean"
+        },
+        "ipo_type": {
+          "default": 2,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "get_key_levels": {
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "lookback_days": {
+          "default": 120,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "get_kline": {
+      "properties": {
+        "limit": {
+          "default": 100,
+          "type": "integer"
+        },
+        "period": {
+          "default": "daily",
+          "type": "string"
+        },
+        "stock_code": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stock_code"
+      ],
+      "type": "object"
+    },
+    "get_kline_data": {
+      "properties": {
+        "adjust": {
+          "default": "",
+          "type": "string"
+        },
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "end_date": {
+          "default": null,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "type": "integer"
+        },
+        "period": {
+          "default": "daily",
+          "type": "string"
+        },
+        "start_date": {
+          "default": null,
+          "type": "string"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "ticker": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_limit_up_statistics": {
+      "properties": {
+        "date": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_limit_up_stocks": {
+      "properties": {
+        "date": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_macro_indicator": {
+      "properties": {
+        "indicator": {
+          "type": "string"
+        },
+        "limit": {
+          "default": 120,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "indicator"
+      ],
+      "type": "object"
+    },
+    "get_margin_data": {
+      "properties": {
+        "days": {
+          "default": 30,
+          "type": "integer"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_margin_ranking": {
+      "properties": {
+        "sort_by": {
+          "default": "balance",
+          "type": "string"
+        },
+        "top_n": {
+          "default": 20,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "get_market_blocks": {
+      "properties": {
+        "block_type": {
+          "default": "industry",
+          "type": "string"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "get_market_news": {
+      "properties": {
+        "limit": {
+          "default": 20,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "get_market_temperature_forward_validation": {
+      "properties": {
+        "benchmark_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "horizons": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "include_samples": {
+          "default": false,
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 180,
+          "type": "integer"
+        },
+        "min_samples": {
+          "default": 3,
+          "type": "integer"
+        },
+        "neutral_band_pct": {
+          "default": 0.2,
+          "type": "number"
+        },
+        "target_field": {
+          "default": "weighted_pct_change",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_market_temperature_snapshot": {
+      "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "limit": {
+          "default": 300,
+          "type": "integer"
+        },
+        "min_bars": {
+          "default": 20,
+          "type": "integer"
+        },
+        "top_n": {
+          "default": 8,
+          "type": "integer"
+        },
+        "use_cache": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "get_minute_kline": {
+      "properties": {
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "limit": {
+          "default": 300,
+          "type": "integer"
+        },
+        "period": {
+          "default": "5m",
+          "type": "string"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "ticker": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_north_fund": {
+      "properties": {
+        "days": {
+          "default": 30,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "get_north_fund_holding": {
+      "properties": {
+        "stock_code": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stock_code"
+      ],
+      "type": "object"
+    },
+    "get_north_fund_top": {
+      "properties": {
+        "top_n": {
+          "default": 20,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "get_option_chain": {
+      "properties": {
+        "expiry_month": {
+          "default": "",
+          "type": "string"
+        },
+        "limit": {
+          "default": 200,
+          "type": "integer"
+        },
+        "underlying": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "underlying"
+      ],
+      "type": "object"
+    },
+    "get_order_book": {
+      "properties": {
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "live": {
+          "default": false,
+          "type": "boolean"
+        },
+        "realtime": {
+          "default": false,
+          "type": "boolean"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "ticker": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_profit_forecast": {
+      "properties": {
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "ticker": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_realtime_quote": {
+      "properties": {
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "ticker": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_research_reports": {
+      "properties": {
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "limit": {
+          "default": 10,
+          "type": "integer"
+        },
+        "prefer_db": {
+          "default": true,
+          "type": "boolean"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "ticker": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_research_summary": {
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "limit": {
+          "default": 10,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "get_sector_fund_flow": {
+      "properties": {
+        "top_n": {
+          "default": 20,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "get_stock_capital": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dates": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "get_stock_fund_flow": {
+      "properties": {
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "prefer_db": {
+          "default": true,
+          "type": "boolean"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "ticker": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_stock_info": {
+      "properties": {
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "ticker": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_stock_list": {
+      "properties": {
+        "limit": {
+          "default": 500,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "get_stock_news": {
+      "properties": {
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "type": "integer"
+        },
+        "prefer_db": {
+          "default": true,
+          "type": "boolean"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "ticker": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_stock_notices": {
+      "properties": {
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "end_date": {
+          "type": "string"
+        },
+        "prefer_db": {
+          "default": true,
+          "type": "boolean"
+        },
+        "start_date": {
+          "type": "string"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "ticker": {
+          "default": "",
+          "type": "string"
+        },
+        "types": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "start_date",
+        "end_date"
+      ],
+      "type": "object"
+    },
+    "get_stock_research": {
+      "properties": {
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "limit": {
+          "default": 10,
+          "type": "integer"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "ticker": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_tool_contract": {
+      "properties": {
+        "tool_name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool_name"
+      ],
+      "type": "object"
+    },
+    "get_trade_details": {
+      "properties": {
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "type": "integer"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "ticker": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "get_trading_dates": {
+      "properties": {
+        "count": {
+          "default": -1,
+          "type": "integer"
+        },
+        "end_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "get_unified_decision": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "detail_level": {
+          "default": "summary",
+          "type": "string"
+        },
+        "investment_style": {
+          "default": "balanced",
+          "type": "string"
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "get_unified_decision_details": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "investment_style": {
+          "default": "balanced",
+          "type": "string"
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "get_unified_decision_summary": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "investment_style": {
+          "default": "balanced",
+          "type": "string"
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "get_valuation_metrics": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "governance_check_workflow": {
+      "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "backtest_assumptions": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "baseline_metrics": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "control_mode": {
+          "default": "active",
+          "type": "string"
+        },
+        "current_metrics": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "days_since_last_trade": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "execution_assumptions": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "existing_factor_pool": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "factor_category": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "factor_expression": {
+          "default": "",
+          "type": "string"
+        },
+        "ic_history": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "include_consistency": {
+          "default": true,
+          "type": "boolean"
+        },
+        "include_crowding": {
+          "default": true,
+          "type": "boolean"
+        },
+        "include_factor_decay": {
+          "default": true,
+          "type": "boolean"
+        },
+        "include_model_drift": {
+          "default": true,
+          "type": "boolean"
+        },
+        "include_strategy_health": {
+          "default": true,
+          "type": "boolean"
+        },
+        "max_drawdown_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "open_alert_count": {
+          "default": 0,
+          "type": "integer"
+        },
+        "posture_level": {
+          "default": "safe",
+          "type": "string"
+        },
+        "recovery_eligible": {
+          "default": false,
+          "type": "boolean"
+        },
+        "target_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "target_type": {
+          "default": "system",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "industry_chain_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "insight_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "limit_up_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "list_industry_templates": {
+      "properties": {},
+      "type": "object"
+    },
+    "list_market_temperature_industry_constituents": {
+      "properties": {
+        "include_source_chain": {
+          "default": false,
+          "type": "boolean"
+        },
+        "industry": {
+          "type": "string"
+        },
+        "limit": {
+          "default": 200,
+          "type": "integer"
+        },
+        "match_mode": {
+          "default": "contains",
+          "type": "string"
+        },
+        "offset": {
+          "default": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "industry"
+      ],
+      "type": "object"
+    },
+    "list_market_temperature_industry_history": {
+      "properties": {
+        "include_source_chain": {
+          "default": false,
+          "type": "boolean"
+        },
+        "industry": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "limit": {
+          "default": 120,
+          "type": "integer"
+        },
+        "match_mode": {
+          "default": "exact",
+          "type": "string"
+        },
+        "top_n": {
+          "default": 10,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "list_market_temperature_snapshot_cache": {
+      "properties": {
+        "include_snapshot": {
+          "default": false,
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 30,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "list_skills": {
+      "properties": {},
+      "type": "object"
+    },
+    "live_trading_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "client_order_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "confirm_token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dry_run": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "execute": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "extended_hours": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kwargs": {
+          "default": null
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "limit_price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "notional": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "order_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "output_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "paper_account_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "persist_artifact": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "qty": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "side": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stop_price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbols": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "time_in_force": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "macro_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "market_insight_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sector": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "optimize_portfolio": {
+      "properties": {
+        "lookback_days": {
+          "default": 252,
+          "type": "integer"
+        },
+        "market_weights": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max_weight": {
+          "default": 0.35,
+          "type": "number"
+        },
+        "method": {
+          "default": "equal_weight",
+          "type": "string"
+        },
+        "risk_aversion": {
+          "default": 1.0,
+          "type": "number"
+        },
+        "risk_budgets": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "risk_free_rate": {
+          "default": 0.03,
+          "type": "number"
+        },
+        "stocks": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "views": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "stocks"
+      ],
+      "type": "object"
+    },
+    "options_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "paper_trading_manager": {
+      "properties": {
+        "account_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "action": {
+          "type": "string"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "direction": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "initial_capital": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kwargs": {
+          "default": null
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "order_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "order_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "shares": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stop_price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "trade_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "parse_selection_query": {
+      "properties": {
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "performance_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "backtest_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "benchmark": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kwargs": {
+          "default": null
+        },
+        "lookback_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "portfolio_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "portfolio_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cost_price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "initial_capital": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kwargs": {
+          "default": null
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "portfolio_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "shares": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "updates": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "prediction_diagnosis_workflow": {
+      "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "coverage_target": {
+          "default": 0.9,
+          "type": "number"
+        },
+        "dataset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "items": {},
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "method": {
+          "default": "raw",
+          "type": "string"
+        },
+        "outcomes": {
+          "anyOf": [
+            {
+              "items": {},
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "output_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "persist_artifact": {
+          "default": false,
+          "type": "boolean"
+        },
+        "platt_a": {
+          "default": 1.0,
+          "type": "number"
+        },
+        "platt_b": {
+          "default": 0.0,
+          "type": "number"
+        },
+        "probabilities": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "raw_scores": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "refresh_market_temperature_snapshot_cache": {
+      "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "limit": {
+          "default": 1000,
+          "type": "integer"
+        },
+        "min_bars": {
+          "default": 20,
+          "type": "integer"
+        },
+        "top_n": {
+          "default": 20,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "relative_valuation": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "metrics": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "peers": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "research_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kwargs": {
+          "default": null
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "risk_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "codes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kwargs": {
+          "default": null
+        },
+        "lookback_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "method": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "portfolio_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "portfolio_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "scenario": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "scenarios": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "weights": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "run_batch_backtest": {
+      "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "codes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "commission": {
+          "default": 0.0003,
+          "type": "number"
+        },
+        "end_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fetch_concurrency": {
+          "default": 8,
+          "type": "integer"
+        },
+        "initial_capital": {
+          "default": 100000,
+          "type": "number"
+        },
+        "long_period": {
+          "default": 20,
+          "type": "integer"
+        },
+        "short_period": {
+          "default": 5,
+          "type": "integer"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "strategy": {
+          "default": "ma_cross",
+          "type": "string"
+        },
+        "use_parallel": {
+          "default": true,
+          "type": "boolean"
+        },
+        "warmup_before_fetch": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "codes"
+      ],
+      "type": "object"
+    },
+    "run_decision_gate": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "event_context": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "investment_style": {
+          "default": "balanced",
+          "type": "string"
+        },
+        "quant_context": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stock_context": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "user_context": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "run_simple_backtest": {
+      "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "benchmark": {
+          "default": "000300",
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "commission": {
+          "default": 0.0003,
+          "type": "number"
+        },
+        "end_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "initial_capital": {
+          "default": 100000,
+          "type": "number"
+        },
+        "long_period": {
+          "default": 20,
+          "type": "integer"
+        },
+        "short_period": {
+          "default": 5,
+          "type": "integer"
+        },
+        "slippage": {
+          "default": 0.0,
+          "type": "number"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "strategy": {
+          "default": "ma_cross",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "run_skill": {
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": null,
+          "type": "object"
+        },
+        "skill_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "skill_id"
+      ],
+      "type": "object"
+    },
+    "scenario_dcf_valuation": {
+      "properties": {
+        "base_probability": {
+          "default": 0.5,
+          "type": "number"
+        },
+        "base_revenue": {
+          "default": 0.0,
+          "type": "number"
+        },
+        "bear_growth_discount": {
+          "default": 0.05,
+          "type": "number"
+        },
+        "bear_margin_discount": {
+          "default": 0.03,
+          "type": "number"
+        },
+        "bear_probability": {
+          "default": 0.25,
+          "type": "number"
+        },
+        "beta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bull_growth_premium": {
+          "default": 0.05,
+          "type": "number"
+        },
+        "bull_margin_premium": {
+          "default": 0.03,
+          "type": "number"
+        },
+        "bull_probability": {
+          "default": 0.25,
+          "type": "number"
+        },
+        "capex_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cost_of_debt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "custom_scenarios": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "debt_weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "depreciation_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "distribution_discount_std": {
+          "default": 0.1,
+          "type": "number"
+        },
+        "distribution_growth_std": {
+          "default": 0.2,
+          "type": "number"
+        },
+        "distribution_margin_std": {
+          "default": 0.15,
+          "type": "number"
+        },
+        "distribution_samples": {
+          "default": 1000,
+          "type": "integer"
+        },
+        "distribution_seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "distribution_terminal_std": {
+          "default": 0.1,
+          "type": "number"
+        },
+        "enable_distribution": {
+          "default": false,
+          "type": "boolean"
+        },
+        "equity_weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "growth_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "industry": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "market_risk_premium": {
+          "default": 0.06,
+          "type": "number"
+        },
+        "nwc_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "profit_margin": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "risk_free_rate": {
+          "default": 0.028,
+          "type": "number"
+        },
+        "shares_outstanding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tax_rate": {
+          "default": 0.25,
+          "type": "number"
+        },
+        "terminal_growth": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "years": {
+          "default": 5,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "screener_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "search_research": {
+      "properties": {
+        "days": {
+          "default": 90,
+          "type": "integer"
+        },
+        "keyword": {
+          "default": "",
+          "type": "string"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "search_research_db": {
+      "properties": {
+        "days": {
+          "default": 30,
+          "type": "integer"
+        },
+        "keyword": {
+          "default": null,
+          "type": "string"
+        },
+        "stock_code": {
+          "default": null,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "search_skills": {
+      "properties": {
+        "keyword": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "keyword"
+      ],
+      "type": "object"
+    },
+    "search_stocks": {
+      "properties": {
+        "keyword": {
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "keyword"
+      ],
+      "type": "object"
+    },
+    "sector_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "block_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "block_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "period": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sector": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sectors": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "should_i_buy": {
+      "properties": {
+        "adjust": {
+          "default": "",
+          "type": "string"
+        },
+        "as_of": {
+          "default": "",
+          "type": "string"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "explain": {
+          "default": true,
+          "type": "boolean"
+        },
+        "investment_style": {
+          "default": "balanced",
+          "type": "string"
+        },
+        "price_source_policy": {
+          "default": "auto",
+          "type": "string"
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "strict_mode": {
+          "default": false,
+          "type": "boolean"
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "should_i_sell": {
+      "properties": {
+        "as_of": {
+          "default": "",
+          "type": "string"
+        },
+        "buy_price": {
+          "default": 0.0,
+          "type": "number"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "holding_days": {
+          "default": 0,
+          "type": "integer"
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "smart_stock_diagnosis": {
+      "properties": {
+        "code": {
+          "default": "",
+          "type": "string"
+        },
+        "stock_code": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "ticker": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "stock_radar_candidates_tool": {
+      "properties": {
+        "limit": {
+          "default": 100,
+          "type": "integer"
+        },
+        "min_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "run_id": {
+          "default": "",
+          "type": "string"
+        },
+        "symbol": {
+          "default": "",
+          "type": "string"
+        },
+        "tier": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "stock_radar_digest_tool": {
+      "properties": {
+        "channels": {
+          "default": "wecom,telegram",
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "type": "integer"
+        },
+        "run_id": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "stock_radar_push_digest_tool": {
+      "properties": {
+        "channels": {
+          "default": "wecom,telegram",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": true,
+          "type": "boolean"
+        },
+        "run_id": {
+          "default": "",
+          "type": "string"
+        },
+        "target": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "stock_radar_run_once_tool": {
+      "properties": {
+        "allow_llm": {
+          "default": false,
+          "type": "boolean"
+        },
+        "allow_network": {
+          "default": false,
+          "type": "boolean"
+        },
+        "days": {
+          "default": 3,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 80,
+          "type": "integer"
+        },
+        "mode": {
+          "default": "run_once",
+          "type": "string"
+        },
+        "stock_codes": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "stock_radar_schedule_update_tool": {
+      "properties": {
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "schedule": {
+          "default": "manual",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "stock_radar_status_tool": {
+      "properties": {
+        "limit": {
+          "default": 20,
+          "type": "integer"
+        },
+        "run_id": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "strategy_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "kwargs": {
+          "default": "{}"
+        },
+        "params": {
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "strategy_review_workflow": {
+      "properties": {
+        "actor_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "actor_roles": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "as_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "include_factory_status": {
+          "default": true,
+          "type": "boolean"
+        },
+        "include_review_report": {
+          "default": true,
+          "type": "boolean"
+        },
+        "include_runtime_alerts": {
+          "default": true,
+          "type": "boolean"
+        },
+        "run_factory_once": {
+          "default": false,
+          "type": "boolean"
+        },
+        "run_runtime_cycle": {
+          "default": false,
+          "type": "boolean"
+        },
+        "strategy_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "strategy_id"
+      ],
+      "type": "object"
+    },
+    "stress_test_portfolio": {
+      "properties": {
+        "holdings": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "portfolio_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "scenarios": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "holdings"
+      ],
+      "type": "object"
+    },
+    "sync_stale_klines": {
+      "properties": {
+        "codes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max_stale_days": {
+          "default": 5,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "technical_analysis_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "indicators": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kwargs": {
+          "default": null
+        },
+        "limit": {
+          "default": 250,
+          "type": "integer"
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "period": {
+          "default": "daily",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "trading_data_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "kwargs": {
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "user_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "actor_user_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "allow_cross_user": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kwargs": {
+          "default": null
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "preferences": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "valuation_consensus": {
+      "properties": {
+        "base_revenue": {
+          "default": 0,
+          "type": "number"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ddm_growth_rate": {
+          "default": 0.04,
+          "type": "number"
+        },
+        "discount_rate": {
+          "default": 0.1,
+          "type": "number"
+        },
+        "dispersion_high_threshold": {
+          "default": 3.0,
+          "type": "number"
+        },
+        "dispersion_warn_threshold": {
+          "default": 2.0,
+          "type": "number"
+        },
+        "dividend": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "growth_rate": {
+          "default": 0.05,
+          "type": "number"
+        },
+        "industry": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "required_return": {
+          "default": 0.085,
+          "type": "number"
+        },
+        "stock_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "terminal_growth_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "years": {
+          "default": 5,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "watchlist_manager": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "codes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "group_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kwargs": {
+          "default": null
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sort_order": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    }
+  }
+}

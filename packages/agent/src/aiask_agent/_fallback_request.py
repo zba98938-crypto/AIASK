@@ -15,6 +15,7 @@ from .request_context import (
 from .route_auth import (
     hermes_full_enabled as _hermes_full_enabled,
     is_loopback as _is_loopback,
+    mode_error_status,
     token_matches,
 )
 from .runtime import AgentRuntime
@@ -70,6 +71,19 @@ class FallbackRequestHandler(FallbackHTTPHandler):
         if not _hermes_full_enabled():
             return False, "AIASK native Hermes full mode is not enabled"
         return self._control_authorized()
+
+    def _require_control(self) -> bool:
+        authorized, reason = self._control_authorized()
+        if not authorized:
+            status = 503 if reason == "control token is not configured" else 401
+            self._send_error_json(status, reason or "unauthorized", code="control_unauthorized")
+        return authorized
+
+    def _require_full(self) -> bool:
+        authorized, reason = self._hermes_full_authorized()
+        if not authorized:
+            self._send_error_json(mode_error_status(reason), reason or "unauthorized", code="hermes_full_unauthorized")
+        return authorized
 
     def _mode_runtime(self, payload: dict[str, Any]) -> tuple[AgentRuntime | None, str, tuple[bool, str | None]]:
         mode = str(payload.get("mode") or "finance_safe").strip() or "finance_safe"

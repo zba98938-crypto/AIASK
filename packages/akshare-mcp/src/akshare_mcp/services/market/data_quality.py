@@ -56,7 +56,7 @@ def _parse_epoch_value(value: Any) -> Optional[datetime]:
         try:
             raw = float(text)
         except ValueError as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/data_quality.py:56: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
 
     if raw is None:
@@ -73,7 +73,7 @@ def _parse_epoch_value(value: Any) -> Optional[datetime]:
     try:
         return datetime.fromtimestamp(seconds, tz=timezone.utc).astimezone()
     except (OverflowError, OSError, ValueError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/data_quality.py:72: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -101,20 +101,20 @@ def parse_asof_time(value: Any) -> Optional[datetime]:
         try:
             return datetime.strptime(text, "%Y%m%d").astimezone()
         except ValueError as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/data_quality.py:99: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
 
     if len(text) == 10:
         try:
             return datetime.fromisoformat(text).astimezone()
         except ValueError as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/data_quality.py:105: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
 
     try:
         return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone()
     except ValueError as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/data_quality.py:110: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

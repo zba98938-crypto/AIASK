@@ -35,6 +35,9 @@ async def main() -> int:
     from akshare_mcp.storage import get_db, close_db
     from strategy_factory.api.facade import StockStrategyMatrixPlanner
 
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     db = get_db()
     await db.initialize()
     started = time.perf_counter()

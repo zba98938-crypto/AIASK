@@ -909,7 +909,7 @@ class IncubationBudgeter:
                 try:
                     return float(entry.get("priority_score") or 0.0)
                 except (TypeError, ValueError) as _swallowed:
-                    logger.warning("packages/strategy-factory/src/strategy_factory/application/incubation_budgeter.py:909: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     return 0.0
             while (
                 exploration_pool

@@ -14,7 +14,7 @@ side_effect: read_only
 ## Workflow
 
 1. Read [references/toolsets-and-tools.md](references/toolsets-and-tools.md) before changing tool names, schemas, categories, toolset gates, MCP wrappers, or model-visible capabilities.
-2. Read [references/http-api-and-intents.md](references/http-api-and-intents.md) before changing `server.py`, HTTP API contracts, runs/events/sessions, approvals, or ActionIntent behavior.
+2. Read [references/http-api-and-intents.md](references/http-api-and-intents.md) before changing `packages/agent/src/aiask_agent/server.py`, HTTP API contracts, runs/events/sessions, approvals, or ActionIntent behavior.
 3. Keep all model-visible tools behind the `agent_*` facade.
 4. Keep FastAPI and fallback route implementations aligned and cover contract changes with backend tests.
 5. Preserve structured failure, side-effect metadata, trace data, and control-token gates.

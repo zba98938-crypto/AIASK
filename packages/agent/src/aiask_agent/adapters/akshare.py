@@ -5,6 +5,8 @@ from collections.abc import Callable
 from importlib import import_module
 from typing import Any
 
+from .registered_tools import bind_tool, resolve_result
+
 STOCK_ANALYSIS_DISCLAIMER = (
     "NOT_INVESTMENT_ADVICE: This stock analysis is decision support only "
     "and is not a trading instruction."
@@ -17,34 +19,12 @@ STOCK_ANALYSIS_LIMITATIONS = (
 )
 
 
-class _CaptureMCP:
-    def __init__(self) -> None:
-        self.tools: dict[str, Callable[..., Any]] = {}
-
-    def tool(self, *args: Any, **kwargs: Any) -> Callable[..., Any]:
-        if args and callable(args[0]) and len(args) == 1 and not kwargs:
-            fn = args[0]
-            self.tools[fn.__name__] = fn
-            return fn
-
-        def _decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
-            self.tools[fn.__name__] = fn
-            return fn
-
-        return _decorator
-
-
 def load_registered_tool(module_name: str, function_name: str) -> Callable[..., Any]:
     module = import_module(module_name)
     register = getattr(module, "register", None)
     if not callable(register):
         raise RuntimeError(f"{module_name} does not expose register(mcp)")
-    probe = _CaptureMCP()
-    register(probe)
-    fn = probe.tools.get(function_name)
-    if not callable(fn):
-        raise RuntimeError(f"{module_name} did not register {function_name}")
-    return fn
+    return bind_tool(register, function_name, missing=f"{module_name} did not register {function_name}")
 
 
 def filter_arguments(fn: Callable[..., Any], arguments: dict[str, Any]) -> dict[str, Any]:
@@ -55,10 +35,7 @@ def filter_arguments(fn: Callable[..., Any], arguments: dict[str, Any]) -> dict[
 
 
 async def call_function(fn: Callable[..., Any], arguments: dict[str, Any]) -> Any:
-    result = fn(**filter_arguments(fn, arguments))
-    if inspect.isawaitable(result):
-        return await result
-    return result
+    return await resolve_result(fn(**filter_arguments(fn, arguments)))
 
 
 def _dedupe_text(items: list[Any]) -> list[str]:

@@ -16,6 +16,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "packages/aiask-qua
 from akshare_mcp.storage.sqlite import get_db
 
 def main():
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     db = get_db()
     asyncio.run(db.initialize())
     conn = db.connection  # 获取底层连接

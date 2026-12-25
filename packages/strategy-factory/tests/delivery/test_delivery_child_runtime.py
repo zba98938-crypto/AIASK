@@ -20,20 +20,21 @@ ROOT = checkout_root(__file__)
 def test_architecture_probe_rejects_unhealthy_cycles(problem):
     import runpy
 
-    check = runpy.run_path(str(ROOT / "scripts/check_factory_architecture.py"))["_assert_runtime_result"]
+    check = runpy.run_path(str(ROOT / "scripts/testing/check_factory_architecture.py"))["_assert_runtime_result"]
     assert check("incubation", {"status": "completed"}) == "completed"
     with pytest.raises(RuntimeError, match="incubation"):
         check("incubation", {"status": "completed", **problem})
 
 
 @pytest.mark.parametrize("name", [
-    "scripts.factories.run_three_factories", "scripts.factories.run_all_factories",
-    "scripts.factories.run_signal_tracker", "scripts.audit_sync_core_market_data",
-    "scripts.sync_market_fundamentals", "scripts.free_data_daily_sync",
+    "strategy_factory.cli.supervisor", "strategy_factory.cli.run_signal_tracker",
+    "akshare_mcp.cli.audit_sync_core_market_data", "akshare_mcp.cli.audit_sync_factor_context_data",
+    "akshare_mcp.cli.free_data_daily_sync", "akshare_mcp.cli.run_daily_market_sync",
 ])
-def test_existing_module_entrypoint_works_without_a_prefilled_src_path(tmp_path, name):
+def test_package_module_entrypoint_works_from_other_cwd(tmp_path, name):
     env = {**os.environ, "HOME": str(tmp_path), "AIASK_RUNTIME_HOME": str(tmp_path / "runtime"),
-           "AIASK_VENV_PYTHON": sys.executable, "PYTHONPATH": str(ROOT)}
+           "AIASK_VENV_PYTHON": sys.executable,
+           "PYTHONPATH": os.pathsep.join(map(str, sorted(ROOT.glob("packages/*/src"))))}
     env.pop("AIASK_PROJECT_ROOT", None)
     proc = subprocess.run([sys.executable, "-B", "-m", name, "--help"], cwd=tmp_path,
                           env=env, capture_output=True, text=True, timeout=30)
@@ -89,7 +90,7 @@ def test_diagnostics_see_module_runners_and_do_not_miss_the_supervisor(tmp_path,
     output = (
         " 123 /usr/bin/python -m strategy_factory.cli.supervisor\n"
         " 124 /usr/bin/python -m strategy_factory.cli.run_strategy_factory --once\n"
-        " 125 /usr/bin/python /old/run_signal_tracker.py --once\n"
+        " 125 /usr/bin/python -m strategy_factory.cli.run_signal_tracker --once\n"
         " 126 /usr/bin/python -m other_service\n"
     )
     monkeypatch.setattr(subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=0, stdout=output))

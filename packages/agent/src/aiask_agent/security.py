@@ -348,7 +348,7 @@ class SecurityScanner:
                     name = str(dist.metadata.get("Name") or "").strip()
                     version = str(dist.version or "").strip()
                 except Exception as _swallowed:
-                    logger.warning("packages/agent/src/aiask_agent/security.py:348: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     continue
                 if not name:
                     continue
@@ -421,9 +421,9 @@ class SecurityScanner:
         try:
             return str(importlib_metadata.version(module_name))
         except importlib_metadata.PackageNotFoundError as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/security.py:420: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return ""
         except Exception as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/security.py:422: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return ""
 

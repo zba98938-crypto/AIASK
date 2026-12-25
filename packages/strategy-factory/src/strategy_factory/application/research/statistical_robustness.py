@@ -104,7 +104,7 @@ def _safe_float(value: Any) -> Optional[float]:
     try:
         v = float(value)
     except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/research/statistical_robustness.py:104: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if math.isnan(v) or math.isinf(v):
         return None

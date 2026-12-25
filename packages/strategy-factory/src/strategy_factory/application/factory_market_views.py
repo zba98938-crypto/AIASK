@@ -23,7 +23,7 @@ def _int(value: Any) -> int:
     try:
         return int(value or 0)
     except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/factory_market_views.py:22: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return 0
 
 
@@ -31,7 +31,7 @@ def _float(value: Any) -> float:
     try:
         return float(value or 0.0)
     except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/factory_market_views.py:29: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return 0.0
 
 

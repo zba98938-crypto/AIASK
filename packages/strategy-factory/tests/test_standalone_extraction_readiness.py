@@ -1,11 +1,4 @@
-"""Structural preconditions for extracting AIASK into its own repository.
-
-Phase 6 is a repository-level operation, but whether it is *safe* is decided by
-properties of this tree. These tests pin those properties so a regression is
-caught here rather than discovered during the move.
-
-Nothing here performs an extraction; it only verifies the tree could be moved.
-"""
+"""Verify that the eight distributions and their contracts travel together."""
 
 from __future__ import annotations
 
@@ -136,37 +129,27 @@ def test_the_aiask_cli_entry_point_exists() -> None:
 
 
 def test_desktop_dependencies_are_not_committed() -> None:
-    """node_modules must stay out of the tree so extraction stays small.
+    """The standalone backend must remain independent of a frontend checkout."""
+    if (AIASK_ROOT / ".git").exists():
+        import subprocess
 
-    The desktop directory is ~100 MB on disk but almost all of that is
-    ``node_modules``; only a handful of source files are tracked. If that ever
-    inverts, extraction becomes a repository-size problem.
-    """
-    desktop = AIASK_ROOT / "desktop"
-    if not desktop.is_dir():
-        pytest.skip("desktop tree is not present")
-
-    node_modules = desktop / "node_modules"
-    if not node_modules.exists():
-        return
-
-    # A committed node_modules would show up as tracked source files; assert the
-    # directory is ignored by checking the repository's ignore rules apply.
-    gitignore_candidates = [
-        AIASK_ROOT / ".gitignore",
-        AIASK_ROOT.parent.parent / ".gitignore",
-    ]
-    ignored = any(
-        path.is_file() and "node_modules" in path.read_text(encoding="utf-8", errors="ignore")
-        for path in gitignore_candidates
-    )
-    assert ignored, "node_modules must be git-ignored before extraction"
+        tracked = subprocess.check_output(
+            ["git", "ls-files", "-z", "--", "desktop", "node_modules", ":(glob)**/node_modules/**"],
+            cwd=AIASK_ROOT,
+        )
+        assert not tracked, "desktop and Node.js dependencies must stay out of the repository"
+    ignored = (AIASK_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "node_modules/" in ignored
+    for distribution in DISTRIBUTIONS:
+        manifest = _pyproject(distribution)
+        assert "node_modules" not in str(manifest.get("build-system", {}))
+        assert "node_modules" not in str(manifest.get("tool", {}).get("hatch", {}))
 
 
 def test_runtime_boundary_contract_travels_with_the_tree() -> None:
     """The machine-readable contract must live inside the extracted tree."""
     contract = AIASK_ROOT / "docs" / "architecture" / "runtime-boundary.json"
     assert contract.is_file(), (
-        "runtime-boundary.json must live under integrations/aiask so it moves "
+        "runtime-boundary.json must live in the repository so it moves "
         "with the packages it governs"
     )

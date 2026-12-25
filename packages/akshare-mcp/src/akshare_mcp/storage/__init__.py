@@ -1,6 +1,4 @@
-"""Compatibility exports for the shared AIASK storage layer."""
-
-import logging
+"""Shared storage exports. The process host owns runtime configuration."""
 
 from aiask_quant_core.storage import (
     MarketReadRepository,
@@ -15,16 +13,6 @@ from aiask_quant_core.storage import (
     run_with_db_cleanup,
 )
 
-logger = logging.getLogger(__name__)
-
-try:
-    from strategy_factory.runtime.default_bootstrap import (
-        ensure_default_runtime_services,
-    )
-
-    ensure_default_runtime_services()
-except Exception as exc:
-    logger.debug("AKShare storage runtime hook registration skipped: %s", exc)
 
 __all__ = [
     "SQLiteAdapter",

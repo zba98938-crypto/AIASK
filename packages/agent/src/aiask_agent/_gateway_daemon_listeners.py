@@ -212,7 +212,7 @@ class _GatewayDaemonListenersMixin:
                 mail.logout()
 
             except Exception as _swallowed:
-                logger.warning("packages/agent/src/aiask_agent/_gateway_daemon_listeners.py:212: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
             await asyncio.sleep(interval)
@@ -390,7 +390,7 @@ class _GatewayDaemonListenersMixin:
                         try:
                             event = json.loads(raw)
                         except (json.JSONDecodeError, TypeError) as _swallowed:
-                            logger.warning("packages/agent/src/aiask_agent/_gateway_daemon_listeners.py:389: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                             continue
 
                         event_type = str(event.get("type") or event.get("MsgType") or "")
@@ -490,7 +490,7 @@ class _GatewayDaemonListenersMixin:
                             try:
                                 raw = await asyncio.wait_for(ws.recv(), timeout=heartbeat_interval / 1000 + 10)
                             except asyncio.TimeoutError as _swallowed:
-                                logger.warning("packages/agent/src/aiask_agent/_gateway_daemon_listeners.py:488: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                                 continue
 
                             event = json.loads(raw)
@@ -539,7 +539,7 @@ class _GatewayDaemonListenersMixin:
                             if not hb_task.cancelled():
                                 raise
                         except Exception as _swallowed:
-                            logger.warning("packages/agent/src/aiask_agent/_gateway_daemon_listeners.py:530: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                             pass
 
             except (OSError, ConnectionError):
@@ -606,7 +606,7 @@ class _GatewayDaemonListenersMixin:
                             try:
                                 raw = await asyncio.wait_for(ws.recv(), timeout=heartbeat_interval / 1000 + 10)
                             except asyncio.TimeoutError as _swallowed:
-                                logger.warning("packages/agent/src/aiask_agent/_gateway_daemon_listeners.py:596: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                                 continue
                             event = json.loads(raw)
                             op, s, t, d = event.get("op", 0), event.get("s"), event.get("t", ""), event.get("d") or {}
@@ -637,7 +637,7 @@ class _GatewayDaemonListenersMixin:
                         try:
                             await hb_task
                         except (asyncio.CancelledError, Exception) as _swallowed:
-                            logger.warning("packages/agent/src/aiask_agent/_gateway_daemon_listeners.py:626: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                             pass
 
             except (OSError, ConnectionError):

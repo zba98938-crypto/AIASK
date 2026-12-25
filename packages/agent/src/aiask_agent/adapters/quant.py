@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -62,20 +61,6 @@ def _envelope(
     return payload
 
 
-def _ensure_monorepo_paths() -> None:
-    for parent in Path(__file__).resolve().parents:
-        candidates = [
-            parent / "aiask-quant-core" / "src",
-            parent / "akshare-mcp" / "src",
-            parent / "strategy-factory" / "src",
-        ]
-        added = False
-        for candidate in candidates:
-            if candidate.exists() and str(candidate) not in sys.path:
-                sys.path.insert(0, str(candidate))
-                added = True
-        if added:
-            return
 
 
 def database_status() -> dict[str, Any]:
@@ -177,7 +162,6 @@ def _dependency_unconfigured(tool_name: str, data: dict[str, Any] | None = None)
 
 async def _call_registered(module_name: str, function_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     try:
-        _ensure_monorepo_paths()
         fn = load_registered_tool(module_name, function_name)
         timeout = bounded_float(
             arguments.pop("_timeout_seconds", os.getenv("AIASK_QUANT_TOOL_TIMEOUT", "30")),

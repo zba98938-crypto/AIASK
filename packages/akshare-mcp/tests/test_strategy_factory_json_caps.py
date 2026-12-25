@@ -35,6 +35,9 @@ def test_sqlite_strategy_factory_json_fields_are_capped(tmp_path, monkeypatch):
     monkeypatch.setenv("AKSHARE_MCP_SQLITE_PATH", db_path)
 
     async def _run() -> None:
+        from strategy_factory.api.runtime import register_factory_schema
+
+        assert register_factory_schema()["registered"]
         db = get_db()
         try:
             await db.initialize()
@@ -105,7 +108,7 @@ def test_sqlite_strategy_factory_json_fields_are_capped(tmp_path, monkeypatch):
 
 def _load_cleanup_script():
     script = (
-        Path(__file__).resolve().parents[1]
+        Path(__file__).resolve().parents[2] / "aiask-quant-core"
         / "scripts"
         / "compact_strategy_factory_json.py"
     )

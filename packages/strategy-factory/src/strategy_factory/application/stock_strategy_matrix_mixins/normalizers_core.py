@@ -107,7 +107,7 @@ class _MatrixNormalizersCoreMixin:
         try:
             return int(value or 0)
         except Exception as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/application/stock_strategy_matrix_mixins/normalizers_core.py:110: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return 0
 
     @classmethod
@@ -476,6 +476,6 @@ class _MatrixNormalizersCoreMixin:
             try:
                 out[str(key).strip().lower()] = max(0.0, min(float(value), 1.0))
             except (TypeError, ValueError) as _swallowed:
-                logger.warning("packages/strategy-factory/src/strategy_factory/application/stock_strategy_matrix_mixins/normalizers_core.py:478: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
         return out

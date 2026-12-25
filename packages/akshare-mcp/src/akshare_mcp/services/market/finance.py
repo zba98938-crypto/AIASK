@@ -71,7 +71,7 @@ async def _stock_info_from_db(code: str) -> Optional[dict]:
                     "raw": dict(payload),
                 }
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/finance.py:78: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     return None
 
@@ -110,7 +110,7 @@ def _stock_info_from_sqlite(code: str) -> Optional[dict]:
         finally:
             conn.close()
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/finance.py:116: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -756,7 +756,7 @@ def get_stock_info(
                             float_market_cap = f"{float(cm_val) * 10000:.0f}" if cm_val and cm_val == cm_val else ""
                             break
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/finance.py:840: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
             payload = {
                 "code": code,

@@ -13,22 +13,22 @@
   ],
   "entries": [
     {
-      "key": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py::_execute_browser::$expected_tool",
+      "key": "packages/agent/src/aiask_agent/adapters/actions/browser.py::_execute_browser::$expected_tool",
       "classification": "confirmed_action_intent_facade",
       "reason": "Executes only after the stored browser ActionIntent matches the originating agent_browser_* tool and enters an internal control context."
     },
     {
-      "key": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py::_execute_code::agent_execute_python",
+      "key": "packages/agent/src/aiask_agent/adapters/actions/execution.py::_execute_code::agent_execute_python",
       "classification": "confirmed_action_intent_facade",
       "reason": "Replays a confirmed code.execute_python intent only when its creator marker matches agent_execute_python, then delegates through the registry under internal control context."
     },
     {
-      "key": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py::_execute_process::$expected_tool",
+      "key": "packages/agent/src/aiask_agent/adapters/actions/execution.py::_execute_process::$expected_tool",
       "classification": "confirmed_action_intent_facade",
       "reason": "Replays only allowlisted process actions whose stored creator marker matches agent_process and whose ActionIntent has already been confirmed."
     },
     {
-      "key": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py::_execute_terminal::agent_terminal",
+      "key": "packages/agent/src/aiask_agent/adapters/actions/execution.py::_execute_terminal::agent_terminal",
       "classification": "confirmed_action_intent_facade",
       "reason": "Replays terminal.run only after creator, action, runtime, and ActionIntent state checks, while preserving registry policy and internal control context."
     },
@@ -38,7 +38,7 @@
       "reason": "Executes a model-selected agent_* tool inside the runtime RPC loop after the registry and policy layer have already accepted the tool name and arguments."
     },
     {
-      "key": "packages/agent/src/aiask_agent/fallback_server.py::build_server.AIASKAgentHandler.do_POST::$wrapped",
+      "key": "packages/agent/src/aiask_agent/_fallback_external.py::serve_plugin_test::$wrapped",
       "classification": "legacy_fallback_http_facade",
       "reason": "Legacy plugin test endpoint requires native full-mode control authorization and delegates to the registered wrapper, whose stateful policy creates an ActionIntent before execution."
     },
@@ -63,7 +63,7 @@
       "reason": "Checks local quant data readiness for the Desktop data status page; the tool is used as a read-only gate probe and does not schedule sync."
     },
     {
-      "key": "packages/agent/src/aiask_agent/fallback_server.py::build_server.AIASKAgentHandler.do_GET::agent_action_intent_get",
+      "key": "packages/agent/src/aiask_agent/fallback_server.py::_FallbackHandler.do_GET::agent_action_intent_get",
       "classification": "legacy_fallback_http_facade",
       "reason": "Legacy non-FastAPI HTTP fallback resolves an existing ActionIntent by ID; mutation still requires the dedicated confirm or deny routes."
     },
@@ -88,17 +88,17 @@
       "reason": "Readiness diagnostic reads review snapshot health for financial subsystem evidence; it is not a strategy submission action."
     },
     {
-      "key": "packages/agent/src/aiask_agent/routes/plugins_skills.py::create_plugins_skills_router.plugin_command_test::$wrapped",
+      "key": "packages/agent/src/aiask_agent/routes/plugins_skills.py::_register_plugin_tests.plugin_command_test::$wrapped",
       "classification": "route_facade",
       "reason": "Full-mode-only plugin command test delegates to the registered wrapper after collision and availability checks; stateful wrappers require ActionIntent confirmation."
     },
     {
-      "key": "packages/agent/src/aiask_agent/routes/plugins_skills.py::create_plugins_skills_router.plugin_tool_test::$wrapped",
+      "key": "packages/agent/src/aiask_agent/routes/plugins_skills.py::_register_plugin_tests.plugin_tool_test::$wrapped",
       "classification": "route_facade",
       "reason": "Full-mode-only plugin tool test delegates to the registered wrapper after collision and availability checks; stateful wrappers require ActionIntent confirmation."
     },
     {
-      "key": "packages/agent/src/aiask_agent/routes/plugins_skills.py::create_plugins_skills_router.skills::agent_skill_manage",
+      "key": "packages/agent/src/aiask_agent/routes/plugins_skills.py::_register_skills.skills::agent_skill_manage",
       "classification": "route_facade",
       "reason": "Plugins/skills route uses agent_skill_manage snapshot as the authoritative skill listing facade; mutating skill routes remain separate controlled HTTP endpoints."
     },

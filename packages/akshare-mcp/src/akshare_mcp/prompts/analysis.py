@@ -42,7 +42,7 @@ def _parse_codes(raw_codes: str) -> list[str]:
             if isinstance(parsed, list):
                 return [str(item).strip() for item in parsed if str(item).strip()]
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/prompts/analysis.py:42: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
     return [item.strip() for item in text.split(",") if item.strip()]
 

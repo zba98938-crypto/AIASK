@@ -81,7 +81,7 @@ class TradingCalendar:
             logger.info("TradingCalendar: using cn-stock-holidays")
             return
         except ImportError as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/domain/trading_calendar.py:82: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         # 尝试 pandas_market_calendars
@@ -91,7 +91,7 @@ class TradingCalendar:
             logger.info("TradingCalendar: using pandas_market_calendars (SSE)")
             return
         except (ImportError, Exception) as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/domain/trading_calendar.py:91: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         logger.info("TradingCalendar: using built-in holiday list (fallback)")
@@ -105,7 +105,7 @@ class TradingCalendar:
                 holidays = set(csh_data.get_holidays())
                 return d not in holidays and (d.weekday() < 5 or d in self._workdays)
             except Exception as _swallowed:
-                logger.warning("packages/strategy-factory/src/strategy_factory/domain/trading_calendar.py:104: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
         if self._external_calendar is not None and hasattr(self._external_calendar, "valid_days"):
@@ -116,7 +116,7 @@ class TradingCalendar:
                 )
                 return len(valid) > 0
             except Exception as _swallowed:
-                logger.warning("packages/strategy-factory/src/strategy_factory/domain/trading_calendar.py:114: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
         # Fallback：使用内置节假日列表。

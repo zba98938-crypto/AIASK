@@ -135,7 +135,7 @@ since been deleted — it referenced a pre-change state that no longer exists, a
   `sync_sector_fund_flow`, `sync_north_fund_best_effort`, the three
   `_backfill_*` steps) replaced with stubs that return an explicit
   `source_removed` / `provider_unavailable` reason rather than an empty result;
-* `scripts/tdx_probe/probe_datasources.py` lost its akshare section.
+* `scripts/data/probes/tdx/probe_datasources.py` lost its akshare section.
 
 `grep` for the library now returns 0 imports and 0 uses of the `ak` name across
 `packages/` and `scripts/`.
@@ -178,7 +178,7 @@ Reports already registered in code but not yet consumed are in
 python scripts/data/sync/sync_market_universe.py --apply --with-industry
 
 # daily klines, whole market
-python scripts/data/sync/free_data_daily_sync.py --universe db --concurrency 4 \
+"$AIASK_FACTORY_PYTHON" -m akshare_mcp.cli.free_data_daily_sync --universe db --concurrency 4 \
   --skip-sector --skip-north --skip-ic --skip-factor-pool
 
 # calendar, financials, board membership, fund flow, dragon-tiger

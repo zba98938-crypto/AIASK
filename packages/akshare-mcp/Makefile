@@ -32,16 +32,16 @@ tool-description-audit:
 	"$(PY)" scripts/generate_tool_description_audit.py
 
 incubation-factory:
-	"$(PY)" scripts/run_incubation_factory.py
+	"$(PY)" -m strategy_factory.cli.run_incubation_factory
 
 incubation-factory-daemon:
-	"$(PY)" scripts/run_incubation_factory.py --daemon
+	"$(PY)" -m strategy_factory.cli.run_incubation_factory --daemon
 
 incubation-factory-status:
-	"$(PY)" scripts/run_incubation_factory.py --status
+	"$(PY)" -m strategy_factory.cli.run_incubation_factory --status
 
 incubation-factory-dry-run:
-	"$(PY)" scripts/run_incubation_factory.py --dry-run --json
+	"$(PY)" -m strategy_factory.cli.run_incubation_factory --dry-run --json
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +

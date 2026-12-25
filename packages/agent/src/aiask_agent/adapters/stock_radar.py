@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import sys
-from pathlib import Path
 from typing import Any, Callable
 
 from ..numeric import bounded_float
@@ -12,19 +10,6 @@ from ._runtime_paths import sqlite_readiness
 
 
 
-def _ensure_monorepo_paths() -> None:
-    for parent in Path(__file__).resolve().parents:
-        candidates = [
-            parent / "aiask-quant-core" / "src",
-            parent / "akshare-mcp" / "src",
-        ]
-        added = False
-        for candidate in candidates:
-            if candidate.exists() and str(candidate) not in sys.path:
-                sys.path.insert(0, str(candidate))
-                added = True
-        if added:
-            return
 
 
 def _sqlite_status() -> dict[str, Any]:
@@ -62,7 +47,6 @@ async def _call_db_handler(
     params: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     try:
-        _ensure_monorepo_paths()
         from akshare_mcp.storage import get_db
     except ModuleNotFoundError as exc:
         return _missing_dependency(exc)

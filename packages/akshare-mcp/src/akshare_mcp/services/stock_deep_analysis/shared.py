@@ -40,7 +40,7 @@ def _safe_float(value: Any) -> float | None:
             return None
         number = float(value)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/stock_deep_analysis/shared.py:38: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if number != number:
         return None

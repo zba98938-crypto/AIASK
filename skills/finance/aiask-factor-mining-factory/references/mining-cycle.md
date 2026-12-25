@@ -16,16 +16,16 @@ Factor Mining Factory is more than the old runner. Current implementation includ
 
 ## Entrypoints
 
-Inspect current launchers before running. Historical root scripts may be deleted or moved; current worktree includes `scripts/factories/` and `scripts/ops/` candidates.
+Use the selected Python with `-m strategy_factory.cli.run_factor_mining_factory`. Check the runtime and write scope in `docs/architecture/runtime.md` before running.
 
 Service files:
 
-- `services/factor_mining_factory/factory.py`
-- `services/factor_mining_factory/qc_pipeline.py`
-- `services/factor_mining_factory/scheduler.py`
-- `services/factor_catalog.py`
-- `tools/quant.py`
-- `tools/managers/quant_mgr_classic.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/factory.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/qc_pipeline.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/scheduler.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/factor_catalog.py`
+- `packages/akshare-mcp/src/akshare_mcp/tools/quant.py`
+- `packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_classic.py`
 
 ## Safe Validation
 

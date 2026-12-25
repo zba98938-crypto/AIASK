@@ -5,8 +5,14 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from ..app.plugins import PluginGateway
-from ..plugin_payloads import plugin_self_test_payload, plugin_tools, public_plugin_test_payload
-from ..plugin_runtime import NativePluginManager, _safe_slug
+from ..plugin_payloads import (
+    missing_plugin_command,
+    plugin_result_payload,
+    plugin_self_test_payload,
+    plugin_unavailable_payload,
+    wrapped_plugin_name,
+)
+from ..plugin_runtime import NativePluginManager
 from ..route_auth import Auth
 from ..sessions.utils import sanitize_public_response
 from .action_intents import create_external_action_intent_payload
@@ -16,14 +22,6 @@ def _public_control_payload(value: Any) -> Any:
     return sanitize_public_response(value, max_depth=10, max_items=500, max_text=4000)
 
 
-def _wrapped_plugin_name(plugin: dict[str, Any], fallback: str, raw_name: str, *, kind: str) -> str:
-    plugin_name = _safe_slug(str(plugin.get("name") or fallback)).replace("-", "_")
-    tool_name = _safe_slug(raw_name).replace("-", "_")
-    if kind == "command":
-        return f"agent_plugin_{plugin_name}_command_{tool_name}"
-    return f"agent_plugin_{plugin_name}_{tool_name}"
-
-
 def _plugin_name_collisions(manager: Any, wrapped_name: str) -> list[dict[str, Any]]:
     for item in list(manager.tool_name_collisions() or []):
         if str(item.get("name") or "") == wrapped_name:
@@ -31,24 +29,7 @@ def _plugin_name_collisions(manager: Any, wrapped_name: str) -> list[dict[str, A
     return []
 
 
-def _plugin_tool_result_payload(*, object_name: str, result: dict[str, Any]) -> dict[str, Any]:
-    payload = dict(result or {})
-    return public_plugin_test_payload(
-        object_name=object_name,
-        success=payload.get("success") is not False,
-        data=payload.get("data"),
-        error=payload.get("error"),
-        error_code=payload.get("error_code"),
-    )
-
-
-def create_plugins_skills_router(
-    *,
-    auth: Auth,
-    plugin_gateway: PluginGateway,
-) -> APIRouter:
-    router = APIRouter()
-
+def _register_skills(router: APIRouter, auth: Auth, plugin_gateway: PluginGateway) -> None:
     @router.get("/v1/skills")
     async def skills(request: Request) -> dict[str, Any]:
         auth.require_full(request)
@@ -143,6 +124,8 @@ def create_plugins_skills_router(
             object_name="skill.uninstall_intent",
         )
 
+
+def _register_plugins(router: APIRouter, auth: Auth, plugin_gateway: PluginGateway) -> None:
     @router.get("/v1/plugins")
     async def plugins(request: Request) -> dict[str, Any]:
         auth.require_full(request)
@@ -186,6 +169,8 @@ def create_plugins_skills_router(
             object_name=f"plugin.{action}_intent",
         )
 
+
+def _register_plugin_tests(router: APIRouter, auth: Auth, plugin_gateway: PluginGateway) -> None:
     @router.post("/v1/plugins/{name}/tools/{tool}/test")
     async def plugin_tool_test(request: Request, name: str, tool: str) -> dict[str, Any]:
         auth.require_full(request)
@@ -195,38 +180,17 @@ def create_plugins_skills_router(
             raise HTTPException(404, detail=f"plugin not found: {name}")
         if str(tool or "").strip().lower() in {"", "__manifest__", "manifest", "self-test", "self_test"}:
             return plugin_self_test_payload(plugin, name)
-        wrapped = _wrapped_plugin_name(plugin, name, tool, kind="tool")
+        wrapped = wrapped_plugin_name(plugin, name, tool, kind="tool")
         payload = dict(await request.json() or {})
         collisions = _plugin_name_collisions(manager, wrapped)
         if collisions:
-            return public_plugin_test_payload(
-                object_name="plugin.tool_test",
-                success=False,
-                data={
-                    "plugin": str(plugin.get("name") or name),
-                    "tool": tool,
-                    "wrapped_name": wrapped,
-                    "collisions": collisions,
-                    "configured": False,
-                },
-                error=f"plugin tool wrapper name collision for {wrapped}",
-                error_code="PLUGIN_TOOL_NAME_COLLISION",
+            return plugin_unavailable_payload(
+                plugin, name=name, member=tool, kind="tool", wrapped=wrapped, collisions=collisions
             )
         full = plugin_gateway.full_runtime_manager.build()
         if full.tool_registry.get(wrapped) is None:
-            return public_plugin_test_payload(
-                object_name="plugin.tool_test",
-                success=False,
-                data={
-                    "plugin": str(plugin.get("name") or name),
-                    "tool": tool,
-                    "available_tools": [str(item.get("name") or "") for item in plugin_tools(plugin)],
-                    "configured": False,
-                },
-                error=f"plugin tool is not configured: {wrapped}",
-                error_code="PLUGIN_TOOL_NOT_CONFIGURED",
-            )
-        return _plugin_tool_result_payload(
+            return plugin_unavailable_payload(plugin, name=name, member=tool, kind="tool", wrapped=wrapped)
+        return plugin_result_payload(
             object_name="plugin.tool_test",
             result=await full.tool_registry.call_tool(wrapped, payload),
         )
@@ -250,41 +214,29 @@ def create_plugins_skills_router(
         manager = NativePluginManager()
         plugin = manager.get(name)
         if not plugin:
-            return public_plugin_test_payload(
-                object_name="plugin.command_test",
-                success=False,
-                data={"plugin": name, "command": command, "configured": False},
-                error=f"plugin not found: {name}",
-                error_code="PLUGIN_COMMAND_NOT_CONFIGURED",
-            )
-        wrapped = _wrapped_plugin_name(plugin, name, command, kind="command")
+            return missing_plugin_command(name, command)
+        wrapped = wrapped_plugin_name(plugin, name, command, kind="command")
         collisions = _plugin_name_collisions(manager, wrapped)
         if collisions:
-            return public_plugin_test_payload(
-                object_name="plugin.command_test",
-                success=False,
-                data={
-                    "plugin": name,
-                    "command": command,
-                    "wrapped_name": wrapped,
-                    "collisions": collisions,
-                    "configured": False,
-                },
-                error=f"plugin command wrapper name collision for {wrapped}",
-                error_code="PLUGIN_COMMAND_NAME_COLLISION",
+            return plugin_unavailable_payload(
+                plugin, name=name, member=command, kind="command", wrapped=wrapped, collisions=collisions
             )
         full = plugin_gateway.full_runtime_manager.build()
         if full.tool_registry.get(wrapped) is None:
-            return public_plugin_test_payload(
-                object_name="plugin.command_test",
-                success=False,
-                data={"plugin": name, "command": command, "configured": False},
-                error=f"plugin command is not configured: {wrapped}",
-                error_code="PLUGIN_COMMAND_NOT_CONFIGURED",
-            )
-        return _plugin_tool_result_payload(
+            return plugin_unavailable_payload(plugin, name=name, member=command, kind="command", wrapped=wrapped)
+        return plugin_result_payload(
             object_name="plugin.command_test",
             result=await full.tool_registry.call_tool(wrapped, payload),
         )
 
+
+def create_plugins_skills_router(
+    *,
+    auth: Auth,
+    plugin_gateway: PluginGateway,
+) -> APIRouter:
+    router = APIRouter()
+    _register_skills(router, auth, plugin_gateway)
+    _register_plugins(router, auth, plugin_gateway)
+    _register_plugin_tests(router, auth, plugin_gateway)
     return router

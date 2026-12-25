@@ -364,6 +364,6 @@ def ensure_session_store_schema(conn: sqlite3.Connection) -> None:
             """
         )
     except sqlite3.OperationalError as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/session_store_schema.py:364: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     conn.commit()

@@ -128,9 +128,7 @@ def _check_live(live_routes: Path, allowlist_path: Path, warn_stale: bool) -> in
             continue
         if path.startswith(DESKTOP_PREFIX) and desktop_static_covered:
             continue
-        # Not live anymore: stale (or removed) -- warn, don't fail, unless
-        # the reason explicitly says it was the removed catch-all (which we
-        # never expect as a leaf path, so it is genuinely stale).
+        # Stale entries require an explicit --warn-stale opt-in.
         stale.append(f"[live] STALE allowlist entry (no live route): {path!r}")
 
     covered_by_allowlist = set(allow_server)
@@ -140,12 +138,13 @@ def _check_live(live_routes: Path, allowlist_path: Path, warn_stale: bool) -> in
         if path not in covered_by_allowlist:
             problems.append(f"[live] UNEXPLAINED live route: {path!r} is not in the allowlist")
 
-    shown = problems if not warn_stale else problems + stale
     print(
         f"endpoint drift gate (live): {len(live_paths)} live application paths, "
         f"{len(allow_server)} allowlist entries, "
         f"{len(problems)} unexplained, {len(stale)} stale"
     )
+    if not warn_stale:
+        problems.extend(stale)
     if problems:
         print("\nLIVE DRIFT GATE FAILURES:", file=sys.stderr)
         for line in problems:

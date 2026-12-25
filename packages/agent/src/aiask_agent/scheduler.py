@@ -311,7 +311,7 @@ class AgentJobStore:
             try:
                 step = max(1, min(int(minute[2:]), 59))
             except ValueError as _swallowed:
-                logger.warning("packages/agent/src/aiask_agent/scheduler.py:312: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return None
             next_minute = ((now.minute // step) + 1) * step
             candidate = now.replace(minute=0) + timedelta(minutes=next_minute)
@@ -319,7 +319,7 @@ class AgentJobStore:
         try:
             fixed = int(minute)
         except ValueError as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/scheduler.py:319: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
         if fixed < 0 or fixed > 59:
             return None

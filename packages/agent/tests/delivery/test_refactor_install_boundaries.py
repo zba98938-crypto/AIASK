@@ -106,6 +106,33 @@ def test_installed_runner_does_not_export_parent_editables(monkeypatch):
     assert runner_environment()["PYTHONPATH"] == "caller-choice"
 
 
+def test_installed_child_ignores_sources_even_when_state_root_is_a_checkout(monkeypatch, tmp_path):
+    import os
+    from strategy_factory.api import runner_commands
+
+    # A wheel can live under the project's .aiask-local/envs directory.
+    installed = tmp_path / "site-packages/strategy_factory/api/runner_commands.py"
+    monkeypatch.setattr(runner_commands, "__file__", str(installed))
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(ROOT))
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join([str(ROOT / "packages/agent/src"), "unrelated"]))
+    env = runner_commands.runner_environment()
+    assert env["AIASK_PROJECT_ROOT"] == str(ROOT)
+    assert env["PYTHONPATH"] == "unrelated"
+
+
+def test_source_child_rejects_mismatched_factory_checkout(monkeypatch, tmp_path):
+    from strategy_factory.api.runner_commands import runner_environment
+
+    other = tmp_path / "different tree/packages/strategy-factory"
+    module = other / "src/strategy_factory/api/runner_commands.py"
+    module.parent.mkdir(parents=True)
+    module.touch()
+    (other / "pyproject.toml").touch()
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(other.parents[1]))
+    with pytest.raises(ValueError, match="different.*checkout"):
+        runner_environment()
+
+
 def test_explicit_checkout_selects_only_requested_package_roots(monkeypatch, tmp_path):
     import os
     from strategy_factory.api.runner_commands import runner_environment
@@ -119,6 +146,38 @@ def test_explicit_checkout_selects_only_requested_package_roots(monkeypatch, tmp
     monkeypatch.setenv("AIASK_PROJECT_ROOT", str(root))
     env = runner_environment()
     assert env["PYTHONPATH"].split(os.pathsep) == [str(source), "unrelated"]
+
+
+def test_partial_checkout_removes_other_package_paths_and_aliases(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    from strategy_factory.api.runner_commands import runner_environment
+
+    chosen = tmp_path / "源码 with space"
+    src = chosen / "packages/strategy-factory/src"
+    src.mkdir(parents=True)
+    (src.parent / "pyproject.toml").touch()
+    (src / "marker.py").write_text("TREE = 'selected'")
+    stale = tmp_path / "previous/packages/agent/src"
+    stale.mkdir(parents=True)
+    (stale / "marker.py").write_text("TREE = 'wrong'")
+    (stale / "only_previous.py").touch()
+    alias = tmp_path / "link"
+    alias.symlink_to(stale, target_is_directory=True)
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(chosen))
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(map(str, (alias, stale, src))))
+    env = runner_environment()
+    assert env["PYTHONPATH"] == str(src)
+    child = subprocess.run([sys.executable, "-BS", "-c",
+                            "import marker,importlib.util;print(marker.TREE,importlib.util.find_spec('only_previous'))"],
+                           cwd=tmp_path, env=env, text=True, capture_output=True, timeout=15, check=True)
+    assert child.stdout.strip() == "selected None"
+    injected = chosen / "packages/agent"
+    injected.mkdir()
+    (injected / "pyproject.toml").touch()
+    (injected / "src").symlink_to(stale, target_is_directory=True)
+    with pytest.raises(ValueError, match="checkout"):
+        runner_environment()
 
 
 def test_agent_and_reference_storage_stay_inside_selected_project(tmp_path, monkeypatch):

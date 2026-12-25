@@ -66,30 +66,19 @@ def check_quality_session():
 
 
 def check_scripts():
-    """检查必需的脚本文件"""
-    print("\n[3] 脚本文件检查")
-    print("-" * 80)
+    """检查四运行体、主管与独立伴随服务模块。"""
+    from _integration_paths import inject_source_paths
 
-    required = [
-        "scripts/factories/run_strategy_factory.py",
-        "scripts/factories/run_factor_mining_factory.py",
-        "scripts/factories/run_incubation_factory.py",
-        "scripts/factories/run_market_event_ingest.py",
-        "scripts/factories/run_three_factories.py",
-        "scripts/factories/run_all_factories.py",
-        "scripts/factories/run_signal_tracker.py",
-    ]
+    inject_source_paths(SCRIPTS_DIR.parent)
+    from strategy_factory.api.runner_commands import ALL_RUNNERS, runner_path
 
-    all_exist = True
-    for script in required:
-        path = SCRIPTS_DIR.parent / script
-        if path.is_file():
-            print(f"  ✅ {script}")
-        else:
-            print(f"  ❌ {script} 不存在")
-            all_exist = False
-
-    return all_exist
+    missing = []
+    for module in ("strategy_factory.cli.supervisor", *ALL_RUNNERS.values()):
+        path = runner_path(module)
+        if path is None or not path.is_file():
+            missing.append(module)
+    print("\n[3] 运行模块检查", missing or "通过")
+    return not missing
 
 
 def check_environment():

@@ -16,13 +16,7 @@ def _public_mcp_payload(value: Any) -> Any:
     return sanitize_public_response(value, max_depth=10, max_items=500, max_text=4000)
 
 
-def create_mcp_router(
-    *,
-    auth: Auth,
-    plugin_gateway: PluginGateway,
-) -> APIRouter:
-    router = APIRouter()
-
+def _register_servers(router: APIRouter, auth: Auth, plugin_gateway: PluginGateway) -> None:
     @router.get("/v1/mcp/servers")
     async def mcp_servers(request: Request, all: bool = False) -> dict[str, Any]:
         auth.require_api(request)
@@ -81,6 +75,8 @@ def create_mcp_router(
             object_name="mcp.server_remove_intent",
         )
 
+
+def _register_catalog(router: APIRouter, auth: Auth) -> None:
     @router.get("/v1/mcp/tools")
     async def mcp_tools(request: Request, all: bool = False) -> dict[str, Any]:
         auth.require_full(request)
@@ -117,6 +113,8 @@ def create_mcp_router(
             "secrets_redacted": True,
         }
 
+
+def _register_discovery_and_oauth(router: APIRouter, auth: Auth, plugin_gateway: PluginGateway) -> None:
     @router.post("/v1/mcp/register-local")
     async def mcp_register_local(request: Request) -> dict[str, Any]:
         auth.require_full(request)
@@ -178,6 +176,8 @@ def create_mcp_router(
             object_name="mcp.oauth_callback_intent",
         )
 
+
+def _register_reads(router: APIRouter, auth: Auth) -> None:
     @router.post("/v1/mcp/resources/read")
     async def mcp_resource_read(request: Request) -> dict[str, Any]:
         payload = dict(await request.json() or {})
@@ -218,4 +218,15 @@ def create_mcp_router(
         except Exception as exc:
             return mcp_action_error_payload(action="prompt", server_name=server_name, exc=exc)
 
+
+def create_mcp_router(
+    *,
+    auth: Auth,
+    plugin_gateway: PluginGateway,
+) -> APIRouter:
+    router = APIRouter()
+    _register_servers(router, auth, plugin_gateway)
+    _register_catalog(router, auth)
+    _register_discovery_and_oauth(router, auth, plugin_gateway)
+    _register_reads(router, auth)
     return router

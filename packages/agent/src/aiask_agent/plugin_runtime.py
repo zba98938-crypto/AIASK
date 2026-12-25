@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import importlib.util
 import json
 import os
@@ -435,18 +434,18 @@ class NativePluginManager:
             raise FileNotFoundError(f"plugin python module must resolve inside the plugin directory: {module_name}")
         source_path = source_path.resolve()
         source_path.relative_to(plugin_dir.resolve())
-        identity = hashlib.sha256(f"{plugin_dir.resolve()}:{module_name}".encode("utf-8")).hexdigest()[:16]
-        isolated_name = f"_aiask_plugin_{identity}"
+        isolated_name = f"_aiask_plugin_{uuid4().hex}"
         spec = importlib.util.spec_from_file_location(
             isolated_name,
             source_path,
-            submodule_search_locations=[str(source_path.parent)] if source_path.name == "__init__.py" else None,
+            # Resolve relative imports in this invocation's own package, even
+            # for a single-file runner. Never expose plugin files on sys.path.
+            submodule_search_locations=[str(source_path.parent)],
         )
         if spec is None or spec.loader is None:
             raise ImportError(f"cannot load plugin python module: {source_path}")
         module = importlib.util.module_from_spec(spec)
         sys.modules[isolated_name] = module
-        sys.path.insert(0, str(plugin_dir))
         try:
             spec.loader.exec_module(module)
             fn = getattr(module, function_name)
@@ -456,12 +455,9 @@ class NativePluginManager:
                 value = await value
             return value
         finally:
-            sys.modules.pop(isolated_name, None)
-            try:
-                sys.path.remove(str(plugin_dir))
-            except ValueError as _swallowed:
-                logger.warning("packages/agent/src/aiask_agent/plugin_runtime.py:458: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-                pass
+            for key in tuple(sys.modules):
+                if key == isolated_name or key.startswith(isolated_name + "."):
+                    sys.modules.pop(key, None)
 
     def _run_http(self, runner: dict[str, Any], plugin: dict[str, Any], tool: str, arguments: dict[str, Any]) -> Any:
         url = str(runner.get("url") or "").strip()
@@ -507,7 +503,7 @@ class NativePluginManager:
         try:
             payload["json"] = json.loads(proc.stdout)
         except Exception as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/plugin_runtime.py:504: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         if proc.returncode != 0:
             raise RuntimeError(f"plugin subprocess failed with code {proc.returncode}: {proc.stderr[-2000:]}")
@@ -585,7 +581,7 @@ class NativePluginManager:
 
             return re.fullmatch(raw, tool_name) is not None
         except re.error as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/plugin_runtime.py:581: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return False
 
     @staticmethod

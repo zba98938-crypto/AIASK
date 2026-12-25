@@ -596,7 +596,7 @@ async def _profile_exists(db, *, entity_id: str, version: str) -> bool:
             limit=1,
         )
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/stock_profile_pipeline.py:596: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return False
     return bool(rows)
 

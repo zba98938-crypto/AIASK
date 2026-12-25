@@ -53,7 +53,7 @@ def _finite_float(value: Any) -> float | None:
     try:
         numeric = float(value)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/trade_prediction_verifier.py:56: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     return numeric if math.isfinite(numeric) else None
 
@@ -82,13 +82,13 @@ def _parse_date(value: Any) -> Optional[date]:
     try:
         return datetime.fromisoformat(token.replace("Z", "+00:00")).date()
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/trade_prediction_verifier.py:84: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     for fmt in ("%Y-%m-%d", "%Y%m%d", "%Y/%m/%d"):
         try:
             return datetime.strptime(token[:10], fmt).date()
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/trade_prediction_verifier.py:89: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     return None
 
@@ -104,13 +104,13 @@ def _parse_datetime(value: Any) -> Optional[datetime]:
     try:
         return datetime.fromisoformat(token.replace("Z", "+00:00"))
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/trade_prediction_verifier.py:104: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y%m%d %H:%M:%S", "%Y%m%d %H:%M"):
         try:
             return datetime.strptime(token, fmt)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/trade_prediction_verifier.py:109: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     return None
 
@@ -379,7 +379,7 @@ def _parse_clock(value: Any) -> time | None:
         try:
             return datetime.strptime(token[:8], fmt).time()
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/trade_prediction_verifier.py:377: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     return None
 

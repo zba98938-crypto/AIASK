@@ -150,7 +150,7 @@ async def _load_candidate_stock_rows(db, target_code: str, target_industry: str,
             if rows:
                 return candidate_scope, rows[:limit]
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/_vector_common.py:150: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     if not hasattr(db, 'acquire'):

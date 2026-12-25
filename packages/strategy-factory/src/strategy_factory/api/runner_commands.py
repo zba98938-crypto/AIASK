@@ -42,28 +42,31 @@ def runner_python(explicit: str | None = None, *, require_explicit: bool = False
 
 def runner_environment() -> dict[str, str]:
     """Installed launches use the child interpreter. Source launches select one tree."""
+    from aiask_quant_core.runtime_paths import checkout_sources, is_checkout_source, select_pythonpath
+
     env = os.environ.copy()
     raw = env.get("AIASK_PROJECT_ROOT", "").strip()
-    if not raw:
-        return env
-    root = Path(raw).expanduser().resolve()
-    env["AIASK_PROJECT_ROOT"] = str(root)
-    packages = root / "packages"
-    selected = {
-        src.parent.name: str(src)
-        for src in sorted(packages.glob("*/src"))
-        if src.is_dir() and (src.parent / "pyproject.toml").is_file()
-        and src.resolve().is_relative_to(packages)
-    }
-    if selected:
-        existing = []
-        for value in env.get("PYTHONPATH", "").split(os.pathsep):
-            if not value:
-                continue
-            path = Path(value)
-            if (path.name == "src" and path.parent.name in selected
-                    and path.parent.parent.name == "packages"):
-                continue
-            existing.append(value)
-        env["PYTHONPATH"] = os.pathsep.join(dict.fromkeys([*selected.values(), *existing]))
+    root = Path(raw).expanduser().resolve() if raw else None
+    if root is not None:
+        env["AIASK_PROJECT_ROOT"] = str(root)
+
+    # An installed interpreter can use the checkout as its state root. That
+    # must not silently opt its children into a different build of the code.
+    module = Path(__file__).resolve()
+    origin = module.parents[2]
+    sources = []
+    if is_checkout_source(str(origin)):
+        checkout = origin.parents[2]
+        if root is not None:
+            if root != checkout and (root / module.relative_to(checkout)).is_file():
+                raise ValueError("AIASK_PROJECT_ROOT selects a different factory checkout")
+            sources = checkout_sources(root)
+        else:
+            # Without an explicit project only pass on this tree's exported paths.
+            sources = [
+                entry for entry in env.get("PYTHONPATH", "").split(os.pathsep)
+                if entry and is_checkout_source(entry)
+                and Path(entry).expanduser().resolve().parent.parent == origin.parent.parent
+            ]
+    select_pythonpath(env, sources)
     return env

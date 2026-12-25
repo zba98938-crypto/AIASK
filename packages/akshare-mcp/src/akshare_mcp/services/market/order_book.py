@@ -85,7 +85,7 @@ def _get_order_book_sina_direct(code: str) -> Optional[dict]:
             "timestamp": int(time.time() * 1000),
         }
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/order_book.py:89: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -136,7 +136,7 @@ def _get_order_book_tencent_direct(code: str) -> Optional[dict]:
             "timestamp": int(time.time() * 1000),
         }
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/order_book.py:139: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -320,7 +320,7 @@ def _get_trade_details_tencent_direct(code: str, limit: int) -> Optional[list[di
 
         return details if details else None
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/order_book.py:322: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

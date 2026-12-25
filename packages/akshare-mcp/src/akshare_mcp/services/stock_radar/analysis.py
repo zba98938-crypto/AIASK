@@ -264,7 +264,7 @@ def _numeric_from_keys(item: dict[str, Any], keys: tuple[str, ...]) -> float | N
         try:
             return float(value)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/stock_radar/analysis.py:264: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     return None
 
@@ -433,7 +433,7 @@ async def enhance_radar_event_with_llm(
         return extraction, {"status": "unavailable", "reason": "llm_disabled_by_network_policy"}
 
     try:
-        from ..strategy_llm_provider import StrategyLLMRequestError, get_strategy_llm_provider
+        from ..strategy_llm import StrategyLLMRequestError, get_strategy_llm_provider
     except Exception as exc:
         extraction = fallback.as_dict()
         extraction["llm_status"] = "unavailable"

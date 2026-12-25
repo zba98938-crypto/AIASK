@@ -33,7 +33,7 @@ def _finite_float(value: Any) -> float | None:
     try:
         numeric = float(value)
     except (TypeError, ValueError, OverflowError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/accelerator.py:36: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     return numeric if math.isfinite(numeric) else None
 
@@ -152,7 +152,7 @@ class IncubationAccelerator:
                 )
                 open_risks = len(risk_events)
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/accelerator.py:154: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
         if open_risks > 0:
@@ -190,7 +190,7 @@ class IncubationAccelerator:
                     break
             return streak
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/accelerator.py:191: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return 0
 
     async def _trigger_acceleration(

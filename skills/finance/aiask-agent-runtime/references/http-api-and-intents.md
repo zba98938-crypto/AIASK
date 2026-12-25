@@ -46,9 +46,9 @@ When route fields change, update the relevant Agent contract tests and API docum
 
 ## Tests To Consider
 
-- `packages/agent/tests/test_desktop_workbench_contracts.py`
-- `packages/agent/tests/test_financial_manager_desktop_api.py`
-- `packages/agent/tests/test_desktop_capabilities_api.py`
+- `packages/agent/tests/test_workbench_contracts.py`
+- `packages/agent/tests/test_financial_manager_api.py`
+- `packages/agent/tests/test_capabilities_api.py`
 - `packages/agent/tests/test_intents.py`
 - `packages/agent/tests/test_gateway_daemon*.py`
 - `packages/agent/tests/test_endpoint_drift_gate.py`

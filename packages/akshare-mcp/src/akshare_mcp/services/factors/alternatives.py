@@ -73,7 +73,7 @@ def _as_code_list(value: Any) -> list[str]:
             if isinstance(parsed, list):
                 return [str(v).strip() for v in parsed if str(v).strip()]
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factors/alternatives.py:78: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         return [x.strip() for x in text.split(",") if x.strip()]
     return [str(value).strip()] if str(value).strip() else []

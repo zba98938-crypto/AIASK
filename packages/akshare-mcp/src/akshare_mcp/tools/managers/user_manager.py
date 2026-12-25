@@ -66,7 +66,7 @@ def _authenticated_actor_user_id() -> str | None:
     try:
         access_token = get_access_token()
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/user_manager.py:66: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if access_token is None:
         return None

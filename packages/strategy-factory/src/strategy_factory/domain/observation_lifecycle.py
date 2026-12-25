@@ -42,7 +42,7 @@ def _finite_float(value: Any) -> float | None:
     try:
         numeric = float(value)
     except (TypeError, ValueError, OverflowError) as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/domain/observation_lifecycle.py:42: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     return numeric if math.isfinite(numeric) else None
 

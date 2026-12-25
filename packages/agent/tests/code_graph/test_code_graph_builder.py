@@ -35,7 +35,7 @@ def build(workspace, *args):
 def test_generated_corpus_cleanup_preserves_every_report(workspace, keep):
     process = build(workspace, *(["--keep-corpus"] if keep else []))
     assert process.returncode == 0, process.stderr
-    (summary_path,) = (workspace / "reports/code-graph").glob("*/RUN_SUMMARY.json")
+    (summary_path,) = (workspace / ".aiask-local/evidence/code-graph/imports").glob("*/RUN_SUMMARY.json")
     summary = json.loads(summary_path.read_text())
     assert summary["counts"]["original"] == {"nodes": 0, "edges": 0}
     for field in ("curated_summary", "curated_report", "endpoint_map"):
@@ -59,11 +59,11 @@ def test_supplied_corpus_is_never_overwritten_or_cleaned(workspace, clean):
     assert process.returncode == 0, process.stderr
     assert saved.read_bytes() == b"original contents"
     assert list(corpus.iterdir()) == [saved]
-    assert list((workspace / "reports/code-graph").glob("*/curated/core.graph.json"))
+    assert list((workspace / ".aiask-local/evidence/code-graph/imports").glob("*/curated/core.graph.json"))
 
 
 def test_clean_rejects_a_run_containing_the_supplied_corpus(workspace):
-    run = workspace / "reports/code-graph/previous"
+    run = workspace / ".aiask-local/evidence/code-graph/imports/previous"
     corpus = run / "my-input"
     corpus.mkdir(parents=True)
     saved = corpus / "keep.txt"
@@ -98,13 +98,13 @@ def test_corpus_follows_package_manifest_and_moved_commands(workspace):
         file.write_text("sample")
     process = build(workspace, "--keep-corpus")
     assert process.returncode == 0, process.stderr
-    corpus, = (workspace / "reports/code-graph").glob("*/corpus")
+    corpus, = (workspace / ".aiask-local/evidence/code-graph/imports").glob("*/corpus")
     assert all((corpus / path).read_text() == "sample" for path in inputs)
     assert not any((corpus / path).exists() for path in excluded)
 
 
 def test_explicit_clean_only_removes_a_managed_run(workspace):
-    run = workspace / "reports/code-graph/history"
+    run = workspace / ".aiask-local/evidence/code-graph/imports/history"
     run.mkdir(parents=True)
     saved = run / "curated.md"
     saved.write_text("historical evidence")
@@ -116,7 +116,7 @@ def test_explicit_clean_only_removes_a_managed_run(workspace):
 
 
 def test_implicit_cleanup_does_not_destroy_an_existing_corpus(workspace):
-    run = workspace / "reports/code-graph/previous"
+    run = workspace / ".aiask-local/evidence/code-graph/imports/previous"
     corpus = run / "corpus"
     corpus.mkdir(parents=True)
     saved = corpus / "keep.txt"
@@ -127,7 +127,7 @@ def test_implicit_cleanup_does_not_destroy_an_existing_corpus(workspace):
 
 
 def test_clean_rejects_deleting_the_graph_input(workspace):
-    run = workspace / "reports/code-graph/previous"
+    run = workspace / ".aiask-local/evidence/code-graph/imports/previous"
     run.mkdir(parents=True)
     source = run / "existing.json"
     source.write_bytes(b'{"nodes": [], "links": []}')

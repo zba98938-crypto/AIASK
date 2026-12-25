@@ -106,7 +106,7 @@ def _safe_float(value: Any) -> float | None:
     try:
         return float(value)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/broker_readonly.py:106: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -116,7 +116,7 @@ def _safe_int(value: Any) -> int | None:
     try:
         return int(float(value))
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/broker_readonly.py:115: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

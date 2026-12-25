@@ -15,7 +15,7 @@ ETF/可转债 等数据维度。
 - 数据归一化：tqcenter 大量字符串字段（含价格、量、PE/PB 等），统一通过
   ``_safe_float`` 转 float；交易日整数 ``YYYYMMDD`` 转 ``YYYY-MM-DD``。
 
-实测的数据形态 (来源 scripts/tdx_probe/result*.json + probe_shapes.py)：
+实测的数据形态 (来源 scripts/data/probes/tdx/result*.json + probe_shapes.py)：
 - ``get_market_data`` 返回 ``{field: DataFrame}``；columns 永远是 stock_code，
   index 永远是 ``pd.Timestamp``。单股 shape=(N,1)，多股 shape=(N,M)。
 - ``get_market_snapshot`` 返回 26 字段 dict（字符串），含五档盘口数组。
@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
+import importlib.util
 import threading
 import contextlib
 import io
@@ -77,13 +77,18 @@ def get_tq():
         if _tq_initialized:
             return _tq
         pyplugins = _resolve_pyplugins_path()
-        if pyplugins not in sys.path:
-            sys.path.insert(0, pyplugins)
         try:
+            sdk_dir = Path(pyplugins).expanduser().resolve()
+            source = (sdk_dir / "tqcenter.py").resolve(strict=True)
+            source.relative_to(sdk_dir)
+            spec = importlib.util.spec_from_file_location("_aiask_tqcenter", source)
+            if spec is None or spec.loader is None:
+                raise ImportError(f"Cannot load tqcenter SDK: {source}")
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                from tqcenter import tq  # type: ignore
-                tq_file = str(Path(pyplugins) / "tqcenter.py")
-                tq.initialize(tq_file)
+                sdk = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(sdk)
+                tq = sdk.tq
+                tq.initialize(str(source))
             _tq = tq
             _tq_initialized = True
             logger.info("[TdxTQ] tqcenter SDK initialized: %s", pyplugins)
@@ -145,7 +150,7 @@ def _format_date(val: Any) -> str:
     try:
         s = str(int(float(s)))
     except (ValueError, TypeError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/data_source/tdx_tqcenter/_core.py:148: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     if len(s) == 8 and s.isdigit():
         return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
@@ -162,7 +167,7 @@ def _safe_float(val: Any) -> Optional[float]:
         v = float(val)
         return v if v == v else None  # NaN 检测
     except (ValueError, TypeError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/data_source/tdx_tqcenter/_core.py:164: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

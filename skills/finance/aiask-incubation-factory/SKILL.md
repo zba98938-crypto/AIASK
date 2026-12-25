@@ -22,7 +22,7 @@ side_effect: read_only
 ## Key Files
 
 - `packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/`
-- `packages/akshare-mcp/src/akshare_mcp/services/incubation.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/incubation/__init__.py`
 - `packages/akshare-mcp/src/akshare_mcp/services/incubation_pipeline.py`
 - `packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py`
 - `packages/strategy-factory/src/strategy_factory/runtime/incubation.py`

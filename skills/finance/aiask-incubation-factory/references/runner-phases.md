@@ -6,12 +6,12 @@ Inspect current launchers before invoking. Historical root runners may be delete
 
 Important files:
 
-- `services/incubation_factory/runner.py`
-- `services/incubation_factory/forward_verifier.py`
-- `services/incubation_factory/hit_rate_reporter.py`
-- `services/incubation_factory/hit_rate_matrix.py`
-- `services/incubation.py`
-- `services/incubation_pipeline.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/runner.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/forward_verifier.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/hit_rate_reporter.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/hit_rate_matrix.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/incubation/__init__.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/incubation_pipeline.py`
 
 ## Phase Concerns
 

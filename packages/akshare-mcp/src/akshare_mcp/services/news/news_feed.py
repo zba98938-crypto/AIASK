@@ -102,7 +102,7 @@ def get_stock_news(
                 if db_news:
                     return _respond(ok(db_news[:limit]))
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/news_feed.py:102: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
         items = _try_tushare_anns(start_date.isoformat(), end_date.isoformat(), code, limit)

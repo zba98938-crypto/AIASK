@@ -19,21 +19,15 @@ ROOT = checkout_root(__file__)
     "audit_sync_core_market_data", "audit_sync_factor_context_data",
     "free_data_daily_sync", "run_daily_market_sync", "run_factor_scheduler",
 ])
-@pytest.mark.parametrize("wrapper", [True, False])
-def test_commands_accept_help_outside_checkout(tmp_path, name, wrapper):
-    command = [sys.executable, "-B"]
-    if wrapper:
-        directory = ROOT / "scripts"
-        if name.startswith("run_"):
-            directory /= "factories"
-        command.append(str(directory / f"{name}.py"))
-    else:
-        command.extend(["-m", f"akshare_mcp.cli.{name}"])
+@pytest.mark.parametrize("help_flag", ["--help", "-h"])
+def test_commands_accept_help_outside_checkout(tmp_path, name, help_flag):
+    command = [sys.executable, "-B", "-m", f"akshare_mcp.cli.{name}"]
     env = {**os.environ, "AIASK_RUNTIME_HOME": str(tmp_path / "runtime"),
            "AIASK_SQLITE_PATH": str(tmp_path / "market.sqlite3"),
            "AKSHARE_MCP_SQLITE_PATH": str(tmp_path / "market.sqlite3")}
     env.pop("AIASK_PROJECT_ROOT", None)
-    proc = subprocess.run([*command, "--help"], cwd=tmp_path, env=env,
+    env["PYTHONPATH"] = os.pathsep.join(map(str, sorted(ROOT.glob("packages/*/src"))))
+    proc = subprocess.run([*command, help_flag], cwd=tmp_path, env=env,
                           capture_output=True, text=True, timeout=20)
     assert proc.returncode == 0, proc.stderr
     assert "usage:" in proc.stdout

@@ -44,7 +44,7 @@ BEFORE=$("$PY" scripts/diagnostics/check_score85_progress.py); echo "$BEFORE" | 
 
 step "1. daily sync (full market, Sina rate-safe concurrency 1; ~1-2 h)"
 SYNC_JSON="$(aiask_runtime_path run/aiask-daily-sync.json)"
-"$PY" scripts/data/sync/free_data_daily_sync.py --json > "$SYNC_JSON" || fail "daily sync exited non-zero; see $SYNC_JSON"
+"$PY" -m akshare_mcp.cli.free_data_daily_sync --json > "$SYNC_JSON" || fail "daily sync exited non-zero; see $SYNC_JSON"
 tail -c 2000 "$SYNC_JSON"; echo
 "$PY" - <<'EOF' || exit 1
 import json, subprocess, sys
@@ -69,7 +69,7 @@ EOF
 step "3. start supervisor and sidecars"
 # Local time: strategy_factory_runs.started_at is written as local +08:00.
 START_TS=$(date '+%Y-%m-%dT%H:%M:%S')
-"$PY" scripts/start_factories_daemon.py || fail "supervisor did not start; see $AIASK_RUNTIME_HOME/logs/four_runtime_supervisor/supervisor.log"
+"$PY" scripts/ops/factories/start_factories_daemon.py || fail "supervisor did not start; see $AIASK_RUNTIME_HOME/logs/four_runtime_supervisor/supervisor.log"
 SIDECAR_LOG="$(aiask_runtime_path run/aiask-sidecars.log)"
 nohup "$PY" scripts/ops/run_sidecars.py >> "$SIDECAR_LOG" 2>&1 &
 sleep 10

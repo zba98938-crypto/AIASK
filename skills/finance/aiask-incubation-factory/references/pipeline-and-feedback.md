@@ -16,7 +16,7 @@ Do not shortcut promotion based only on a single metric or LLM narrative.
 
 ## Hit-Rate Matrix
 
-Current hit-rate implementation includes matrix/reporting across families, stages, horizons, and forward verification coverage. Preserve enough structure for Desktop and Strategy Factory feedback to understand:
+Current hit-rate implementation includes matrix/reporting across families, stages, horizons, and forward verification coverage. Preserve enough structure for clients and Strategy Factory feedback to understand:
 
 - Hit-rate confidence and lower-bound behavior.
 - Family/stage health.
@@ -25,9 +25,9 @@ Current hit-rate implementation includes matrix/reporting across families, stage
 
 Useful tests:
 
-- `test_hit_rate_matrix_p3_1.py`
-- `test_hit_rate_reporter_matrix_p3_1.py`
-- `test_forward_horizons_p2_2.py`
+- `packages/akshare-mcp/tests/test_hit_rate_matrix_p3_1.py`
+- `packages/akshare-mcp/tests/test_hit_rate_reporter_matrix_p3_1.py`
+- `packages/akshare-mcp/tests/test_forward_horizons_p2_2.py`
 
 ## Observation And Execution Audit
 
@@ -41,16 +41,11 @@ Related tests cover:
 
 Keep diagnostic and paper paths clearly separate from live trading.
 
-## Desktop/Agent
+## Agent events
 
 Agent tools:
 
 - `agent_incubation_factory_status`
 - `agent_strategy_domain_events`
-
-Desktop panel:
-
-- There is no direct first-class incubation product page in the current Desktop V1 navigation.
-- The visible Desktop shell keeps incubation behind safer higher-level surfaces and backend/Agent control points.
 
 Keep event payloads stable enough to render lifecycle state, hit-rate health, recent failures, feedback, and promotion activity.

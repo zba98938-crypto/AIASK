@@ -10,15 +10,15 @@ Manager modules currently cover:
 - Portfolio, watchlist, user, data sync, paper trading, live trading, and execution managers.
 - Execution audit, paper observation, diagnostic observation, promotion/closure/incubation surfaces.
 
-Inspect current files under `tools/managers/` before assuming action names; many handlers are split into support modules.
+Inspect current files under `packages/akshare-mcp/src/akshare_mcp/tools/managers/` before assuming action names; many handlers are split into support modules.
 
 ## Contracts
 
 Important contracts and compatibility layers:
 
-- `contracts/strategy_manager_contract.py`
-- `tools/manager_protocol.py`
-- `services/_quant_core_compat.py`
+- `packages/akshare-mcp/src/akshare_mcp/contracts/strategy_manager_contract.py`
+- `packages/akshare-mcp/src/akshare_mcp/tools/manager_protocol.py`
+- `packages/akshare-mcp/src/akshare_mcp/services/_quant_core_compat.py`
 - Agent adapters under `packages/agent/src/aiask_agent/adapters/`
 
 Manager actions consumed by Agent or Desktop should have stable envelopes and explicit side-effect metadata.
@@ -27,10 +27,10 @@ Manager actions consumed by Agent or Desktop should have stable envelopes and ex
 
 Useful tests:
 
-- `test_strategy_mgr_capabilities_health.py`
-- `test_strategy_factory_ownership.py`
-- `test_factory_db_only_boundary.py`
-- `test_paper_order_bridge_idempotency.py`
-- `test_paper_trading_reconcile.py`
+- `packages/akshare-mcp/tests/test_strategy_mgr_capabilities_health.py`
+- `packages/akshare-mcp/tests/test_strategy_factory_ownership.py`
+- `packages/akshare-mcp/tests/test_factory_db_only_boundary.py`
+- `packages/akshare-mcp/tests/test_paper_order_bridge_idempotency.py`
+- `packages/akshare-mcp/tests/test_paper_trading_reconcile.py`
 - `test_execution_audit_*`
-- Agent `test_strategy_factory_adapter_ownership.py`
+- Agent `packages/agent/tests/test_strategy_factory_adapter_ownership.py`

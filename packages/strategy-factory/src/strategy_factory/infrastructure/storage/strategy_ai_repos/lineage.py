@@ -38,7 +38,7 @@ class _LineageMixin:
                     try:
                         item[json_field] = json.loads(raw)
                     except Exception as _swallowed:
-                        logger.warning("strategy_factory/infrastructure/storage/strategy_ai_repos/lineage.py:49: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         pass
             result.append(item)
         return result
@@ -189,7 +189,7 @@ class _LineageMixin:
                 try:
                     item[json_field] = _json.loads(raw)
                 except Exception as _swallowed:
-                    logger.warning("strategy_factory/infrastructure/storage/strategy_ai_repos/lineage.py:199: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
         return {"event_id": event_id_str, "updated": 1, "event": item}
 

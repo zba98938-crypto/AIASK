@@ -1,0 +1,233 @@
+{
+  "success": true,
+  "data": {
+    "strategy": "buy_and_hold",
+    "portfolio_mode": "shared_cash",
+    "portfolio_engine_version": "shared_cash_v1",
+    "component_count": 2,
+    "component_codes": [
+      "B",
+      "A"
+    ],
+    "allocation_mode": "equal_weight",
+    "allocation_weights": {
+      "B": 0.5,
+      "A": 0.5
+    },
+    "requested_weight_scheme": "equal_weight",
+    "executed_component_codes": [
+      "A"
+    ],
+    "initial_capital": 2001.0,
+    "final_capital": 1998.775,
+    "total_return": -0.0011119440279859615,
+    "max_drawdown": 0.0008060938193224835,
+    "sharpe_ratio": -14.540482532762784,
+    "trades_count": 2,
+    "win_rate": 0.0,
+    "avg_holding_days": 2.0,
+    "turnover_proxy": 0.999000499750125,
+    "cash_curve": [
+      1000.3875,
+      1000.3875,
+      1998.775,
+      1998.775
+    ],
+    "gross_exposure_curve": [
+      0.49990314376589534,
+      0.49990314376589534,
+      0.0,
+      0.0
+    ],
+    "net_exposure_curve": [
+      0.49990314376589534,
+      0.49990314376589534,
+      0.0,
+      0.0
+    ],
+    "execution_summary": {
+      "order_attempt_count": 3,
+      "filled_order_count": 2,
+      "failed_order_count": 1,
+      "partial_fill_count": 0,
+      "requested_shares": 300,
+      "filled_shares": 200,
+      "rejected_shares": 100,
+      "fill_rate": 0.666667,
+      "failed_fill_rate": 0.333333,
+      "blocked_reason_counts": {
+        "cash_insufficient_after_slippage": 1
+      },
+      "avg_participation_rate": 0.0001,
+      "max_participation_rate": 0.0001,
+      "avg_adv_utilization": null,
+      "max_adv_utilization": null,
+      "avg_execution_penalty_bps": 12.25
+    },
+    "params": {
+      "initial_capital": 2001.0,
+      "commission": 0.0,
+      "market_impact_bps": 10.0
+    },
+    "trades": [
+      {
+        "code": "A",
+        "index": 1,
+        "time": "2025-09-02",
+        "price": 10.006124999999999,
+        "signal": 1,
+        "shares": 100,
+        "profit": 0.0
+      },
+      {
+        "code": "A",
+        "index": 3,
+        "time": "2025-09-04",
+        "price": 9.983875,
+        "signal": -1,
+        "action": "exit",
+        "reason": null,
+        "shares": 100,
+        "profit": -2.2250000000000227,
+        "holding_days": 2
+      }
+    ],
+    "fills": [
+      {
+        "code": "A",
+        "index": 1,
+        "time": "2025-09-02",
+        "signal": 1,
+        "price": 10.006124999999999,
+        "requested_shares": 100,
+        "filled_shares": 100,
+        "rejected_shares": 0,
+        "fill_ratio": 1.0,
+        "blocked_reason": null,
+        "partial_fill": false,
+        "profit": 0.0,
+        "holding_days": null
+      },
+      {
+        "code": "B",
+        "index": 1,
+        "time": "2025-09-02",
+        "signal": 1,
+        "price": null,
+        "requested_shares": 100,
+        "filled_shares": 0,
+        "rejected_shares": 100,
+        "fill_ratio": 0.0,
+        "blocked_reason": "cash_insufficient_after_slippage",
+        "partial_fill": false,
+        "profit": null,
+        "holding_days": null
+      },
+      {
+        "code": "A",
+        "index": 3,
+        "time": "2025-09-04",
+        "signal": -1,
+        "price": 9.983875,
+        "requested_shares": 100,
+        "filled_shares": 100,
+        "rejected_shares": 0,
+        "fill_ratio": 1.0,
+        "blocked_reason": null,
+        "partial_fill": false,
+        "profit": -2.2250000000000227,
+        "holding_days": 2
+      }
+    ],
+    "equity_curve": [
+      2000.3875,
+      2000.3875,
+      1998.775,
+      1998.775
+    ],
+    "slippage_model_note": "JIT路径使用均值化滑点估算，实际交易成本可能偏高",
+    "annual_return": -0.089221,
+    "annual_volatility": 0.006032,
+    "sortino_ratio": 0.0,
+    "calmar_ratio": -110.683445,
+    "omega_ratio": 0.0,
+    "benchmark_return": null,
+    "excess_return": null,
+    "information_ratio": null,
+    "cost_assumptions": {
+      "commission_rate": 0.0,
+      "slippage_rate": 0.0,
+      "slippage_model": null,
+      "arrival_price_policy": "next_open_proxy",
+      "market_impact_bps": 10.0,
+      "implementation_shortfall_proxy": 12.2501,
+      "implementation_shortfall_model_source": "estimated",
+      "market_ruleset": null,
+      "sell_tax_rate": 0.0,
+      "min_trade_lot": 1,
+      "t_plus_one": false
+    },
+    "explicit_cost_breakdown": {
+      "commission_rate": 0.0,
+      "sell_tax_rate": 0.0
+    },
+    "implicit_cost_breakdown": {
+      "slippage_rate": 0.0,
+      "market_impact_bps": 10.0,
+      "implementation_shortfall_proxy": 12.2501,
+      "implementation_shortfall_model_source": "estimated",
+      "market_ruleset": null
+    },
+    "implementation_shortfall_proxy": 12.2501,
+    "implementation_shortfall_model_source": "estimated",
+    "implementation_shortfall_components": {
+      "override_input_bps": null,
+      "estimated_total_bps": 12.2501,
+      "effective_total_bps": 12.2501,
+      "effective_slippage_bps": 0.0,
+      "market_impact_bps": 10.0,
+      "arrival_bps": 2.0,
+      "tradability_bps": 0.0,
+      "capacity_bps": 0.2501,
+      "arrival_price_policy": "next_open_proxy",
+      "avg_execution_penalty_bps": 12.25,
+      "execution_fill_rate": 0.666667
+    },
+    "tradability_summary": {
+      "tradability_filter": false,
+      "tradable_days": 4,
+      "total_days": 4,
+      "tradable_ratio": 1.0,
+      "tradability_penalty_bps": 0.0,
+      "failed_order_count": 1,
+      "blocked_reason_counts": {
+        "cash_insufficient_after_slippage": 1
+      }
+    },
+    "capacity_summary": {
+      "capacity_participation_rate": null,
+      "adv_ratio_limit": null,
+      "average_volume_20": 2000000.0,
+      "capacity_bucket": null,
+      "estimated_position_pct": 1.0,
+      "estimated_order_notional": 2001.0,
+      "estimated_order_shares": 200.1,
+      "estimated_participation_rate": 0.0001,
+      "effective_participation_rate": 0.0001,
+      "adv_utilization": null,
+      "capacity_penalty_bps": 0.2501,
+      "avg_participation_rate": 0.0001,
+      "max_participation_rate": 0.0001,
+      "avg_adv_utilization": null,
+      "max_adv_utilization": null,
+      "partial_fill_count": 0
+    },
+    "position_assumption": "single_name_full_notional",
+    "market_ruleset": null,
+    "sell_tax_rate": 0.0,
+    "min_trade_lot": 1,
+    "t_plus_one": false,
+    "profit_factor": 0.0,
+    "expectancy": 0.0
+  }
+}

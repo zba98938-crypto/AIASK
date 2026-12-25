@@ -248,7 +248,7 @@ class ConnectorManager:
                     metadata={"tool_count": info.get("tool_count", 0)},
                 ))
         except Exception as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/connector_manager.py:252: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         return results
 
@@ -279,7 +279,7 @@ class ConnectorManager:
                     metadata={"version": plugin.get("version", "")},
                 ))
         except Exception as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/connector_manager.py:282: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         return results
 

@@ -110,6 +110,17 @@ def test_stdio_paginates_without_a_tool_call_then_closes(probe, tmp_path):
     result = _stdio(probe, tmp_path, "ok")
     assert result["server"] == "demo"
     assert result["tools"] == ["first", "second"]
+    assert result["schemas"] == {"first": {"type": "object"}, "second": {"type": "object"}}
+
+
+def test_tool_contract_compares_both_data_aliases_and_rejects_schema_drift(probe):
+    schema = {"quote": {"type": "object", "additionalProperties": False}}
+    contracts = {"akshare-mcp": schema}
+    for name in ("akshare-mcp", "aiask-data-mcp"):
+        probe.check_tool_contract(name, {"quote": dict(reversed(schema["quote"].items()))}, contracts)
+        for observed in ({}, {**schema, "extra": {}}, {"quote": {"type": "object", "additionalProperties": 0}}):
+            with pytest.raises(ValueError, match="tool contract drift"):
+                probe.check_tool_contract(name, observed, contracts)
 
 
 @pytest.mark.parametrize("mode", ["wrong", "error", "loop", "crash", "hang"])

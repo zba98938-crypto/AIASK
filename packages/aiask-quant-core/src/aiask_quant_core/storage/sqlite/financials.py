@@ -40,7 +40,7 @@ class FinancialsMixin:
             if "code" in cols:
                 return "code"
         except Exception as _swallowed:
-            logger.warning("packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/financials.py:40: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         return "stock_code"
 

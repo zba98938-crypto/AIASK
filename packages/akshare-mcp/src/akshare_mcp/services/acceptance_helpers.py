@@ -52,7 +52,7 @@ def _parse_affected_rows(value: Any) -> int:
     try:
         return int(token.split()[-1])
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/acceptance_helpers.py:52: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return 0
 
 
@@ -67,7 +67,7 @@ def _coerce_trade_date(value: Any) -> Optional[date]:
     try:
         return date.fromisoformat(text[:10])
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/acceptance_helpers.py:66: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

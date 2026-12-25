@@ -101,7 +101,7 @@ def _get_stock_fund_flow_from_tushare(code: str) -> dict | None:
             "source": "tushare.moneyflow",
         }
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/fund_flow.py:101: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 def get_stock_fund_flow(
@@ -161,7 +161,7 @@ def get_stock_fund_flow(
                 if db_payload:
                     return _respond(ok(db_payload))
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/fund_flow.py:160: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
         # 0a. tqcenter 主路径：从 tdx_gpjy_daily 读最新一天的资金流字段

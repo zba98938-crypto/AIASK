@@ -194,6 +194,8 @@ def test_verification_reports_a_complete_schema() -> None:
     report = asyncio.run(verify_factory_schema(conn))
 
     assert report["verified"] is True
+    assert report["scope"] == "basic_factory_tables"
+    assert not report["full_audit_performed"]
     assert report["complete"] is True, f"missing: {report['missing_tables']}"
     assert report["fingerprint"].startswith("sha256:")
     assert report["table_count"] >= 45

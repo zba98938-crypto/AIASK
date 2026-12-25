@@ -71,9 +71,6 @@ from _shadow_snapshots import (
     collect_agent_snapshot,
     collect_local_snapshot,
 )
-def _npm_command(command: str, *args: str) -> tuple[str, ...]:
-    exe = "npm.cmd" if os.name == "nt" else "npm"
-    return (exe, command, *args)
 
 
 def __getattr__(name: str) -> Path:
@@ -88,12 +85,12 @@ def __getattr__(name: str) -> Path:
 def regression_commands(py: str = sys.executable) -> list[CommandSpec]:
     return [
         CommandSpec(
-            "pytest_quant_core_trade_prediction",
+            "pytest_strategy_trade_prediction_p0",
             (
                 py,
                 "-m",
                 "pytest",
-                "packages/aiask-quant-core/tests/test_strategy_trade_prediction_p0.py",
+                "packages/strategy-factory/tests/test_strategy_trade_prediction_p0.py",
                 "-q",
             ),
             timeout_seconds=300,
@@ -104,6 +101,7 @@ def regression_commands(py: str = sys.executable) -> list[CommandSpec]:
                 py,
                 "-m",
                 "pytest",
+                "packages/akshare-mcp/tests/test_strategy_llm_contracts.py",
                 "packages/akshare-mcp/tests/test_trade_prediction_verifier_p1_p2.py",
                 "packages/akshare-mcp/tests/test_hit_rate_reporter_matrix_p3_1.py",
                 "-q",
@@ -136,18 +134,6 @@ def regression_commands(py: str = sys.executable) -> list[CommandSpec]:
             ),
             timeout_seconds=300,
         ),
-        CommandSpec(
-            "desktop_typecheck",
-            _npm_command("run", "typecheck"),
-            cwd=REPO_ROOT / "desktop",
-            timeout_seconds=300,
-        ),
-        CommandSpec(
-            "desktop_tests",
-            _npm_command("test", "--", "--run"),
-            cwd=REPO_ROOT / "desktop",
-            timeout_seconds=600,
-        ),
     ]
 
 
@@ -169,11 +155,11 @@ def preflight_commands(py: str = sys.executable, universe_size: int = 300) -> li
 def incubation_command(py: str = sys.executable, *, dry_run: bool) -> CommandSpec:
     command = [
         py,
-        "packages/akshare-mcp/scripts/run_incubation_factory.py",
+        "-m", "strategy_factory.cli.run_incubation_factory",
         "--json",
     ]
     if dry_run:
-        command.insert(2, "--dry-run")
+        command.insert(3, "--dry-run")
     return CommandSpec(
         "incubation_factory_dry_run" if dry_run else "incubation_factory_shadow_write",
         tuple(command),
@@ -215,6 +201,19 @@ def run_command(spec: CommandSpec, env: dict[str, str]) -> dict[str, Any]:
             "success": completed.returncode == 0,
             "stdout": _redact(completed.stdout),
             "stderr": _redact(completed.stderr),
+        }
+    except OSError as exc:
+        return {
+            "name": spec.name,
+            "command": list(spec.command),
+            "cwd": str(spec.cwd),
+            "started_at": started_at,
+            "elapsed_seconds": round(time.monotonic() - started, 3),
+            "returncode": None,
+            "success": False,
+            "error": type(exc).__name__,
+            "stdout": "",
+            "stderr": _redact(str(exc)),
         }
     except subprocess.TimeoutExpired as exc:
         return {
@@ -431,18 +430,18 @@ def cmd_baseline(args: argparse.Namespace) -> int:
     write_json(report_dir / "baseline.json", payload)
     update_manifest(report_dir, baseline=payload)
     print(json.dumps(_baseline_console_summary(payload), ensure_ascii=False, indent=2))
-    failed_batches = [
-        name
-        for name, result in results.items()
-        if isinstance(result, dict) and result.get("success") is False
-    ]
-    return 1 if failed_batches and not args.allow_failures else 0
+    return 1 if _failed_batches(payload) and not args.allow_failures else 0
+
+
+def _failed_batches(payload: dict[str, Any]) -> list[str]:
+    return [name for name, result in payload.get("commands", {}).items() if not result.get("success")]
 
 
 def _baseline_console_summary(payload: dict[str, Any]) -> dict[str, Any]:
     local = ((payload.get("snapshot") or {}).get("local") or {})
     return {
-        "status": "completed",
+        "status": "failed" if _failed_batches(payload) else "completed",
+        "failed_batches": _failed_batches(payload),
         "schema_status": (payload.get("schema") or {}).get("status"),
         "sample_n": local.get("sample_n"),
         "pending_count": local.get("pending_count"),
@@ -513,14 +512,9 @@ def cmd_daily(args: argparse.Namespace) -> int:
     manifest["updated_at"] = utc_now()
     save_manifest(report_dir, manifest)
     print(json.dumps(_daily_console_summary(payload), ensure_ascii=False, indent=2))
-    failed = [
-        name
-        for name, result in command_results.items()
-        if isinstance(result, dict) and result.get("success") is False
-    ]
     if alerts and not args.allow_alerts:
         return 1
-    return 1 if failed and not args.allow_failures else 0
+    return 1 if _failed_batches(payload) and not args.allow_failures else 0
 
 
 def evaluate_snapshot_alerts(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
@@ -568,7 +562,8 @@ def evaluate_snapshot_alerts(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
 def _daily_console_summary(payload: dict[str, Any]) -> dict[str, Any]:
     local = (((payload.get("snapshot") or {}).get("local") or {}))
     return {
-        "status": "completed",
+        "status": "failed" if _failed_batches(payload) else "completed",
+        "failed_batches": _failed_batches(payload),
         "label": payload.get("label"),
         "toggles_enabled": payload.get("toggles_enabled"),
         "sample_n": local.get("sample_n"),

@@ -14,6 +14,26 @@ from akshare_mcp import data_source, date_utils
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 
 
+def test_tqcenter_initialization_uses_only_selected_sdk_without_polluting_path(tmp_path, monkeypatch):
+    from akshare_mcp.data_source.tdx_tqcenter import _core
+
+    original = list(sys.path)
+    monkeypatch.setenv("TDX_PYPLUGINS_PATH", str(tmp_path))
+    monkeypatch.setenv("TDX_TQCENTER_REQUIRED", "1")
+    monkeypatch.setitem(sys.modules, "tqcenter", SimpleNamespace(tq=None))
+    monkeypatch.setattr(_core, "_tq", None)
+    monkeypatch.setattr(_core, "_tq_initialized", False)
+    with pytest.raises(FileNotFoundError):
+        _core.get_tq()
+    assert sys.path == original
+    _core.reset_tq()
+    sdk = tmp_path / "tqcenter.py"
+    sdk.write_text("class TQ:\n    def initialize(self, source): self.source = source\ntq = TQ()\n")
+    assert _core.get_tq().source == str(sdk)
+    assert sys.modules["tqcenter"].tq is None
+    assert sys.path == original
+
+
 @pytest.fixture
 def provider(tmp_path, monkeypatch):
     import pandas as pd
@@ -72,7 +92,7 @@ def test_sync_and_report_clients_share_the_explicit_configuration(provider, monk
     scripts = SCRIPTS.parents[2] / "scripts"
     monkeypatch.syspath_prepend(str(scripts))
     with patch.dict(os.environ):
-        sync = runpy.run_path(str(scripts / "_db_sync_common.py"))
+        sync = runpy.run_path(str(scripts / "data/sync/_db_sync_common.py"))
         assert sync["pro"] is api
     for name in ("scan_tushare_permissions", "scan_tushare_proxy_support"):
         fn = runpy.run_path(str(SCRIPTS / f"{name}.py"))["init_pro"]

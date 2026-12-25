@@ -160,7 +160,7 @@ def _try_tushare_macro(indicator: str, limit: int) -> Optional[tuple[dict[str, A
             return {"indicator": indicator, "records": records}, "tushare_pro.shibor"
 
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/macro.py:158: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     return None
 
@@ -550,7 +550,7 @@ def _try_akshare_macro(indicator: str, limit: int = 120) -> Optional[dict]:
         if isinstance(result, dict) and result.get("success"):
             return result
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/macro.py:547: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     return None
 

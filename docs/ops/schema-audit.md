@@ -9,7 +9,7 @@ PY=/opt/miniconda3/envs/aiask/bin/python
 AIASK_LOAD_PROJECT_ENV=0 AIASK_AGENT_LOAD_PROJECT_ENV=0 "$PY" -B scripts/ops/maintenance/db_init.py
 ```
 
-- [主入口](../../scripts/ops/maintenance/db_init.py)先注册工厂结构，再初始化行情与工厂共享库、独立任务板；旧命令 `scripts/db_init.py` 转发到它。默认文件分别是 `akshare_mcp.sqlite3` 与 `strategy_factory_task_board.sqlite3`。使用主入口打印的实际路径核对。
+- [主入口](../../scripts/ops/maintenance/db_init.py)先注册工厂结构，再初始化行情与工厂共享库、独立任务板，主库初始化后按完整清单审计。默认文件分别是 `akshare_mcp.sqlite3` 与 `strategy_factory_task_board.sqlite3`。使用主入口打印的实际路径核对。
 - 主库先执行 [app_core 001–005](../../packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/app_core_migrations/)，再装配市场、已注册的[工厂结构](../../packages/strategy-factory/src/strategy_factory/infrastructure/schema/)、信号元数据回填和向量结构。旧 AKShare 资源路径指向同一组 SQL。初始配置、角色、索引元数据与迁移台账不代表业务历史。
 - Agent 会话、行动意图与量化研究由各自存储首次使用时初始化，对应 `state.sqlite3`、`action_intents.sqlite3`、`quant_research.sqlite3`，不由市场初始化脚本建库。
 - 仅验证空库能力时，运行 `"$PY" -B scripts/testing/scenarios/probe_real_adapter_init.py`。它使用一次性数据库，关闭后清理，不会填充选定的行情库。完整迁移、失败回滚和重复初始化回归见[测试索引](../../scripts/testing/README.md)。
@@ -24,6 +24,8 @@ PY=/opt/miniconda3/envs/aiask/bin/python
 ```
 
 命令以只读 URI 和单个读事务打开现有文件。退出码 0 表示已知版本及必需对象匹配，1 表示存在阻断原因。它不创建库、不更新台账、不回填数据。缺失、未验证或被修改的版本需要离线检查。不要手工刷新 checksum 来清除告警。
+
+程序内使用 `strategy_factory.api.runtime.audit_full_schema(path)`，与上述命令共用同一个实现。`verify_factory_schema(conn)` 的 `scope=basic_factory_tables` 与 `complete` 只说明基础表探测，不验证所有工厂表、索引、定义或迁移。影子验证的表列预检也不能代替完整性验收。
 
 | 返回字段 | 含义 |
 |---|---|

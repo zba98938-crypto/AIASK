@@ -51,7 +51,7 @@ def _extract_closes_with_dates(klines):
         try:
             close_v = float(close)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/_performance_manager_support.py:51: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
 
         dt = (

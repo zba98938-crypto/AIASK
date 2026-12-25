@@ -177,7 +177,7 @@ def _safe_optional_float(value: Any) -> float | None:
     try:
         return float(value)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/services/readiness_service.py:212: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -187,7 +187,7 @@ def _safe_optional_int(value: Any) -> int | None:
     try:
         return int(value)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/services/readiness_service.py:221: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

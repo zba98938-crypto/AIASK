@@ -24,6 +24,9 @@ async def main() -> None:
     _ensure_src_path()
     from akshare_mcp.storage import close_db, get_db
 
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     db = get_db()
     await db.initialize()
     async with db.acquire() as conn:

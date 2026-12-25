@@ -16,11 +16,13 @@ _aiask_setup_exports() {
 import os, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-from _integration_paths import aiask_root, managed_runtime_environment, runtime_temp_dir, shell_runtime_path
+from _integration_paths import aiask_root, checkout_sources, managed_runtime_environment, runtime_temp_dir, shell_runtime_path
 env = managed_runtime_environment()
 env["AIASK_PROJECT_ROOT"] = str(aiask_root())
 checkout = Path(sys.argv[1]).parent
-env["PYTHONPATH"] = os.pathsep.join(str(p) for p in sorted(checkout.glob("packages/*/src")) if p.is_dir())
+if aiask_root() != checkout and checkout_sources(aiask_root()):
+    raise ValueError("AIASK_PROJECT_ROOT selects a different source checkout")
+env["PYTHONPATH"] = os.pathsep.join(checkout_sources(checkout))
 if any("\n" in value or "\r" in value for value in env.values()):
     raise ValueError("AIASK project paths must not contain line breaks")
 for path in sys.argv[2:]:

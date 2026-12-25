@@ -26,10 +26,11 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from _integration_paths import aiask_root, default_sqlite_path, project_path, runtime_path
+from _integration_paths import inject_source_paths, aiask_root, default_sqlite_path, project_path, runtime_path
 from diagnostics._readonly import open_readonly  # noqa: E402
 
 ROOT = aiask_root()
+inject_source_paths(Path(__file__).resolve().parents[4])
 LOG_DIR = runtime_path("logs", "dev_v1_ops")
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 LOG_FILE = project_path(LOG_DIR / "_gray_phase1.log")
@@ -87,7 +88,7 @@ print(f"[gray] 由于上一次 cycle 9 分钟仍在 LLM 阶段,本次设 max=12 
 start = time.monotonic()
 with open(LOG_FILE, "wb") as fout, open(ERR_FILE, "wb") as ferr:
     proc = subprocess.Popen(
-        [sys.executable, "-X", "utf8", "-u", "run_strategy_factory.py", "--once"],
+        [sys.executable, "-X", "utf8", "-u", "-m", "strategy_factory.cli.run_strategy_factory", "--once"],
         cwd=str(ROOT),
         env=env,
         stdout=fout,
@@ -161,7 +162,7 @@ with open_readonly(DB) as con:
             if not isinstance(sm, dict):
                 raise ValueError("expected JSON object in quality report")
         except Exception as _swallowed:
-            logger.warning("scripts/legacy/dev_v1_ops/gray/_gray_phase1_runner.py:173: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
         lane = sm.get("submission_lane")
         grade = sm.get("validation_grade")

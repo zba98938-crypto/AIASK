@@ -39,7 +39,7 @@ def _is_placeholder_summary(block: dict) -> bool:
             and not str(leader_name or '').strip()
         )
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/block_helpers.py:43: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return False
 
 

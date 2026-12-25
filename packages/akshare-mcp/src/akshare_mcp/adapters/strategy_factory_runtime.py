@@ -75,7 +75,7 @@ def _strategy_autonomy_service_runtime() -> Any:
     try:
         setattr(autonomy_service, "requires_repository_task_persistence", True)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/adapters/strategy_factory_runtime.py:73: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     return autonomy_service
 
@@ -140,7 +140,7 @@ def build_strategy_factory_providers():
     from ..services.signal_tracker import get_signal_tracker
     from .signal_tracker import AKShareSignalTrackerProvider
     from ..services.strategy_dsl import compile_strategy_blueprint
-    from ..services.strategy_llm_provider import get_strategy_llm_provider
+    from ..services.strategy_llm import get_strategy_llm_provider
     from ..services.incubation import get_strategy_incubation_service
     from ..services.incubation_pipeline import get_strategy_incubation_pipeline_service
     from ..services.strategy_lifecycle_shared import build_closure_review
@@ -205,10 +205,13 @@ def build_strategy_factory_providers():
 
 def configure_strategy_factory_runtime_services() -> None:
     """Compatibility entry for hosts that still populate the public registry."""
+    from aiask_quant_core.storage.runtime_hooks import stage_storage_runtime_hooks
     from strategy_factory.api.runtime import configure_runtime_services
 
-    configure_akshare_storage_runtime_hooks()
-    configure_runtime_services(**build_strategy_factory_providers().as_kwargs())
+    with stage_storage_runtime_hooks():
+        providers = build_strategy_factory_providers()
+        configure_akshare_storage_runtime_hooks()
+        configure_runtime_services(**providers.as_kwargs())
 
 
 def build_strategy_factory_runtime_adapters(db: Any | None = None) -> Any:

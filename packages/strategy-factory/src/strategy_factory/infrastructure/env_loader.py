@@ -131,7 +131,7 @@ def load_strategy_llm_env(*, explicit_path: str | None = None) -> Path | None:
         try:
             values = _parse_env_lines(env_path.read_text(encoding="utf-8", errors="replace"))
         except OSError as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/infrastructure/env_loader.py:105: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
         for key, value in values.items():
             if not _is_llm_env_key(key):

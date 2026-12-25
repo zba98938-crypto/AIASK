@@ -8,7 +8,7 @@ from typing import Any
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _db_sync_common import (
     pro,
     tdx_local,
@@ -42,7 +42,7 @@ async def sync_stocks_tdx() -> dict[str, Any]:
             )
             n += 1
         except Exception as _swallowed:
-            logger.warning("scripts/data/sync/_db_sync_tasks.py:45: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
     conn.commit()
     conn.close()
@@ -67,7 +67,7 @@ async def sync_calendar_tdx() -> dict[str, Any]:
             )
             n += 1
         except Exception as _swallowed:
-            logger.warning("scripts/data/sync/_db_sync_tasks.py:69: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
     conn.commit()
     conn.close()
@@ -449,7 +449,7 @@ async def sync_stock_fund_flow(db, codes: list[str]) -> dict[str, Any]:
                         )
                         count += 1
             except Exception as _swallowed:
-                logger.warning("scripts/data/sync/_db_sync_tasks.py:450: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
             await asyncio.sleep(0.35)
 
@@ -493,7 +493,7 @@ async def sync_dragon_tiger(db) -> dict[str, Any]:
                         )
                         count += 1
             except Exception as _swallowed:
-                logger.warning("scripts/data/sync/_db_sync_tasks.py:493: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
             await asyncio.sleep(0.5)
 
@@ -568,7 +568,7 @@ async def sync_margin_detail(db, codes: list[str]) -> dict[str, Any]:
                         )
                         count += 1
             except Exception as _swallowed:
-                logger.warning("scripts/data/sync/_db_sync_tasks.py:567: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
             await asyncio.sleep(0.4)
 

@@ -307,7 +307,7 @@ def main() -> None:
         try:
             request = json.loads(line)
         except json.JSONDecodeError as _swallowed:
-            logger.warning("packages/finance-mcp-servers/src/aiask_finance_mcp/eastmoney/server.py:255: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
         response = _handle_jsonrpc(request)
         if response is not None:

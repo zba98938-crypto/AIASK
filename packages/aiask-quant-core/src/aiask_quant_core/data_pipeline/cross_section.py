@@ -15,7 +15,7 @@ def _clean(values: Iterable[float]) -> list[float]:
         try:
             numeric = float(value)
         except (TypeError, ValueError) as _swallowed:
-            logger.warning("packages/aiask-quant-core/src/aiask_quant_core/data_pipeline/cross_section.py:15: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
         if np.isfinite(numeric):
             result.append(numeric)

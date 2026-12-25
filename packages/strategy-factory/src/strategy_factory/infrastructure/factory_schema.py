@@ -16,7 +16,9 @@ Ownership is now both nominal and physical:
 
 from __future__ import annotations
 
+import json
 import logging
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -93,11 +95,24 @@ def factory_domain_tables() -> tuple[str, ...]:
     return tuple(sorted(FACTORY_TABLE_NAMES))
 
 
-async def verify_factory_schema(conn: Any) -> dict[str, Any]:
-    """Report whether the live schema matches what this package claims to own.
+def audit_full_schema(database: Path | str) -> dict[str, Any]:
+    """Strict read-only acceptance: all owners, shipped object definitions and migration ledger."""
+    from aiask_quant_core.storage.sqlite.schema_audit import audit_database
 
-    Never raises on mismatch: a caller decides whether a difference is a
-    legitimate migration or a regression.
+    try:
+        expected = json.loads(Path(__file__).with_name("factory.v1.json").read_bytes())
+        if not isinstance(expected, dict) or not expected:
+            raise ValueError("invalid factory manifest")
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "blocking_reasons": ["factory_manifest_unavailable"], "detail": str(exc)}
+    return audit_database(database, factory=expected)
+
+
+async def verify_factory_schema(conn: Any) -> dict[str, Any]:
+    """Basic named-table probe and column fingerprint for an open connection.
+
+    The historical 'complete' field only covers this probe. It cannot establish
+    index, object definition or migration integrity. Use audit_full_schema for that.
     """
     try:
         from aiask_quant_core.storage.sqlite.factory_schema_fingerprint import (
@@ -112,6 +127,8 @@ async def verify_factory_schema(conn: Any) -> dict[str, Any]:
     missing = missing_expected_tables(schema)
     return {
         "verified": True,
+        "scope": "basic_factory_tables",
+        "full_audit_performed": False,
         "namespace": FACTORY_SCHEMA_NAMESPACE,
         "table_count": len(schema),
         "missing_tables": missing,
@@ -124,6 +141,7 @@ __all__ = [
     "FACTORY_SCHEMA_MIGRATION_KEY",
     "FACTORY_SCHEMA_NAMESPACE",
     "FACTORY_SCHEMA_SOURCE",
+    "audit_full_schema",
     "factory_domain_tables",
     "init_factory_schema",
     "register_factory_schema",

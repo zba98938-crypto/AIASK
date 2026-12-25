@@ -86,7 +86,7 @@ class _ReadsMixin:
         try:
             return len(json.dumps(value or {}, ensure_ascii=False, default=str).encode("utf-8"))
         except Exception as _swallowed:
-            logger.warning("strategy_factory/infrastructure/storage/strategy_ai_repos/reads.py:95: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return 0
 
     @classmethod

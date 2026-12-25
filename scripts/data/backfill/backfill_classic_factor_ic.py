@@ -37,6 +37,9 @@ async def main():
     load_mcp_env()
     from akshare_mcp.storage.sqlite import get_db
 
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     db = get_db()
     await db.initialize()
 
@@ -83,7 +86,7 @@ async def main():
                     )
                     inserted += 1
                 except Exception as _swallowed:
-                    logger.warning("scripts/data/backfill/backfill_classic_factor_ic.py:85: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass  # Duplicate, skip
 
             total_inserted += inserted

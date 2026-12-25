@@ -2,32 +2,14 @@ from __future__ import annotations
 
 import inspect
 from pathlib import Path
-import sys
 from typing import Any
 import logging
 
 logger = logging.getLogger(__name__)
 
 
-def _ensure_monorepo_package_path(package_name: str) -> None:
-    if package_name != "strategy_factory":
-        return
-    current = Path(__file__).resolve()
-    candidate = current.parents[3] / "strategy-factory" / "src"
-    if candidate.exists():
-        candidate_str = str(candidate)
-        if candidate_str not in sys.path:
-            sys.path.insert(0, candidate_str)
-
-
 def _load_mcp_and_helpers():
-    try:
-        from akshare_mcp.server import mcp
-    except ModuleNotFoundError as exc:
-        if exc.name != "strategy_factory":
-            raise
-        _ensure_monorepo_package_path(exc.name)
-        from akshare_mcp.server import mcp
+    from akshare_mcp.server import mcp
     from akshare_mcp.tools.search import _infer_tool_category, _iter_registered_tools
 
     return mcp, _iter_registered_tools, _infer_tool_category
@@ -37,7 +19,7 @@ def _safe_source_path(obj: Any) -> str | None:
     try:
         path = inspect.getsourcefile(obj) or inspect.getfile(obj)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tool_registry.py:37: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     return str(Path(path).resolve()) if path else None
 
@@ -46,7 +28,7 @@ def _safe_signature(obj: Any) -> str | None:
     try:
         return str(inspect.signature(obj))
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tool_registry.py:45: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

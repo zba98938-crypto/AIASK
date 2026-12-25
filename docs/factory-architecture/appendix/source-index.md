@@ -95,7 +95,7 @@
 | `packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/hit_rate_reporter.py` | hit-rate report |
 | `packages/akshare-mcp/src/akshare_mcp/services/incubation_factory/feedback_writer.py` | feedback 写回 |
 | `packages/akshare-mcp/src/akshare_mcp/services/incubation_pipeline.py` | pipeline stage、candidate/graduation/promoted 逻辑 |
-| `packages/akshare-mcp/src/akshare_mcp/services/incubation.py` | incubation service facade |
+| `packages/akshare-mcp/src/akshare_mcp/services/incubation/__init__.py` | incubation service facade |
 | `packages/akshare-mcp/src/akshare_mcp/services/incubation_parts/runtime.py` | `process_strategies`、settlement、metrics |
 | `packages/akshare-mcp/src/akshare_mcp/services/incubation_parts/context.py` | order sync、settlement context |
 

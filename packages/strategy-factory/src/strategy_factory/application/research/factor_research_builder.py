@@ -174,7 +174,7 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
                     all_zero = False
                     break
             except (TypeError, ValueError) as _swallowed:
-                logger.warning("packages/strategy-factory/src/strategy_factory/application/research/factor_research_builder.py:160: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
         unknown_oos = (
             not bool(labels.get("oos_pass"))
@@ -203,7 +203,7 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
                 if float(current_ic) < 0.0:
                     return False
             except (TypeError, ValueError) as _swallowed:
-                logger.warning("packages/strategy-factory/src/strategy_factory/application/research/factor_research_builder.py:188: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
         if quality_status == "quarantine":
             return False

@@ -43,7 +43,7 @@ def _to_float(value: Any) -> Optional[float]:
             return None
         result = float(value)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/instrument_profile_measurement.py:43: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if math.isnan(result) or math.isinf(result):
         return None

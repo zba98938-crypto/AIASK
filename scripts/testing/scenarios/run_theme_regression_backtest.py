@@ -31,6 +31,9 @@ for pkg_src in [ROOT / "packages" / "akshare-mcp" / "src", ROOT / "packages" / "
 async def main():
     from akshare_mcp.storage.sqlite import get_db
 
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     db = get_db()
     await db.initialize()
 
@@ -83,7 +86,7 @@ async def main():
                 try:
                     industry_tags = json.loads(raw_tags)
                 except Exception as _swallowed:
-                    logger.warning("scripts/testing/scenarios/run_theme_regression_backtest.py:84: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
 
             if not industry_tags:

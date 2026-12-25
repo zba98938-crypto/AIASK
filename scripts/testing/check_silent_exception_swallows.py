@@ -122,7 +122,7 @@ def scan(root: Path) -> list[dict]:
         try:
             tree = ast.parse(path.read_text(encoding="utf-8-sig", errors="ignore"))
         except SyntaxError as _swallowed:
-            logger.warning("scripts/testing/check_silent_exception_swallows.py:91: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
         for node in ast.walk(tree):
             if not isinstance(node, ast.ExceptHandler):

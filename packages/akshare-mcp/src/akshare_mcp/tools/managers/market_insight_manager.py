@@ -27,7 +27,7 @@ def _rounded_or_none(val, digits=2):
     try:
         return round(float(val), digits)
     except (ValueError, TypeError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/market_insight_manager.py:30: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

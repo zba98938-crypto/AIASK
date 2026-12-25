@@ -44,11 +44,13 @@ test "$("$PY" -B scripts/dependencies/profiles.py target)" = "$C"
 "$PY" -B scripts/dependencies/profiles.py check --installed
 ```
 
-生产安装可省略 `-r requirements/test.in`。最后一条 `check --installed` 会核对八个本地包和全部构建、运行及测试版本，仅用于完整验证环境。普通 `check` 在离线状态下检查本地包关系、直接依赖导出、AKShare 版本、平台约束和摘要。兼容入口 [check_dependency_consistency.py](../../packages/akshare-mcp/scripts/check_dependency_consistency.py) 调用同一个检查器。
+生产安装可省略 `-r requirements/test.in`。最后一条 `check --installed` 会核对八个本地包和全部构建、运行及测试版本，仅用于完整验证环境。普通 `check` 在离线状态下检查本地包关系、直接依赖导出、AKShare 版本、平台约束和摘要。
 
-[持续集成](../../.github/workflows/tests.yml) 在两种 Linux Python 版本上安装全部八个包，先检查已安装版本和依赖一致性，再分别运行根回归和八个包的独立回归。根任务额外检查脚本清单、全仓收集与两种导入顺序。约束文件记录允许安装的确切版本，文件头的 SHA-256 覆盖目标、输入和版本清单。发布时还需校验 wheel 文件自身的 SHA-256。
+[持续集成](../../.github/workflows/tests.yml) 在两种 Linux Python 版本上安装全部八个包，先检查已安装版本和依赖一致性，再分别运行根回归和八个包的独立回归。根任务还构建当前代码图，校验金融技能和安装态 CLI、MCP 契约，再检查脚本清单、[源码结构](../development/structure-checks.md)、全仓收集与两种导入顺序。约束文件记录允许安装的确切版本，文件头的 SHA-256 覆盖目标、输入和版本清单。发布时还需校验 wheel 文件自身的 SHA-256。
 
 ## 维护与复核
+
+分发版升级时，AKShare、金融 MCP 服务和技能包的版本常量必须与各自的发行版本一致。依赖检查直接解析声明，无需加载这些服务。HTTP 接口版本、MCP 传输协议和各技能的协议版本单独维护。复核安装结果见[离线验收](../development/refactor-acceptance.md)。
 
 维护命令需要 `packaging`，已包含在构建配置中。默认检查和导出均可离线运行。只有显式执行 `resolve` 才调用 `uv pip compile`。该步骤按平台分别访问软件包索引，某些源码包可能调用构建后端。解析使用项目内的临时目录和缓存，禁用 Python 自动下载。
 

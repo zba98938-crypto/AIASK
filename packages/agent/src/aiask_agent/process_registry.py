@@ -252,7 +252,7 @@ class ProcessRegistry:
         try:
             pid = int(metadata.get("pid") or 0)
         except (TypeError, ValueError) as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/process_registry.py:249: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
         return pid if pid > 0 else None
 
@@ -275,13 +275,13 @@ class ProcessRegistry:
                 finally:
                     kernel32.CloseHandle(handle)
             except Exception as _swallowed:
-                logger.warning("packages/agent/src/aiask_agent/process_registry.py:271: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return False
         try:
             os.kill(pid, 0)
             return True
         except ProcessLookupError as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/process_registry.py:276: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return False
         except PermissionError:
             return True
@@ -296,14 +296,14 @@ class ProcessRegistry:
         try:
             path = Path(cwd).expanduser().resolve()
         except OSError as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/process_registry.py:290: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return False
         for root in roots:
             try:
                 path.relative_to(root.expanduser().resolve())
                 return True
             except ValueError as _swallowed:
-                logger.warning("packages/agent/src/aiask_agent/process_registry.py:296: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
         return False
 
@@ -317,7 +317,7 @@ class ProcessRegistry:
                 try:
                     fh.seek(max(0, path.stat().st_size - limit))
                 except OSError as _swallowed:
-                    logger.warning("packages/agent/src/aiask_agent/process_registry.py:309: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
             raw = fh.read(limit)
         return raw.decode("utf-8", errors="replace")

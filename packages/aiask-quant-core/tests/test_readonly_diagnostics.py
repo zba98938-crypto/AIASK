@@ -24,7 +24,7 @@ def _load_module(path):
 
 
 def test_install_diagnostic_tracks_selected_stores_without_creating_them(tmp_path, monkeypatch):
-    script = _load_module(ROOT / "scripts/check_local_install.py")
+    script = _load_module(ROOT / "scripts/diagnostics/check_local_install.py")
     monkeypatch.setenv("AIASK_RUNTIME_HOME", str(tmp_path))
     for name in ("AIASK_SQLITE_PATH", "AKSHARE_MCP_SQLITE_PATH", "STRATEGY_FACTORY_TASK_BOARD_PATH"):
         monkeypatch.delenv(name, raising=False)
@@ -65,13 +65,13 @@ def test_read_only_connection_refuses_writes_and_closes_on_error(tmp_path, monke
     assert path.read_bytes() == before
 
 
-@pytest.mark.parametrize("directory", ["scripts/diagnostics", "tools"])
+@pytest.mark.parametrize("explicit_path", [False, True])
 @pytest.mark.parametrize("command", ["monitor_position_aging", "monitor_signal_alignment"])
-def test_diagnostic_commands_run_from_another_directory(tmp_path, directory, command):
+def test_diagnostic_commands_run_from_another_directory(tmp_path, explicit_path, command):
     path = tmp_path / ("行情 #?.sqlite3" if os.name != "nt" else "行情 #.sqlite3")
     env = {**os.environ, "AIASK_SQLITE_PATH": str(path)}
     env.pop("PYTHONPATH", None)
-    script = ROOT / directory / f"{command}.py"
+    script = ROOT / "scripts/monitoring" / f"{command}.py"
 
     def run(*args):
         return subprocess.run(
@@ -99,7 +99,10 @@ def test_diagnostic_commands_run_from_another_directory(tmp_path, directory, com
             INSERT INTO strategy_signals VALUES ('a',-1,date('now','-2 days'));
         """)
     before = path.read_bytes()
-    result = run(str(path)) if directory == "tools" else run()
+    if explicit_path:
+        env["AIASK_SQLITE_PATH"] = str(tmp_path / "unused.sqlite3")
+    result = run(str(path)) if explicit_path else run()
+    env["AIASK_SQLITE_PATH"] = str(path)
     assert result.returncode == 0, result.stderr
     assert path.read_bytes() == before
     if command == "monitor_position_aging":
@@ -119,6 +122,20 @@ def test_diagnostic_commands_run_from_another_directory(tmp_path, directory, com
         assert "100.0%" not in empty.stdout
 
 
+def test_entrypoint_inventory_blocks_resurrection_and_missing_modules(tmp_path):
+    check = _load_module(ROOT / "scripts/diagnostics/check_script_inventory.py").check_migration
+    table = tmp_path / "docs/ops/entrypoint-migration.md"
+    table.parent.mkdir(parents=True)
+    table.write_text("| `old.py` | `-m example.cli` |", encoding="utf-8")
+    assert len(check(tmp_path)) == 1
+    target = tmp_path / "packages/example/src/example/cli.py"
+    target.parent.mkdir(parents=True)
+    target.touch()
+    assert check(tmp_path) == []
+    (tmp_path / "old.py").touch()
+    assert len(check(tmp_path)) == 1
+
+
 def test_launchd_render_is_explicit_and_does_not_install(tmp_path):
     directory = ROOT / "deploy" / "launchd"
     module = _load_module(directory / "render.py")
@@ -131,7 +148,14 @@ def test_launchd_render_is_explicit_and_does_not_install(tmp_path):
         config = plistlib.loads(path.read_bytes())
         assert config["EnvironmentVariables"]["AIASK_RUNTIME_HOME"] == str(runtime)
         assert config["ProgramArguments"][0] == sys.executable
-        assert Path(config["ProgramArguments"][2]).is_file()
+        args = config["ProgramArguments"]
+        if path.name == "com.aiask.factories.plist":
+            assert args[2:4] == ["-m", "strategy_factory.cli.supervisor"]
+            sources = config["EnvironmentVariables"]["PYTHONPATH"].split(os.pathsep)
+            assert str(ROOT / "packages/strategy-factory/src") in sources
+            assert all(Path(p).resolve().is_relative_to(ROOT) for p in sources)
+        else:
+            assert Path(args[2]).is_file()
         assert Path(config["StandardErrorPath"]).is_relative_to(runtime)
         assert config["WorkingDirectory"] == str(ROOT)
         assert not config["RunAtLoad"]

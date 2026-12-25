@@ -359,7 +359,7 @@ def json_size_bytes(value: Any) -> int:
         normalized = {} if value is None else value
         return len(json.dumps(normalized, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8"))
     except Exception as _swallowed:
-        logger.warning("packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/strategy_factory_json_budget.py:359: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return 0
 
 

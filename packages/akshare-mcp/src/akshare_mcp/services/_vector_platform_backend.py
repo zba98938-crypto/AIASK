@@ -30,21 +30,21 @@ class _StrategyVectorPlatformBackendMixin:
                 try:
                     return str(client_state() or '').strip().lower() == 'closed'
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/services/_vector_platform_backend.py:33: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     return False
             client_state = getattr(service, '_client_state', None)
             if callable(client_state):
                 try:
                     return str(client_state() or '').strip().lower() == 'closed'
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/services/_vector_platform_backend.py:39: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     return False
             is_closed = getattr(service, 'is_closed', None)
             if callable(is_closed):
                 try:
                     return bool(is_closed())
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/services/_vector_platform_backend.py:45: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     return False
             return False
 
@@ -125,7 +125,7 @@ class _StrategyVectorPlatformBackendMixin:
                         if fallback in {'sqlite_python', 'index', 'python'}:
                             return fallback
                     except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/_vector_platform_backend.py:125: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         pass
                 return str(getattr(self.engine, 'backend', 'index') or 'index')
             if requested in {'sqlite_python', 'index', 'python'}:

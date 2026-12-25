@@ -1,16 +1,46 @@
 import argparse
+from hashlib import sha256
 import json
+import logging
+import re
 import shutil
 import sys
 import tomllib
 from pathlib import Path
 from typing import Any
-import logging
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from _integration_paths import project_path
+from _integration_paths import inject_source_paths, project_directory, project_path
+from code_graph._outputs import output_directory
+
+inject_source_paths(Path(__file__).resolve().parents[2])
+from aiask_quant_core.checkout import git_output
 
 logger = logging.getLogger(__name__)
+
+
+def package_sources(workspace: Path) -> dict[str, str]:
+    """Read the *selected checkout's* ordered package list, never the launcher's."""
+    manifest = workspace / "pyproject.toml"
+    if not manifest.is_file():
+        return {}  # A manually supplied graph may be from an unversioned fixture.
+    if manifest.is_symlink():
+        raise ValueError("Linked package manifest")
+    config = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    order = config.get("tool", {}).get("hermes-aiask", {}).get("package_order", [])
+    sources: dict[str, str] = {}
+    for package in order:
+        if not re.fullmatch(r"packages/[a-zA-Z0-9][a-zA-Z0-9_-]*", package):
+            raise ValueError(f"Invalid package path: {package}")
+        name = Path(package).name
+        if name in {"core", "cli", "docs", "tests"} or name in sources:
+            raise ValueError(f"Reserved or duplicate package: {name}")
+        for child in ("pyproject.toml", "src"):
+            path = workspace / package / child
+            if path.resolve() != path:
+                raise ValueError(f"Linked package source: {path}")
+        sources[name] = f"{package}/src/"
+    return sources
 
 
 def _include_paths(workspace: Path) -> list[str]:
@@ -18,20 +48,15 @@ def _include_paths(workspace: Path) -> list[str]:
     paths = [
         "CLAUDE.md", "README.md", "Makefile", "pyproject.toml", "pytest.ini", "conftest.py",
         "scripts", "tools", "deploy", "docs/README.md", "docs/architecture", "docs/ops",
-        "docs/specs", "docs/factory-architecture", "docs/superpowers/plans",
+        "docs/development", "docs/research",
     ]
+    paths = [item for item in paths if (workspace / item).exists()]
     paths.extend(p.name for p in sorted(workspace.glob("*.sh")))
-    manifest = workspace / "pyproject.toml"
-    if manifest.is_file():
-        config = tomllib.loads(manifest.read_text(encoding="utf-8"))
-        for package in config.get("tool", {}).get("hermes-aiask", {}).get("package_order", []):
-            if Path(package).parent != Path("packages") or Path(package).name == "..":
-                raise ValueError(f"Invalid package path: {package}")
-            base = workspace / package
-            paths.extend(f"{package}/{item}" for item in ("pyproject.toml", "src", "tests"))
-            if (base / "scripts").is_dir():
-                paths.append(f"{package}/scripts")
-            paths.extend(p.relative_to(workspace).as_posix() for p in sorted(base.glob("*.py")))
+    for prefix in package_sources(workspace).values():
+        package = prefix.removesuffix("/src/")
+        base = workspace / package
+        paths.extend(f"{package}/{item}" for item in ("pyproject.toml", "src", "tests", "scripts") if (base / item).exists())
+        paths.extend(p.relative_to(workspace).as_posix() for p in sorted(base.glob("*.py")))
     return paths
 
 
@@ -102,28 +127,28 @@ def _relative(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
-def _is_inside(path: Path, parent: Path) -> bool:
-    try:
-        path.relative_to(parent)
-    except ValueError as _swallowed:
-        logger.warning("scripts/code_graph/build_aiask_graphify_corpus.py:103: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-        return False
-    return True
-
-
 def _assert_safe_clean_target(target: Path, workspace: Path) -> None:
     resolved = target.resolve()
-    workspace = workspace.resolve()
-    if resolved == workspace or resolved == workspace.parent or resolved == Path.home():
-        raise ValueError(f"Refusing to clean unsafe output directory: {resolved}")
-    if _is_inside(resolved, workspace):
-        rel = resolved.relative_to(workspace)
-        marker = resolved / "CORPUS_MANIFEST.json"
-        if (len(rel.parts) < 2 or rel.parts[0] != "reports" or not marker.is_file()
-                or marker.is_symlink() or json.loads(marker.read_text(encoding="utf-8")).get("corpus") != str(resolved)):
-            raise ValueError(f"Refusing to clean an unmanaged corpus: {resolved}")
-        return
-    raise ValueError(f"Refusing to clean output outside workspace reports: {resolved}")
+    marker = resolved / "CORPUS_MANIFEST.json"
+    scratch = project_directory() / ".aiask-local/evidence/code-graph/scratch"
+    if (scratch not in resolved.parents or workspace.is_relative_to(resolved)
+            or not marker.is_file() or marker.is_symlink()):
+        raise ValueError(f"Refusing to clean an unmanaged corpus: {resolved}")
+    data = json.loads(marker.read_text(encoding="utf-8"))
+    if data.get("corpus") != str(resolved) or data.get("workspace") != str(workspace):
+        raise ValueError(f"Corpus belongs to another workspace: {resolved}")
+    expected = {row["path"]: row["sha256"] for row in data["copied"]}
+    directories = {d for item in expected for d in Path(item).parents}
+    for path in resolved.rglob("*"):
+        name = path.relative_to(resolved)
+        if path.is_symlink() or (path.is_dir() and name not in directories):
+            raise ValueError(f"Unmanaged path in corpus: {name}")
+        if path == marker or path.is_dir():
+            continue
+        if not path.is_file() or expected.pop(name.as_posix(), None) != sha256(path.read_bytes()).hexdigest():
+            raise ValueError(f"Unmanaged or changed file in corpus: {name}")
+    if expected:
+        raise ValueError("Incomplete corpus")
 
 
 def _is_allowed_file(path: Path, workspace: Path) -> bool:
@@ -141,8 +166,8 @@ def _is_allowed_file(path: Path, workspace: Path) -> bool:
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
             return False
-    except OSError as _swallowed:
-        logger.warning("scripts/code_graph/build_aiask_graphify_corpus.py:136: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+    except OSError as exc:
+        logger.warning("Skipping unreadable corpus file %s: %s", path, exc)
         return False
     return True
 
@@ -159,9 +184,24 @@ def _iter_files(root: Path, workspace: Path):
             yield path
 
 
-def build_corpus(workspace: Path, out_dir: Path, *, clean: bool = False) -> dict[str, Any]:
-    workspace = workspace.resolve()
-    out_dir = project_path(out_dir, name="--out")
+def _check_coverage(workspace: Path, tracked: set[str], copied: set[str]) -> None:
+    sources = package_sources(workspace)
+    if not sources or "pyproject.toml" not in copied:
+        raise ValueError("Missing tracked package manifest or package_order")
+    for package, prefix in sources.items():
+        expected = {p for p in tracked if p.startswith(prefix) and p.endswith(".py")}
+        if not expected or f"packages/{package}/pyproject.toml" not in copied:
+            raise ValueError(f"Missing package manifest or Python sources: {package}")
+        if missing := expected - copied:
+            raise ValueError(f"Incomplete Python corpus: {sorted(missing)}")
+
+
+def build_corpus(workspace: Path, out_dir: Path, *, clean: bool = False, tracked_only: bool = False) -> dict[str, Any]:
+    workspace = project_path(workspace.resolve(), name="--workspace")
+    tracked = None
+    if tracked_only:
+        tracked = set(git_output(workspace, "ls-files", "-z").split("\0"))
+    out_dir = output_directory(out_dir, clean_corpus=clean)
     if clean and out_dir.exists():
         _assert_safe_clean_target(out_dir, workspace)
         shutil.rmtree(out_dir)
@@ -180,13 +220,13 @@ def build_corpus(workspace: Path, out_dir: Path, *, clean: bool = False) -> dict
         if not source.exists():
             skipped_missing.append(item)
             continue
-        if not _is_inside(source, workspace) or source.is_relative_to(out_dir):
+        if not source.is_relative_to(workspace) or source.is_relative_to(out_dir):
             continue
         for file_path in _iter_files(source, workspace):
             if file_path.is_relative_to(out_dir):
                 continue
             rel = _relative(file_path, workspace)
-            if rel in seen:
+            if rel in seen or (tracked is not None and rel not in tracked):
                 continue
             seen.add(rel)
             dest = project_path(out_dir / rel, name="corpus file")
@@ -194,8 +234,10 @@ def build_corpus(workspace: Path, out_dir: Path, *, clean: bool = False) -> dict
             shutil.copy2(file_path, dest)
             size = file_path.stat().st_size
             total_bytes += size
-            copied.append({"path": rel, "bytes": size})
+            copied.append({"path": rel, "bytes": size, "sha256": sha256(dest.read_bytes()).hexdigest()})
 
+    if tracked is not None:
+        _check_coverage(workspace, tracked, seen)
     summary = {
         "workspace": str(workspace),
         "corpus": str(out_dir),
@@ -217,9 +259,10 @@ def main() -> None:
     parser.add_argument("--workspace", default=Path(__file__).resolve().parents[2])
     parser.add_argument("--out", required=True)
     parser.add_argument("--clean", action="store_true")
+    parser.add_argument("--tracked-only", action="store_true", help="Require complete, tracked package sources.")
     args = parser.parse_args()
 
-    summary = build_corpus(Path(args.workspace), Path(args.out), clean=args.clean)
+    summary = build_corpus(Path(args.workspace), Path(args.out), clean=args.clean, tracked_only=args.tracked_only)
     print(json.dumps({k: v for k, v in summary.items() if k != "copied"}, ensure_ascii=False, indent=2))
 
 

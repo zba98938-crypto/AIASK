@@ -1,10 +1,10 @@
 [project]
 name = "akshare-mcp"
-version = "2.0.0"
+version = "2.0.2"
 description = "AKShare MCP Server v2 - 完整的A股量化分析服务"
 requires-python = ">=3.12,<3.14"
 dependencies = [
-    "aiask-quant-core",
+    "aiask-quant-core>=0.1.2",
     "mcp>=2.0,<3.0",
     "httpx>=0.28,<0.29",
     "anyio==4.12.1",

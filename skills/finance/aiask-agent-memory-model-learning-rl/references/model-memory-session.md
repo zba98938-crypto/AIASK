@@ -4,8 +4,8 @@
 
 Implementation:
 
-- `model_providers.py`
-- `model_client.py`
+- `packages/agent/src/aiask_agent/models/providers.py`
+- `packages/agent/src/aiask_agent/model_client.py`
 
 Current concepts include provider credentials/specs, usage accounting, OpenAI-compatible clients, mock client fallback, provider pools, fallback order, and error classification for auth, rate limit, timeout, network, and provider failures.
 
@@ -21,8 +21,8 @@ Do not expose raw API keys. Status output should describe configured/missing/pro
 
 Implementation:
 
-- `memory.py`
-- `memory_providers.py`
+- `packages/agent/src/aiask_agent/sessions/memory.py`
+- `packages/agent/src/aiask_agent/sessions/memory_providers.py`
 
 Tools:
 
@@ -37,7 +37,7 @@ Memory stores financial/user/research content with user, symbol, strategy, topic
 
 Implementation:
 
-- `session_store.py`
+- `packages/agent/src/aiask_agent/session_store.py`
 
 HTTP routes:
 
@@ -55,6 +55,5 @@ API consumers expect recent sessions, recent runs, normalized run events, approv
 ## Tests
 
 - `packages/agent/tests/test_ai_status_and_smoke.py`
-- `packages/agent/tests/test_desktop_workbench_contracts.py`
+- `packages/agent/tests/test_workbench_contracts.py`
 - `packages/agent/tests/test_session_memory_todo.py`
-- `desktop/e2e/aiask-v1.spec.ts`

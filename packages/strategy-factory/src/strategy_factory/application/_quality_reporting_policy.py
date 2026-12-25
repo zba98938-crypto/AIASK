@@ -36,7 +36,7 @@ def _required_metric(payload: Optional[dict], *keys: str) -> float | None:
         try:
             return float(data[key])
         except (TypeError, ValueError) as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/application/_quality_reporting_policy.py:36: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
     return None
 

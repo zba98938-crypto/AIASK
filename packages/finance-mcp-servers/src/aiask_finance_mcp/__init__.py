@@ -7,4 +7,4 @@
 - qmt: MiniQMT / 迅投 QMT 量化交易
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

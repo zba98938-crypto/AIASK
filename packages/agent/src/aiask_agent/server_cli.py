@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> None:
         try:
             server.serve_forever()
         except KeyboardInterrupt as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/server_cli.py:92: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         finally:
             server.server_close()

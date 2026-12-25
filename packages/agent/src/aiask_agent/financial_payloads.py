@@ -15,23 +15,20 @@ from .broker_readonly import (
     sync_broker_readonly,
 )
 from .financial_readiness import financial_system_readiness
+from .financial_requests import RejectedRequest, prepare_financial_intent, prepare_financial_query
+from .financial_responses import _redact_secrets, financial_rejection, financial_result
 from .financial_safety import (
     FINANCIAL_MANAGER_ACTIONS,
     FINANCIAL_MANAGER_CONFIRMED_ACTION_SCOPE,
-    FINANCIAL_MANAGER_DRY_RUN_REQUIRED_ERROR,
     FINANCIAL_MANAGER_DRY_RUN_ONLY_ACTIONS,
     FINANCIAL_MANAGER_GROUPS,
-    _financial_action_key,
-    _financial_action_map,
     _financial_execution_mode,
     financial_safety_matrix,
-    normalize_financial_confirmed_action_params,
 )
 from .mcp_client import MCPAggregator
 from .request_context import request_context_payload, tool_payload_with_request_context
 from .route_auth import control_token_configured, hermes_full_enabled
 from .runtime import AgentRuntime
-from .sessions.utils import redact_audit_text
 from .tool_registry import aiask_envelope, ensure_aiask_envelope
 from .tool_risk import mcp_call_side_effect, mcp_tool_metadata, read_only_desktop_result_guard
 
@@ -43,23 +40,6 @@ def _truthy(value: Any) -> bool:
     if isinstance(value, str):
         return value.strip().lower() in {"1", "true", "yes", "on", "archived"}
     return bool(value)
-
-
-def _redact_secrets(value: Any) -> Any:
-    if isinstance(value, str):
-        return redact_audit_text(value)
-    if isinstance(value, dict):
-        redacted: dict[str, Any] = {}
-        for key, item in value.items():
-            lowered = str(key).lower()
-            if any(token in lowered for token in ("secret", "token", "api_key", "apikey", "password", "credential")):
-                redacted[str(key)] = "[REDACTED]"
-            else:
-                redacted[str(key)] = _redact_secrets(item)
-        return redacted
-    if isinstance(value, list):
-        return [_redact_secrets(item) for item in value]
-    return value
 
 
 def _wrapped_mcp_lookup(runtime: AgentRuntime) -> dict[str, dict[str, Any]]:
@@ -286,14 +266,6 @@ async def financial_status_payload_for_runtime(
     }
 
 
-def _manager_arguments(action: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
-    mcp_action = str(action.get("mcp_action") or "").strip()
-    if not mcp_action:
-        return dict(params)
-    payload = {key: value for key, value in dict(params).items() if key != "action"}
-    return {**payload, "action": mcp_action, "params": payload}
-
-
 async def _call_internal_desktop_mcp(
     runtime: AgentRuntime,
     action: dict[str, Any],
@@ -396,15 +368,10 @@ async def financial_query_payload_for_runtime(
     *,
     tool_caller: ToolCaller | None = None,
 ) -> dict[str, Any]:
-    action = _financial_action_map().get(_financial_action_key(str(payload.get("capability_id") or ""), str(payload.get("action_id") or "")))
-    if not action:
-        return {"object": "aiask.financial_manager.query", "success": False, "data": None, "error": "financial manager action is not registered", "error_code": "FINANCIAL_ACTION_NOT_FOUND", "secrets_redacted": True}
-    if action.get("mode") == "blocked":
-        return {"object": "aiask.financial_manager.query", "success": False, "data": {"action": action, "reason": action.get("blocked_reason")}, "error": str(action.get("blocked_reason") or "action is blocked"), "error_code": "FINANCIAL_ACTION_BLOCKED", "secrets_redacted": True}
-    if action.get("mode") != "read_only":
-        return {"object": "aiask.financial_manager.query", "success": False, "data": {"action": action, "required_endpoint": "/v1/finance/manager/intent"}, "error": "stateful financial actions must be created as ActionIntent", "error_code": "FINANCIAL_ACTION_REQUIRES_INTENT", "secrets_redacted": True}
-    params = dict(action.get("default_params") or {})
-    params.update(dict(payload.get("params") or {}))
+    prepared = prepare_financial_query(payload)
+    if isinstance(prepared, RejectedRequest):
+        return financial_rejection("query", prepared)
+    action, params = prepared.action, prepared.arguments
     tool_name = str(action.get("tool") or "")
     internal_mcp_tool = ""
     if not tool_name and action.get("mcp_tool"):
@@ -413,21 +380,20 @@ async def financial_query_payload_for_runtime(
         tool_name = str((match or {}).get("wrapped_name") or "")
         if not tool_name and _internal_financial_mcp_lookup().get(str(action.get("mcp_tool"))):
             internal_mcp_tool = str(action.get("mcp_tool") or "")
-        params = _manager_arguments(action, params)
     if not tool_name and not internal_mcp_tool:
         availability = (
             _financial_mcp_availability_detail(runtime, action, _wrapped_mcp_lookup(runtime))
             if action.get("mcp_tool")
             else _financial_tool_availability_detail(runtime, action)
         )
-        return {
-            "object": "aiask.financial_manager.query",
-            "success": False,
-            "data": {"action": action, "availability": _redact_secrets(availability)},
-            "error": "financial manager tool is not available",
-            "error_code": "FINANCIAL_TOOL_UNAVAILABLE",
-            "secrets_redacted": True,
-        }
+        return financial_rejection(
+            "query",
+            RejectedRequest(
+                "FINANCIAL_TOOL_UNAVAILABLE",
+                "financial manager tool is not available",
+                {"action": action, "availability": _redact_secrets(availability)},
+            ),
+        )
     tool_payload = tool_payload_with_request_context(params, payload)
     if internal_mcp_tool:
         result = await _call_internal_desktop_mcp(runtime, action, tool_payload)
@@ -445,18 +411,7 @@ async def financial_query_payload_for_runtime(
             result_guard=read_only_desktop_result_guard,
         )
     result = read_only_desktop_result_guard(tool_name, result)
-    return {
-        "object": "aiask.financial_manager.query",
-        "capability_id": action.get("capability_id"),
-        "action_id": action.get("action_id"),
-        "tool": tool_name,
-        "success": bool(result.get("success")),
-        "data": _redact_secrets(result.get("data")),
-        "error": _redact_secrets(result.get("error")),
-        "error_code": result.get("error_code"),
-        "meta": _redact_secrets(result.get("meta")),
-        "secrets_redacted": True,
-    }
+    return financial_result(action, result, query_tool=tool_name)
 
 
 def _broker_request_context(payload: dict[str, Any] | None, *, headers: Any | None = None) -> BrokerSyncContext:
@@ -574,45 +529,10 @@ async def financial_intent_payload_for_runtime(
     *,
     tool_caller: ToolCaller | None = None,
 ) -> dict[str, Any]:
-    action = _financial_action_map().get(_financial_action_key(str(payload.get("capability_id") or ""), str(payload.get("action_id") or "")))
-    if not action:
-        return {"object": "aiask.financial_manager.intent", "success": False, "data": None, "error": "financial manager action is not registered", "error_code": "FINANCIAL_ACTION_NOT_FOUND", "secrets_redacted": True}
-    if action.get("mode") == "blocked":
-        return {"object": "aiask.financial_manager.intent", "success": False, "data": {"action": action, "reason": action.get("blocked_reason")}, "error": str(action.get("blocked_reason") or "action is blocked"), "error_code": "FINANCIAL_ACTION_BLOCKED", "secrets_redacted": True}
-    if action.get("mode") != "stateful_intent":
-        return {"object": "aiask.financial_manager.intent", "success": False, "data": {"action": action}, "error": "read-only financial actions do not create intents", "error_code": "FINANCIAL_ACTION_READ_ONLY", "secrets_redacted": True}
-    params = dict(action.get("default_params") or {})
-    params.update(dict(payload.get("params") or {}))
-    intent_action = str(action.get("intent_action") or "")
-    try:
-        params = normalize_financial_confirmed_action_params(intent_action, params)
-    except ValueError as exc:
-        error_code = "FINANCIAL_ACTION_OUTSIDE_CONFIRMED_SCOPE"
-        error = str(exc)
-        if str(exc) == FINANCIAL_MANAGER_DRY_RUN_REQUIRED_ERROR:
-            error_code = "FINANCIAL_MANAGER_DRY_RUN_REQUIRED"
-            error = "financial manager confirmed action requires dry_run=true"
-        return {
-            "object": "aiask.financial_manager.intent",
-            "success": False,
-            "data": {
-                "action": action,
-                "params": _redact_secrets(params),
-                "required_endpoint": "/v1/finance/manager/intent",
-            },
-            "error": error,
-            "error_code": error_code,
-            "secrets_redacted": True,
-        }
-    intent_payload = tool_payload_with_request_context(
-        {
-            "action": intent_action,
-            "params": params,
-            "rationale": payload.get("rationale") or f"Financial Manager V1 intent for {action.get('label') or action.get('action_id')}",
-            "user_id": payload.get("user_id"),
-        },
-        payload,
-    )
+    prepared = prepare_financial_intent(payload)
+    if isinstance(prepared, RejectedRequest):
+        return financial_rejection("intent", prepared)
+    intent_payload = prepared.arguments
     if tool_caller:
         result = await tool_caller("agent_action_intent_create", intent_payload)
     else:
@@ -624,14 +544,4 @@ async def financial_intent_payload_for_runtime(
             metadata=dict(getattr(tool, "metadata", {}) or {}) if tool else {},
             source_chain=["aiask_agent.server", "financial_manager.intent"],
         )
-    return {
-        "object": "aiask.financial_manager.intent",
-        "capability_id": action.get("capability_id"),
-        "action_id": action.get("action_id"),
-        "success": bool(result.get("success")),
-        "data": _redact_secrets(result.get("data")),
-        "error": _redact_secrets(result.get("error")),
-        "error_code": result.get("error_code"),
-        "meta": _redact_secrets(result.get("meta")),
-        "secrets_redacted": True,
-    }
+    return financial_result(prepared.action, result)

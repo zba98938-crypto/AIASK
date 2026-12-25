@@ -58,13 +58,13 @@ def _parse_asof(value: Any) -> datetime | None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc)
     except ValueError as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market_data_access.py:50: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
         try:
             return datetime.strptime(text[: len(fmt)], fmt).replace(tzinfo=timezone.utc)
         except ValueError as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market_data_access.py:55: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     return None
 

@@ -400,7 +400,7 @@ class AgentSessionStore(SessionStoreBrokerMixin, SessionStoreEvidenceMixin, Sess
                         [("message", str(message_id)) for message_id in message_ids],
                     )
                 except sqlite3.OperationalError as _swallowed:
-                    logger.warning("packages/agent/src/aiask_agent/session_store.py:400: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
                 conn.execute(
                     "UPDATE sessions SET updated_at = ? WHERE session_id = ?",

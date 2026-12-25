@@ -36,7 +36,7 @@ def _safe_float(value: Any) -> float | None:
             return None
         return float(value)
     except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/research_protocol_contract.py:36: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

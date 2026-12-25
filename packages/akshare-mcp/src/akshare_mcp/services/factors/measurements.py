@@ -39,14 +39,14 @@ def _parse_date_value(value: Any) -> Optional[date]:
         try:
             return parser(text)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_helpers.py:104: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     digits = "".join(ch for ch in text if ch.isdigit())
     if len(digits) >= 8:
         try:
             return date.fromisoformat(f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}")
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_helpers.py:110: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
     return None
 
@@ -121,7 +121,7 @@ async def _load_valuation_snapshot(
                     "as_of_date": _parse_date_value(payload.get("time")),
                 }
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_helpers.py:184: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     # Fallback: 从 stocks 表取静态 PE/PB（适用于因子计算场景）
@@ -144,7 +144,7 @@ async def _load_valuation_snapshot(
                         "source": "stocks_table",
                     }
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_helpers.py:206: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     if hasattr(db, "get_stock_info"):

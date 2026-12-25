@@ -210,7 +210,7 @@ class ParameterDistributionRegistry:
                     try:
                         preferred = (float(lo) + float(hi)) / 2.0
                     except (TypeError, ValueError) as _swallowed:
-                        logger.warning("packages/strategy-factory/src/strategy_factory/domain/parameter_distribution_registry.py:210: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         continue
                 else:
                     continue
