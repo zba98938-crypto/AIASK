@@ -80,6 +80,35 @@ def test_supervisor_log_dir_keeps_existing_legacy_history(tmp_path, monkeypatch)
     assert Path(supervisor.parse_args([]).log_dir) == legacy
 
 
+@pytest.mark.parametrize("installed", [True, False])
+def test_supervisor_dotenv_cannot_reselect_child_sources(tmp_path, monkeypatch, installed):
+    from strategy_factory.api import runner_commands
+    from strategy_factory.cli import supervisor
+
+    root = tmp_path / "selected"
+    src = root / "packages/strategy-factory/src"
+    src.mkdir(parents=True)
+    (src.parent / "pyproject.toml").touch()
+    stale = tmp_path / "old/packages/strategy-factory/src"
+    stale.mkdir(parents=True)
+    dotenv = root / ".env"
+    dotenv.write_text(
+        f"PYTHONPATH={stale}\nPythonPath={stale}\nAIASK_AGENT_MODEL=from-file\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(supervisor, "project_env_file", lambda: dotenv)
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(root))
+    monkeypatch.setenv("AIASK_AGENT_MODEL", "from-parent")
+    monkeypatch.setenv("PYTHONPATH", str(stale))
+    if installed:
+        module = tmp_path / "site-packages/strategy_factory/api/runner_commands.py"
+        monkeypatch.setattr(runner_commands, "__file__", str(module))
+    env = supervisor._child_env()
+    assert env["AIASK_AGENT_MODEL"] == "from-file"
+    paths = {key: value for key, value in env.items() if key.upper() == "PYTHONPATH"}
+    assert paths == ({} if installed else {"PYTHONPATH": str(src.resolve())})
+
+
 @pytest.mark.parametrize(("limit", "expected_count"), [(1, 1), (5000, 2)])
 def test_strategy_dry_run_reads_only_temporary_universe(tmp_path, limit, expected_count):
     with sqlite3.connect(tmp_path / "test.sqlite3") as db:
