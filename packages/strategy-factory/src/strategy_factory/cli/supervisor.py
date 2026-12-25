@@ -187,9 +187,7 @@ def _load_dotenv(env: dict[str, str]) -> None:
             continue
         key, _, value = line.partition("=")
         key = key.strip()
-        # runner_environment already selected the child's sources. Windows
-        # also treats mixed-case spellings of this key as PYTHONPATH.
-        if not key or key.upper() == "PYTHONPATH":
+        if not key or key.upper() == "PYTHONPATH":  # Keep runner_environment's choice on Windows too.
             continue
         if key in env and not _is_llm_env_key(key):
             continue
