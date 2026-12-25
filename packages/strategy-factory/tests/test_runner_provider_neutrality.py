@@ -1,19 +1,8 @@
-"""Root runners must not be structurally bound to one data provider.
-
-Every runner used to hardcode ``packages/akshare-mcp/src`` on ``sys.path`` and
-import ``akshare_mcp.env_loader`` directly. That was the last place the extraction
-plan's "root runners must not go through AKShare" condition stayed open: the
-runtime contract they drive is provider-neutral, but the scripts around it were
-not.
-
-They now go through ``scripts/factories/_runner_bootstrap.py``, which injects
-whichever packages are present and loads env through whichever provider is
-installed. A runner works with a data provider, with only the standalone provider
-set, and in a standalone repository where no provider was ever installed.
-"""
+"""Formal runner modules work with any installed data provider or none."""
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -22,7 +11,7 @@ import pytest
 
 
 AIASK_ROOT = Path(__file__).resolve().parents[3]
-FACTORIES = AIASK_ROOT / "scripts" / "factories"
+FACTORIES = AIASK_ROOT / "packages/strategy-factory/src/strategy_factory/cli"
 BOOTSTRAP = AIASK_ROOT / "packages/strategy-factory/src/strategy_factory/cli/_bootstrap.py"
 
 #: The five runners the supervisors and the CLI launch.
@@ -34,14 +23,6 @@ RUNNERS = (
     "run_signal_tracker.py",
 )
 
-
-pytestmark = pytest.mark.skipif(
-    not FACTORIES.is_dir(), reason="runner scripts are not present"
-)
-
-
-def _source(name: str) -> str:
-    return (FACTORIES / name).read_text(encoding="utf-8-sig")
 
 
 # --- the shared bootstrap ------------------------------------------------------
@@ -86,56 +67,62 @@ def test_the_bootstrap_reports_when_no_provider_is_installed(monkeypatch):
     }
 
 
-# --- no hardcoded provider paths ----------------------------------------------
-
-
 @pytest.mark.parametrize("runner", RUNNERS)
-def test_runner_does_not_hardcode_a_provider_source_path(runner: str) -> None:
-    source = _source(runner)
-
-    assert '"akshare-mcp" / "src"' not in source, (
-        f"{runner} still injects a specific provider's source path"
+def test_runner_import_is_provider_neutral_and_does_not_select_sources(runner):
+    code = """
+import importlib, sys
+class BlockProvider:
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in ('akshare_mcp', 'aiask_data_mcp'):
+            raise AssertionError(fullname)
+sys.meta_path.insert(0, BlockProvider())
+sys.path[:0] = sys.argv[2:]
+original = list(sys.path)
+module = importlib.import_module(sys.argv[1])
+assert callable(module.main)
+assert sys.path == original
+"""
+    result = subprocess.run(
+        [sys.executable, "-IB", "-c", code, f"strategy_factory.cli.{Path(runner).stem}",
+         *(str(AIASK_ROOT / "packages" / name / "src") for name in ("aiask-quant-core", "strategy-factory"))],
+        capture_output=True, text=True, timeout=60,
     )
-    assert '"packages" / "akshare-mcp"' not in source
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.parametrize("runner", RUNNERS)
-def test_runner_does_not_import_a_provider_env_loader_directly(runner: str) -> None:
-    source = _source(runner)
+def test_runner_enters_shared_preflight_before_any_work(runner, monkeypatch):
+    from importlib import import_module
+    from strategy_factory.cli import _bootstrap
 
-    for line in source.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("#") or "``" in line:
-            continue  # prose may name what it replaced
-        assert "from akshare_mcp.env_loader" not in stripped, (
-            f"{runner} imports a provider env loader directly; use "
-            "_runner_bootstrap.load_provider_env"
-        )
+    module = import_module(f"strategy_factory.cli.{Path(runner).stem}")
 
+    def stop():
+        raise SystemExit("preflight reached")
 
-@pytest.mark.parametrize("runner", RUNNERS)
-def test_runner_uses_the_shared_bootstrap(runner: str) -> None:
-    source = _source(runner)
-    assert "_runner_bootstrap" in source, (
-        f"{runner} must route path and env setup through the shared bootstrap"
-    )
-
-
-# --- runners still start ------------------------------------------------------
+    monkeypatch.setattr(_bootstrap, "require_runtime", stop)
+    if hasattr(module, "require_runtime"):
+        assert module.require_runtime.__module__ == "strategy_factory.runtime_bootstrap"
+        monkeypatch.setattr(module, "require_runtime", stop)
+    for attr in ("configure_stdio_utf8", "_configure_stdio_utf8"):
+        if hasattr(module, attr):
+            monkeypatch.setattr(module, attr, lambda: None)
+    with pytest.raises(SystemExit, match="preflight reached"):
+        module.main([])
 
 
 @pytest.mark.parametrize("runner", RUNNERS)
 def test_runner_still_starts(runner: str) -> None:
     """A neutral bootstrap must not break the entry point."""
     completed = subprocess.run(
-        [sys.executable, str(FACTORIES / runner), "--help"],
+        [sys.executable, "-m", f"strategy_factory.cli.{Path(runner).stem}", "--help"],
         capture_output=True,
         text=True,
         timeout=180,
         env={
             "PATH": "/usr/bin:/bin",
             "AIASK_PROJECT_ROOT": str(AIASK_ROOT),
-            "PYTHONPATH": ":".join(
+            "PYTHONPATH": os.pathsep.join(
                 str(AIASK_ROOT / "packages" / package / "src")
                 for package in ("aiask-quant-core", "strategy-factory", "akshare-mcp")
             ),
@@ -159,9 +146,9 @@ def test_bootstrap_degrades_when_every_provider_is_absent() -> None:
         "            raise ModuleNotFoundError('blocked', name=fullname)\n"
         "        return None\n"
         "sys.meta_path.insert(0, B())\n"
-        f"sys.path.insert(0, {str(FACTORIES)!r})\n"
-        "from _runner_bootstrap import prepare_source\n"
-        "prepare_source()\n"
+        f"sys.path.insert(0, {str(AIASK_ROOT / 'scripts')!r})\n"
+        "from _integration_paths import inject_source_paths, aiask_root\n"
+        "inject_source_paths(aiask_root())\n"
         "from strategy_factory.cli._bootstrap import load_provider_env\n"
         "import os, pathlib\n"
         "paths = {'injected':[pathlib.Path(p).parent.name for p in os.environ['PYTHONPATH'].split(os.pathsep)]}\n"

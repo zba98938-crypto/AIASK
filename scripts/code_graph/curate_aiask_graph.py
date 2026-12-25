@@ -2,6 +2,7 @@ import argparse
 import json
 import re
 import sys
+import tomllib
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 from typing import Any
@@ -55,19 +56,10 @@ NOISE_LABEL_PREFIXES = (
     ".",
 )
 
-ROOT_RUNNERS = {
-    "run_all_factories.py",
-    "run_strategy_factory.py",
-    "run_factor_mining_factory.py",
-    "run_incubation_factory.py",
-}
-
+_MANIFEST = Path(__file__).resolve().parents[2] / "pyproject.toml"
 PACKAGE_PREFIXES = {
-    "agent": "packages/agent/src/",
-    "akshare-mcp": "packages/akshare-mcp/src/",
-    "strategy-factory": "packages/strategy-factory/src/",
-    "aiask-quant-core": "packages/aiask-quant-core/src/",
-    "root-runners": "",
+    Path(directory).name: f"{directory}/src/"
+    for directory in tomllib.loads(_MANIFEST.read_text(encoding="utf-8"))["tool"]["hermes-aiask"]["package_order"]
 }
 
 
@@ -112,21 +104,10 @@ def _is_doc_source(source_file: str) -> bool:
     return source_file == "AGENT.md" or source_file.startswith("docs/")
 
 
-def _is_root_runner(source_file: str) -> bool:
-    return source_file in ROOT_RUNNERS
-
-
 def _package_for_source(source_file: str) -> str:
-    if source_file.startswith("packages/agent/src/"):
-        return "agent"
-    if source_file.startswith("packages/akshare-mcp/src/"):
-        return "akshare-mcp"
-    if source_file.startswith("packages/strategy-factory/src/"):
-        return "strategy-factory"
-    if source_file.startswith("packages/aiask-quant-core/src/"):
-        return "aiask-quant-core"
-    if _is_root_runner(source_file):
-        return "root-runners"
+    for package, prefix in PACKAGE_PREFIXES.items():
+        if source_file.startswith(prefix):
+            return package
     if _is_test_source(source_file):
         return "tests"
     if _is_doc_source(source_file):
@@ -135,13 +116,7 @@ def _package_for_source(source_file: str) -> str:
 
 
 def _is_core_source(source_file: str) -> bool:
-    return _package_for_source(source_file) in {
-        "agent",
-        "akshare-mcp",
-        "strategy-factory",
-        "aiask-quant-core",
-        "root-runners",
-    }
+    return _package_for_source(source_file) in PACKAGE_PREFIXES
 
 
 def _is_noise_node(node: dict[str, Any]) -> bool:
@@ -512,7 +487,7 @@ def main() -> None:
     _write_graph(out_dir / "core.graph.json", core_nodes, core_links, meta=core_meta)
 
     packages: dict[str, dict[str, int]] = {}
-    for package in ["agent", "akshare-mcp", "strategy-factory", "aiask-quant-core", "root-runners"]:
+    for package in PACKAGE_PREFIXES:
         pkg_nodes, pkg_links, pkg_meta = _subgraph(
             nodes,
             links,
@@ -563,11 +538,7 @@ def main() -> None:
         },
         "outputs": {
             "core": str(out_dir / "core.graph.json"),
-            "agent": str(out_dir / "agent.graph.json"),
-            "akshare-mcp": str(out_dir / "akshare-mcp.graph.json"),
-            "strategy-factory": str(out_dir / "strategy-factory.graph.json"),
-            "aiask-quant-core": str(out_dir / "aiask-quant-core.graph.json"),
-            "root-runners": str(out_dir / "root-runners.graph.json"),
+            **{package: str(out_dir / f"{package}.graph.json") for package in PACKAGE_PREFIXES},
             "tests": str(out_dir / "tests.graph.json"),
             "docs": str(out_dir / "docs.graph.json"),
             "cross_package_edges": str(out_dir / "cross-package-edges.json"),

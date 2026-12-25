@@ -24,7 +24,7 @@ def _has_repo_local_skill_docs() -> bool:
 
 
 def _load_audit_module():
-    audit_path = REPO_ROOT / "scripts" / "skill_coverage_audit.py"
+    audit_path = REPO_ROOT / "scripts/testing/skill_coverage_audit.py"
     spec = importlib.util.spec_from_file_location("skill_coverage_audit", audit_path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)

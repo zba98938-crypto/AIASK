@@ -331,7 +331,7 @@ def cmd_ops_status(args: argparse.Namespace) -> RunEnvelope:
     )
     envelope.data["runtime_home"] = str(runtime_home)
 
-    pid_dir = runtime_home / "pids"
+    pid_dir = runtime_home / "run"
     if not pid_dir.is_dir():
         envelope.data["processes"] = {}
         envelope.degrade("no_pid_directory")

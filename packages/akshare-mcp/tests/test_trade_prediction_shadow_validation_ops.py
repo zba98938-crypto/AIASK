@@ -231,3 +231,44 @@ def test_final_summary_keeps_not_ready_until_twenty_daily_snapshots() -> None:
     assert summary["conclusion"] == "not_ready_continue_soak"
     assert "only_1_daily_snapshots_collected" in summary["warnings"]
     assert "no_ok_trade_prediction_score_v2_samples" in summary["warnings"]
+
+
+def test_offline_regression_executes_only_existing_project_tests():
+    module = _load_module()
+    tests = set()
+    for job in module.regression_commands():
+        assert job.cwd.is_dir()
+        assert job.command[:3] == (sys.executable, "-m", "pytest")
+        for target in job.command[3:]:
+            if not target.startswith("-"):
+                assert (job.cwd / target).is_file(), target
+                tests.add(target)
+    assert "packages/strategy-factory/tests/test_strategy_trade_prediction_p0.py" in tests
+    assert len(tests) == 9
+
+
+@pytest.mark.parametrize("keep_going", (False, True))
+def test_spawn_failure_is_in_both_shadow_reports(tmp_path, keep_going):
+    import json
+    import os
+
+    module = _load_module()
+    jobs = [
+        module.CommandSpec("absent", (sys.executable, "-V"), cwd=tmp_path / "missing"),
+        module.CommandSpec("next", (sys.executable, "-V")),
+    ]
+    payload = module.run_commands(
+        jobs, env=os.environ.copy(), report_dir=tmp_path, label="batch", continue_on_error=keep_going,
+    )
+    assert not payload["success"]
+    for summarize in (module._baseline_console_summary, module._daily_console_summary):
+        summary = summarize({"commands": {"batch": payload}})
+        assert summary["status"] == "failed"
+        assert summary["failed_batches"] == ["batch"]
+    assert json.loads(module.command_report_path(tmp_path, "batch").read_text()) == payload
+    failed = json.loads(module.command_report_path(tmp_path, "batch_absent").read_text())
+    assert failed == payload["commands"][0]
+    assert failed["returncode"] is None and failed["stderr"] and failed["error"] == "FileNotFoundError"
+    assert len(payload["commands"]) == (2 if keep_going else 1)
+    if keep_going:
+        assert payload["commands"][1]["success"]

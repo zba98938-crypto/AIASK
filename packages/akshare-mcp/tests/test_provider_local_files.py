@@ -72,7 +72,7 @@ def test_sync_and_report_clients_share_the_explicit_configuration(provider, monk
     scripts = SCRIPTS.parents[2] / "scripts"
     monkeypatch.syspath_prepend(str(scripts))
     with patch.dict(os.environ):
-        sync = runpy.run_path(str(scripts / "_db_sync_common.py"))
+        sync = runpy.run_path(str(scripts / "data/sync/_db_sync_common.py"))
         assert sync["pro"] is api
     for name in ("scan_tushare_permissions", "scan_tushare_proxy_support"):
         fn = runpy.run_path(str(SCRIPTS / f"{name}.py"))["init_pro"]

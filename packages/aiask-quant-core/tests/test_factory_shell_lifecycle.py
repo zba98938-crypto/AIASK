@@ -11,8 +11,8 @@ import sys
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-START = "start_four_factories_24h.sh"
-STOP = "stop_all_factories.sh"
+START = "scripts/ops/factories/start_quality_session_24h.sh"
+STOP = "scripts/ops/factories/stop_all_factories.sh"
 RUNBOOK = "scripts/legacy/runbooks/runbook_catch_up_2026_10_26.sh"
 SOURCE = "scripts/project_runtime.sh"
 
@@ -34,7 +34,7 @@ def launcher(tmp_path):
         target = project / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, target)
-    for name in ("factories/run_strategy_factory_quality_session.py", "monitoring/monitor_strategy_factory_rounds.py"):
+    for name in ("monitoring/monitor_strategy_factory_rounds.py",):
         target = project / "scripts" / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.touch()
@@ -52,7 +52,8 @@ def launcher(tmp_path):
 if [[ "$1" == -B && "$2" == -I && "$3" == -S ]]; then
     exec "$ISOLATED_PYTHON" "$@"
 fi
-echo "command $1" >> "$OPERATIONS"
+if [[ "$1" == -m && "$2" == strategy_factory.cli.run_strategy_factory_quality_session && "$3" == --help ]]; then exit 0; fi
+echo "command $*" >> "$OPERATIONS"
 case "$1" in
     -c) echo "$AIASK_SQLITE_PATH" ;;
     scripts/diagnostics/check_score85_progress.py) echo "fake progress" ;;
@@ -182,16 +183,17 @@ def test_stop_uses_ownership_and_process_identity_before_signals_or_pid_cleanup(
     add_process(records, 9000001, project, "python -u -m strategy_factory.cli.run_market_event_ingest")
     add_process(records, 9000002, project.parent, "python -m strategy_factory.cli.supervisor")
     add_process(records, 9000003, project, "python -c print('run_strategy_factory')")
-    add_process(records, 9000004, project, "python /sibling/scripts/factories/run_strategy_factory.py")
+    add_process(records, 9000004, project, "python /sibling/scripts/monitoring/monitor_strategy_factory_rounds.py")
     add_process(records, 9000005, project, "python -u scripts/monitoring/monitor_strategy_factory_rounds.py")
     add_process(records, 9000006, project, "python unrelated.py")
-    add_process(records, 9000007, project, f"python {project}/scripts/factories/run_signal_tracker.py")
+    add_process(records, 9000007, project, "python -m strategy_factory.cli.run_signal_tracker --daemon")
     add_process(records, 9000008, project, "python -B -m strategy_factory.cli.supervisor")
     check = launch(STOP)
     assert check.returncode == 0, check.stderr
     signals = operations.read_text().splitlines()
+    assert not any("9000007" in signal for signal in signals)
     assert signals[0] == "signal -TERM 9000008"
-    assert sorted(signals[1:]) == [f"signal -TERM {pid}" for pid in (9000001, 9000005, 9000007)]
+    assert sorted(signals[1:]) == [f"signal -TERM {pid}" for pid in (9000001, 9000005)]
     assert (logs / "other.pid").read_text() == "9000003"
     assert (logs / "factory_24h.pid").read_text() == "9000006"
     assert not (logs / "monitor_24h.pid").exists()
@@ -216,13 +218,13 @@ def test_catch_up_uses_a_unique_writable_probe(launcher):
     probe.write_text("keep this file")
     check = launch(RUNBOOK)
     assert check.returncode != 0 and "daily sync exited" in check.stdout
-    assert "command scripts/data/sync/free_data_daily_sync.py" in operations.read_text()
+    assert "command -m akshare_mcp.cli.free_data_daily_sync" in operations.read_text()
     assert list(directory.iterdir()) == [probe] and probe.read_text() == "keep this file"
 
 
 def test_quality_launcher_writes_only_its_own_logs_and_pids(launcher):
     project, runtime, operations, records, launch = launcher
-    add_process(records, 9000040, project.parent, "python scripts/factories/run_strategy_factory_quality_session.py")
+    add_process(records, 9000040, project.parent, "python -m strategy_factory.cli.run_strategy_factory_quality_session")
     check = launch(START)
     assert check.returncode == 0, check.stdout + check.stderr
     assert operations.read_text().count("nohup ") == 2

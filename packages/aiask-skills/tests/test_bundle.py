@@ -1,4 +1,4 @@
-"""Check source discovery. scripts/check_skill_artifacts.py verifies built archives."""
+"""Check source discovery. scripts/testing/check_skill_artifacts.py verifies built archives."""
 
 from __future__ import annotations
 

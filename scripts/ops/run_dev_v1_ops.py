@@ -48,7 +48,7 @@ SCRIPTS_DIR = ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _integration_paths import default_sqlite_path, project_path, runtime_path  # noqa: E402
+from _integration_paths import inject_source_paths, default_sqlite_path, project_path, runtime_path  # noqa: E402
 from diagnostics._readonly import open_readonly  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -113,15 +113,7 @@ def _load_dotenv() -> None:
 
 
 def _ensure_pkg_paths() -> None:
-    """把 monorepo 包加入 PYTHONPATH."""
-    for sub in (
-        "packages/aiask-quant-core/src",
-        "packages/strategy-factory/src",
-        "packages/akshare-mcp/src",
-    ):
-        p = str(ROOT / sub)
-        if p not in sys.path:
-            sys.path.insert(0, p)
+    inject_source_paths(ROOT)
 
 
 def _box(title: str) -> None:
@@ -419,6 +411,7 @@ def cmd_cycle(args: argparse.Namespace) -> int:
     print(f"  err:  {err_file}")
     print(f"  开始: {datetime.now():%Y-%m-%d %H:%M:%S}\n")
 
+    _ensure_pkg_paths()
     start = time.monotonic()
     with open(log_file, "wb") as fout, open(err_file, "wb") as ferr:
         proc = subprocess.Popen(
@@ -427,7 +420,7 @@ def cmd_cycle(args: argparse.Namespace) -> int:
                 "-X",
                 "utf8",
                 "-u",
-                str(ROOT / "scripts" / "factories" / "run_strategy_factory.py"),
+                "-m", "strategy_factory.cli.run_strategy_factory",
                 "--once",
             ],
             cwd=str(ROOT), stdout=fout, stderr=ferr,

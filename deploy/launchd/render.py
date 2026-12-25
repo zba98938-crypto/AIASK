@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import plistlib
 import sys
@@ -42,7 +43,20 @@ def render(project: Path, python: Path, runtime: Path, output: Path) -> list[Pat
             if not Path(config[key]).resolve().is_relative_to(base):
                 raise ValueError(f"{key} must be inside the AIASK project")
         command = config["ProgramArguments"]
-        for path in (command[0], command[2]):
+        if command[2] == "-m":
+            if command[3] != "strategy_factory.cli.supervisor":
+                raise ValueError(f"Unknown launchd module: {command[3]}")
+            entry = project / "packages/strategy-factory/src/strategy_factory/cli/supervisor.py"
+            sources = sorted((project / "packages").glob("*/src"))
+            config["EnvironmentVariables"].update({
+                "PYTHONPATH": os.pathsep.join(str(path) for path in sources if path.is_dir()),
+                "AIASK_PROJECT_ROOT": str(project),
+            })
+        else:
+            entry = Path(command[2])
+        if not entry.resolve().is_relative_to(project):
+            raise ValueError("Entrypoint must belong to this checkout")
+        for path in (command[0], entry):
             if not Path(path).is_file():
                 raise FileNotFoundError(path)
         destination = output / source.name.removesuffix(".template")

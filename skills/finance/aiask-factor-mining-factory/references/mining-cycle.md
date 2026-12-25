@@ -16,7 +16,7 @@ Factor Mining Factory is more than the old runner. Current implementation includ
 
 ## Entrypoints
 
-Inspect current launchers before running. Historical root scripts may be deleted or moved; current worktree includes `scripts/factories/` and `scripts/ops/` candidates.
+Use the selected Python with `-m strategy_factory.cli.run_factor_mining_factory`. Check the runtime and write scope in `docs/architecture/runtime.md` before running.
 
 Service files:
 

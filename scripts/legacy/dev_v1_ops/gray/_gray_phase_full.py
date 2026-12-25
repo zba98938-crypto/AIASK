@@ -33,10 +33,11 @@ import logging
 logger = logging.getLogger(__name__)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from _integration_paths import aiask_root, default_sqlite_path, project_path, runtime_path
+from _integration_paths import inject_source_paths, aiask_root, default_sqlite_path, project_path, runtime_path
 from diagnostics._readonly import open_readonly  # noqa: E402
 
 ROOT = aiask_root()
+inject_source_paths(Path(__file__).resolve().parents[4])
 DB = str(default_sqlite_path())
 
 MAX_CYCLES = 5  # 最多跑 5 个 cycle
@@ -152,7 +153,7 @@ def run_one_cycle(idx: int) -> dict:
     start = time.monotonic()
     with open(log_file, "wb") as fout, open(err_file, "wb") as ferr:
         proc = subprocess.Popen(
-            [sys.executable, "-X", "utf8", "-u", "run_strategy_factory.py", "--once"],
+            [sys.executable, "-X", "utf8", "-u", "-m", "strategy_factory.cli.run_strategy_factory", "--once"],
             cwd=str(ROOT),
             stdout=fout,
             stderr=ferr,

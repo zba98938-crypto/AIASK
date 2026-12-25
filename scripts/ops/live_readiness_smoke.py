@@ -20,31 +20,15 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-DEFAULT_ENDPOINT = "http://127.0.0.1:8765"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _integration_paths import inject_source_paths, runtime_temp_dir
+
+inject_source_paths(Path(__file__).resolve().parents[2])
+from aiask_agent.smoke_plan import DEFAULT_ENDPOINT, SMOKE_CHECKS, smoke_plan
+
+SELF_TEST_COMMAND = smoke_plan()["self_test_command"]
 DEFAULT_CODES = ("600519", "000001")
 DEFAULT_BENCHMARK_CODE = "000300"
-RECOMMENDED_WORKING_DIRECTORY = "packages/agent"
-SELF_TEST_COMMAND = r"uv run python ..\..\scripts\ops\live_readiness_smoke.py --self-test --pretty"
-LIVE_COMMAND_TEMPLATE = r"uv run python ..\..\scripts\ops\live_readiness_smoke.py --endpoint {endpoint} --pretty"
-ENVIRONMENT_NOTE = "Run from packages/agent so the Agent runtime dependencies are loaded; root or system Python may report missing FastAPI/pandas dependencies."
-SMOKE_CHECKS: tuple[dict[str, Any], ...] = (
-    {"name": "health", "method": "GET", "path": "/health/detailed"},
-    {"name": "tools", "method": "GET", "path": "/v1/tools"},
-    {"name": "financial_readiness", "method": "GET", "path": "/v1/financial-system/readiness"},
-    {"name": "workbench_summary", "method": "GET", "path": "/v1/workbench/summary?session_limit=5&run_limit=5"},
-    {"name": "memory_status", "method": "GET", "path": "/v1/settings/status"},
-    {"name": "session_search", "method": "GET", "path": "/v1/search?query=AIASK&limit=5"},
-    {"name": "memory_search", "method": "POST", "path": "/v1/tools/agent_memory_search"},
-    {"name": "mcp_servers", "method": "GET", "path": "/v1/mcp/servers?all=true"},
-    {"name": "mcp_tools", "method": "GET", "path": "/v1/mcp/tools?all=true"},
-    {"name": "financial_manager_catalog", "method": "GET", "path": "/v1/finance/manager/catalog"},
-    {"name": "financial_manager_query", "method": "POST", "path": "/v1/finance/manager/query"},
-    {"name": "data_status", "method": "GET", "path": "/v1/data/status?codes=600519,000001&max_stale_days=5"},
-    {"name": "factory_status", "method": "POST", "path": "/v1/tools/agent_factory_status", "observes": ["success", "runtime_enabled", "event_runtime_mode", "daily_run_count", "cycle_count"]},
-    {"name": "market_temperature_cache", "method": "POST", "path": "/v1/tools/agent_market_temperature_cache_readiness", "observes": ["ready", "status", "blockers", "warnings"]},
-    {"name": "market_temperature_forward_validation", "method": "POST", "path": "/v1/tools/agent_market_temperature_forward_validation", "observes": ["benchmark_status", "quality_status", "warnings", "sample_count"]},
-    {"name": "quant_research", "method": "POST", "path": "/v1/finance/quant/research-runs"},
-)
 JsonRequester = Callable[[str, str, str, dict[str, Any] | None, float], tuple[int, dict[str, Any]]]
 
 
@@ -123,12 +107,7 @@ def plan_payload(endpoint: str = DEFAULT_ENDPOINT) -> dict[str, Any]:
         "object": "aiask.live_readiness_smoke.plan",
         "endpoint": endpoint,
         "status": "planned",
-        "working_directory": RECOMMENDED_WORKING_DIRECTORY,
-        "script": "scripts/ops/live_readiness_smoke.py",
-        "self_test_command": SELF_TEST_COMMAND,
-        "live_command": LIVE_COMMAND_TEMPLATE.format(endpoint=endpoint),
-        "environment_note": ENVIRONMENT_NOTE,
-        "checks": [dict(item) for item in SMOKE_CHECKS],
+        **smoke_plan(endpoint),
         "summary": {"total": len(SMOKE_CHECKS)},
         "network_required": False,
         "side_effects": "none; plan mode does not contact Agent, MCP, databases, brokers, or external services.",
@@ -488,19 +467,6 @@ def run_smoke(
     }
 
 
-def _add_repo_src_paths() -> None:
-    root = Path(__file__).resolve().parents[2]
-    for rel in (
-        "packages/agent/src",
-        "packages/akshare-mcp/src",
-        "packages/strategy-factory/src",
-        "packages/aiask-quant-core/src",
-    ):
-        path = str(root / rel)
-        if path not in sys.path:
-            sys.path.insert(0, path)
-
-
 @contextmanager
 def _temporary_env(values: dict[str, str]):
     old_values = {key: os.environ.get(key) for key in values}
@@ -521,10 +487,6 @@ def run_self_test(*, timeout: float = 15.0) -> dict[str, Any]:
     This is a development safety check. It does not touch live broker clients
     and stores Agent/SQLite state under a temporary directory.
     """
-    _add_repo_src_paths()
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from _integration_paths import runtime_temp_dir
-
     with tempfile.TemporaryDirectory(prefix="aiask-live-smoke-", dir=runtime_temp_dir()) as tmp:
         tmp_path = Path(tmp)
         control_token = "self-test-control-token"

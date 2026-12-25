@@ -6,8 +6,8 @@
 PY=/opt/miniconda3/envs/aiask/bin/python
 DB="$PWD/.aiask-local/evidence/copy.sqlite3"
 "$PY" -B scripts/diagnostics/check_script_inventory.py
-"$PY" -B scripts/diagnostics/monitor_position_aging.py "$DB"
-"$PY" -B scripts/diagnostics/monitor_signal_alignment.py "$DB"
+"$PY" -B scripts/monitoring/monitor_position_aging.py "$DB"
+"$PY" -B scripts/monitoring/monitor_signal_alignment.py "$DB"
 ```
 
 两项监控都使用只读 URI 并启用 query_only，文件不存在时直接失败。省略路径时依次查看 `AIASK_SQLITE_PATH`、`AKSHARE_MCP_SQLITE_PATH` 和运行目录的 `data/db/akshare_mcp.sqlite3`。原 `tools/` 下的同名命令转发到当前实现。

@@ -17,7 +17,7 @@ side_effect: read_only
 2. Read [references/map-and-rules.md](references/map-and-rules.md) before cross-package planning, reviews, or edits.
 3. Read [references/test-commands.md](references/test-commands.md) before choosing verification commands.
 4. Keep changes inside package ownership boundaries unless the task explicitly crosses them.
-5. Edit skills only in `skills/finance/<name>/`. Hatchling includes those resources and their SHA-256 manifest in the wheel and source distribution. Run `python scripts/check_skill_artifacts.py` to verify both build paths.
+5. Edit skills only in `skills/finance/<name>/`. Hatchling includes those resources and their SHA-256 manifest in the wheel and source distribution. Run `python scripts/testing/check_skill_artifacts.py` to verify both build paths.
 
 ## Hard Rules
 

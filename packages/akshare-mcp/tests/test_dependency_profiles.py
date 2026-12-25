@@ -65,7 +65,7 @@ def test_default_graph_and_optional_legacy_policy():
     assert locals_ == ["./" + directory for directory in order]
 
 
-def test_all_target_constraints_and_old_entry_point_verify_from_other_cwd(tmp_path):
+def test_all_target_constraints_and_canonical_entry_point_verify_from_other_cwd(tmp_path):
     assert {p.stem for p in LOCKS.glob("*.txt")} == TARGETS
     for target in TARGETS:
         rows = _entries(LOCKS / (target + ".txt"))
@@ -74,8 +74,7 @@ def test_all_target_constraints_and_old_entry_point_verify_from_other_cwd(tmp_pa
         assert pins["mcp"].startswith("2.")
         assert pins["httpx"] == "0.28.1"
         assert not set(pins) & {"akshare-mcp", "aiask-quant-core", "strategy-factory"}
-    for args in ([TOOL, "check"], [ROOT / "packages/akshare-mcp/scripts/check_dependency_consistency.py"]):
-        subprocess.run([sys.executable, "-B", *args], cwd=tmp_path, check=True)
+    subprocess.run([sys.executable, "-B", TOOL, "check"], cwd=tmp_path, check=True)
 
 
 def test_checker_detects_profile_and_transitive_drift_and_refuses_unknown_targets(tmp_path):

@@ -1076,8 +1076,8 @@ def test_financial_system_readiness_gate_reports_required_blockers(tmp_path, mon
     assert actions["configure_writable_database"]["target_page"] == "data"
     assert payload["live_smoke"]["script"] == "scripts/ops/live_readiness_smoke.py"
     assert payload["live_smoke"]["status"] == "blocked"
-    assert payload["live_smoke"]["working_directory"] == "packages/agent"
-    assert payload["live_smoke"]["self_test_command"].startswith("uv run python")
+    assert payload["live_smoke"]["working_directory"] == "."
+    assert payload["live_smoke"]["self_test_argv"][0] == sys.executable
     assert "--self-test --pretty" in payload["live_smoke"]["self_test_command"]
     assert "--endpoint http://127.0.0.1:8765 --pretty" in payload["live_smoke"]["live_command"]
     assert "packages/agent" in payload["live_smoke"]["environment_note"]

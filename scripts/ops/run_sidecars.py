@@ -85,7 +85,7 @@ def _specs() -> list[SidecarSpec]:
     return [
         SidecarSpec(
             "factor_scheduler",
-            (python, "-u", str(ROOT / "scripts/factories/run_factor_scheduler.py")),
+            (python, "-u", "-m", "akshare_mcp.cli.run_factor_scheduler"),
             "factor_scheduler.log",
         ),
         SidecarSpec(
@@ -93,7 +93,7 @@ def _specs() -> list[SidecarSpec]:
             (
                 python,
                 "-u",
-                str(ROOT / "scripts/factories/run_signal_tracker.py"),
+                "-m", "strategy_factory.cli.run_signal_tracker",
                 "--daemon",
                 "--run-time",
                 "18:30",
@@ -105,7 +105,7 @@ def _specs() -> list[SidecarSpec]:
             (
                 python,
                 "-u",
-                str(ROOT / "scripts/factories/run_daily_market_sync.py"),
+                "-m", "akshare_mcp.cli.run_daily_market_sync",
                 "--daemon",
                 "--run-time",
                 "15:40",

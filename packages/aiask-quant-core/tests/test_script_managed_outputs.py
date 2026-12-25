@@ -226,8 +226,8 @@ def test_launchd_resolves_relative_outputs_and_rejects_indirect_log_writes(proje
     import plistlib
 
     render = runpy.run_path(str(ROOT / "deploy/launchd/render.py"))["render"]
-    for script in ("factories/run_three_factories.py", "ops/run_sidecars.py"):
-        target = project / "scripts" / script
+    for script in ("packages/strategy-factory/src/strategy_factory/cli/supervisor.py", "scripts/ops/run_sidecars.py"):
+        target = project / script
         target.parent.mkdir(parents=True)
         target.touch()
     files = render(project, Path(sys.executable), Path("private"), Path("generated"))
@@ -237,6 +237,9 @@ def test_launchd_resolves_relative_outputs_and_rejects_indirect_log_writes(proje
         config = plistlib.loads(path.read_bytes())
         assert config["EnvironmentVariables"]["AIASK_RUNTIME_HOME"] == str(project / "private")
         assert config["ProgramArguments"][0] == sys.executable
+        if config["Label"] == "com.aiask.factories":
+            assert config["ProgramArguments"][2:4] == ["-m", "strategy_factory.cli.supervisor"]
+            assert config["EnvironmentVariables"]["AIASK_PROJECT_ROOT"] == str(project)
     assert not (project / "private").exists()
     runtime = project / "private"
     runtime.mkdir()
@@ -267,11 +270,11 @@ def test_shell_preflight_rejects_linked_cache_before_running_commands(project):
     "probe_tdx_all", "probe_tdx_data_quality", "probe_tdx_deep", "probe_tdx_docs_full",
 ])
 def test_tdx_probe_will_not_follow_output_directory_link(project, script):
-    scripts = project / "scripts"
-    scripts.mkdir()
-    (scripts / "tdx_probe").symlink_to(project.parent, target_is_directory=True)
+    scripts = project / "runtime" / "probes"
+    scripts.mkdir(parents=True, exist_ok=True)
+    (scripts / "tdx").symlink_to(project.parent, target_is_directory=True)
     with pytest.raises(ValueError, match="project"):
-        load(f"tdx_probe/{script}")
+        load(f"data/probes/tdx/{script}")
 
 
 def test_tdx_document_organizer_never_archives_outside_project(project):
@@ -282,27 +285,27 @@ def test_tdx_document_organizer_never_archives_outside_project(project):
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")
-    docs = project / "tdx_quant_docs"
-    docs.mkdir()
+    docs = project / "docs/reference/tdx"
+    docs.mkdir(parents=True)
     archive = project.parent / "other"
     archive.mkdir()
     (docs / "raw").symlink_to(archive, target_is_directory=True)
     original = docs / "sample.md"
     original.write_text("keep")
-    uri = json.dumps((SCRIPTS / "organize_tdx_quant_docs.mjs").as_uri())
+    uri = json.dumps((SCRIPTS / "data/probes/tdx/organize_tdx_quant_docs.mjs").as_uri())
     probe = "globalThis.fetch = () => { throw new Error('offline') }; await import(" + uri + ")"
     result = subprocess.run([node, "--input-type=module", "-e", probe], capture_output=True,
                             text=True, cwd=project.parent, timeout=10)
     assert result.returncode != 0 and "project" in result.stderr
     assert original.read_text() == "keep" and not list(archive.iterdir())
-    assert not (project.parent / "tdx_quant_docs").exists()
+    assert not (project.parent / "docs/reference/tdx").exists()
 
 
 def test_windows_launcher_uses_validated_project_paths_before_writes(project):
     import re
     import subprocess
 
-    code = (SCRIPTS / "factories/run_three_factories_24h.ps1").read_text()
+    code = (SCRIPTS / "ops/factories/start_supervisor_24h.ps1").read_text()
     assert "$env:LOCALAPPDATA" not in code and "$HOME" not in code
     # Rehearse the embedded Python preflight without invoking PowerShell or starting workers.
     preflight = re.search(r"\$PathProbe = @'\n(.*?)\n'@", code, re.S)
@@ -336,8 +339,8 @@ def test_prediction_backlog_supports_external_read_but_blocks_external_apply(pro
 def test_launchd_rejects_project_override_outside_active_tree(project):
     render = runpy.run_path(str(ROOT / "deploy/launchd/render.py"))["render"]
     other = project.parent / "elsewhere"
-    for script in ("factories/run_three_factories.py", "ops/run_sidecars.py"):
-        path = other / "scripts" / script
+    for script in ("packages/strategy-factory/src/strategy_factory/cli/supervisor.py", "scripts/ops/run_sidecars.py"):
+        path = other / script
         path.parent.mkdir(parents=True)
         path.touch()
     with pytest.raises(ValueError, match="project"):

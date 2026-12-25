@@ -58,7 +58,7 @@
 | 每日市场同步 | `akshare_mcp.cli.run_daily_market_sync` | 默认单轮，`--daemon` 常驻 |
 | 质量验证会话 | `strategy_factory.cli.run_strategy_factory_quality_session` | 连续采集并输出报告，可能实际执行工厂任务 |
 
-[运行体清单](../../packages/strategy-factory/src/strategy_factory/api/runner_commands.py)固定为策略、因子挖掘、孵化、市场事件摄取。旧 `scripts/factories/run_three_factories.py` 和 `run_all_factories.py` 均转发到同一个 supervisor。[伴随服务脚本](../../scripts/ops/run_sidecars.py)另管 SignalTracker、因子定时计算、每日市场同步与 Agent HTTP。避免在同一库上重复启动同一角色。根目录的 `start_four_factories_24h.sh` 会启动质量会话和轮次监控，名称容易与四进程主管混淆。
+[运行体清单](../../packages/strategy-factory/src/strategy_factory/api/runner_commands.py)固定为策略、因子挖掘、孵化、市场事件摄取。主管入口为 `-m strategy_factory.cli.supervisor`。[伴随服务脚本](../../scripts/ops/run_sidecars.py)另管 SignalTracker、因子定时计算、每日市场同步与 Agent HTTP。避免在同一库上重复启动同一角色。`scripts/ops/factories/start_quality_session_24h.sh` 只启动质量会话和轮次监控。手动孵化用 `-m strategy_factory.cli.run_incubation_factory --manual-once`，与普通单轮、预演、守护模式分开。详见[入口迁移清单](../ops/entrypoint-migration.md)。
 
 数据刷新入口还有 `akshare_mcp.cli.free_data_daily_sync`、`akshare_mcp.cli.audit_sync_core_market_data` 和 `akshare_mcp.cli.audit_sync_factor_context_data`。名称带 audit 的后两项也能刷新数据。只核对结构时选择下方的只读审计。
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from akshare_mcp.cli import run_daily_market_sync
-from akshare_mcp.services import data_sync, research_510300_v3 as reports
+from akshare_mcp.services import data_sync, report_bundles_510300 as reports
 from akshare_mcp.services.market_data_sync import daily, daily_kline_ingest
 from akshare_mcp.services.vector_search import VectorSearchEngine
 from akshare_mcp.tools.managers.insight_manager import _write_report_artifacts
@@ -103,10 +103,29 @@ def test_report_output_is_not_the_template_or_process_directory(project):
     assert not (project.parent / "external").exists()
 
 
-def test_bundle_checks_generated_destinations_before_writing(project, monkeypatch):
-    root = project / "reports"
-    monkeypatch.setattr(reports, "V3_REPORT_ROOT", root)
-    monkeypatch.setattr(reports, "V3_RUNS_ROOT", root / "runs")
+def test_archived_summary_preserves_zero_and_missing_values_without_rewriting(project):
+    from akshare_mcp.services.research_510300_v3 import load_bundle_summary
+
+    path = project / "summary.json"
+    with pytest.raises(FileNotFoundError):
+        load_bundle_summary(project)
+    original = b'{ "net":0, "missing":null, "extra":[1] }'
+    path.write_bytes(original)
+    assert load_bundle_summary(project) == {"net": 0, "missing": None, "extra": [1]}
+    assert path.read_bytes() == original
+
+
+def test_strategy_spec_retains_510300_protocol():
+    from akshare_mcp.services.strategy_spec.runtime_contracts import _default_research_validation_contract_payload
+
+    contract = _default_research_validation_contract_payload(strategy_type="momentum", target_symbols=["510300"])
+    assert contract["research_protocol_source"] == "510300_default"
+    assert contract["walk_forward_config"]["train_months"] == 60
+    assert contract["admission_thresholds"]["business_admission_gate"]["benchmark_return_multiple_min"] == 2.0
+
+
+def test_bundle_checks_generated_destinations_before_writing(project):
+    root = reports._report_root()
     bundle = reports.create_bundle_artifacts("day1")
     (root / "latest.md").symlink_to(project.parent / "external")
     with pytest.raises(ValueError):
@@ -135,9 +154,7 @@ def test_cache_cannot_follow_an_exchanged_directory_on_write_or_clear(project):
 
 
 def test_valid_report_bundle_writes_csv_and_promotes_locally(project, monkeypatch):
-    root = project / "reports"
-    monkeypatch.setattr(reports, "V3_REPORT_ROOT", root)
-    monkeypatch.setattr(reports, "V3_RUNS_ROOT", root / "runs")
+    root = reports._report_root()
     monkeypatch.setattr(reports, "validate_bundle_for_promotion", lambda *a, **kw: {"promotion_ready": True})
     bundle = reports.create_bundle_artifacts("example")
     reports.write_bundle(

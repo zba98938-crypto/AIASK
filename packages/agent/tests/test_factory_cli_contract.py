@@ -332,3 +332,17 @@ def test_cli_exit_code_two_for_completed_but_not_clean() -> None:
     assert completed.returncode == 2, (
         "a degraded result must be distinguishable from clean success"
     )
+
+
+def test_ops_status_reads_supervisor_run_directory(tmp_path):
+    import argparse
+    import os
+    from aiask_agent.factory_cli import cmd_ops_status
+
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "aiask-supervisor.pid").write_text(str(os.getpid()))
+    (run / "invalid.pid").write_text("?")
+    result = cmd_ops_status(argparse.Namespace(runtime_home=str(tmp_path)))
+    assert result.data["processes"]["aiask-supervisor"] == {"state": "running", "pid": os.getpid()}
+    assert result.data["processes"]["invalid"]["state"] == "unreadable"

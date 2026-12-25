@@ -221,8 +221,8 @@ def test_live_readiness_smoke_plan_is_offline_and_matches_checklist() -> None:
     assert payload["status"] == "planned"
     assert payload["endpoint"] == "http://127.0.0.1:9999"
     assert payload["network_required"] is False
-    assert payload["working_directory"] == "packages/agent"
-    assert payload["self_test_command"].startswith("uv run python")
+    assert payload["working_directory"] == "."
+    assert payload["self_test_argv"][0] == sys.executable
     assert "--self-test --pretty" in payload["self_test_command"]
     assert "--endpoint http://127.0.0.1:9999 --pretty" in payload["live_command"]
     assert "FastAPI/pandas" in payload["environment_note"]
@@ -234,3 +234,15 @@ def test_live_readiness_smoke_plan_is_offline_and_matches_checklist() -> None:
     assert "runtime_enabled" in checks["factory_status"]["observes"]
     assert "daily_run_count" in checks["factory_status"]["observes"]
     assert payload["side_effects"].startswith("none")
+
+
+def test_advertised_command_uses_active_interpreter_and_matches_offline_plan():
+    from aiask_agent.financial_readiness import _live_smoke_checklist
+
+    payload = _live_smoke_checklist([])
+    argv = payload["self_test_argv"]
+    assert argv[0] == sys.executable
+    assert argv[-2:] == ["--self-test", "--pretty"]
+    root = Path(__file__).resolve().parents[3]
+    assert (root / payload["working_directory"] / argv[1]).resolve() == root / payload["script"]
+    assert payload["self_test_command"] == _load_smoke_module().SELF_TEST_COMMAND

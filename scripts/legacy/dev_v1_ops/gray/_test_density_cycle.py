@@ -14,13 +14,14 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[3]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _integration_paths import aiask_root, default_sqlite_path, ensure_runtime_dirs, project_path, runtime_path
+from _integration_paths import inject_source_paths, aiask_root, default_sqlite_path, ensure_runtime_dirs, project_path, runtime_path
 from diagnostics._readonly import open_readonly  # noqa: E402
 import logging
 
 logger = logging.getLogger(__name__)
 
 ROOT = aiask_root()
+inject_source_paths(Path(__file__).resolve().parents[4])
 DB = str(default_sqlite_path())
 ensure_runtime_dirs()
 LOG_DIR = runtime_path("logs", "dev_v1_ops")
@@ -152,7 +153,7 @@ print(f"\n=== 启动 cycle (timeout {CYCLE_TIMEOUT_SEC//60} min) ===")
 start = time.monotonic()
 with open(LOG_FILE, "wb") as fout, open(ERR_FILE, "wb") as ferr:
     proc = subprocess.Popen(
-        [sys.executable, "-X", "utf8", "-u", str(ROOT / "scripts" / "factories" / "run_strategy_factory.py"), "--once"],
+        [sys.executable, "-X", "utf8", "-u", "-m", "strategy_factory.cli.run_strategy_factory", "--once"],
         cwd=str(ROOT),
         stdout=fout,
         stderr=ferr,

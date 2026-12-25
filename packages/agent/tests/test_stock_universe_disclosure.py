@@ -68,7 +68,7 @@ def _probe(
     env = dict(os.environ)
     env.pop("TUSHARE_TOKEN", None)
     env.update(env_overrides)
-    scripts = AIASK_ROOT / "scripts"
+    scripts = AIASK_ROOT / "scripts/data/sync"
     body_path = tmp_path / "probe.py"
     body_path.write_text(_PROBE, encoding="utf-8")
     env["AIASK_TEST_SCRIPTS"] = str(scripts)
@@ -159,7 +159,7 @@ def test_when_every_source_is_gone_it_says_so(tmp_path) -> None:
 def test_an_incomplete_listing_is_reported_as_incomplete(capsys) -> None:
     """A partial page read must not be presented as the whole market."""
 
-    sys.path.insert(0, str(AIASK_ROOT / "scripts"))
+    sys.path.insert(0, str(AIASK_ROOT / "scripts/data/sync"))
     try:
         import akshare_mcp.data_source.sina_listing as sina
         import _db_sync_common as common

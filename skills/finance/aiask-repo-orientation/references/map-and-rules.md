@@ -52,7 +52,7 @@ External finance software MCP servers for Tongdaxin, Tonghuashun, Eastmoney, and
 
 ### `scripts` and root launchers
 
-Factory and ops launchers have moved toward `scripts/factories/` and `scripts/ops/`, with compatibility root scripts still present or deleted depending on the current branch. Inspect current files before referencing a runner.
+Use `-m strategy_factory.cli.supervisor` with the selected Python. Shell and PowerShell launchers are under `scripts/ops/factories/`; see `docs/ops/entrypoint-migration.md` for retired commands.
 
 ## Non-Negotiable Boundaries
 

@@ -245,23 +245,17 @@ def shell_runtime_path(*parts: str) -> Path:
     return resolved
 
 
-_FACTORY_SCRIPTS = {
-    "scripts/factories/run_all_factories.py": "supervisor",
-    "scripts/factories/run_three_factories.py": "supervisor",
-    "scripts/factories/run_strategy_factory_quality_session.py": "session",
-    "scripts/monitoring/monitor_strategy_factory_rounds.py": "monitor",
-    "scripts/factories/run_strategy_factory.py": "worker",
-    "scripts/factories/run_factor_mining_factory.py": "worker",
-    "scripts/factories/run_incubation_factory.py": "worker",
-    "scripts/factories/run_signal_tracker.py": "worker",
-    "scripts/factories/run_market_event_ingest.py": "worker",
-}
+_FACTORY_SCRIPTS = {"scripts/monitoring/monitor_strategy_factory_rounds.py": "monitor"}
+# Stop owns the four supervisor children and the quality session. The signal
+# tracker has its own sidecar manager and must survive a factory shutdown.
 _FACTORY_MODULES = {
-    "strategy_factory.cli." + Path(script).stem: role
-    for script, role in _FACTORY_SCRIPTS.items()
-    if role in {"worker", "session"}
+    "strategy_factory.cli.supervisor": "supervisor",
+    "strategy_factory.cli.run_strategy_factory_quality_session": "session",
+    "strategy_factory.cli.run_strategy_factory": "worker",
+    "strategy_factory.cli.run_factor_mining_factory": "worker",
+    "strategy_factory.cli.run_incubation_factory": "worker",
+    "strategy_factory.cli.run_market_event_ingest": "worker",
 }
-_FACTORY_MODULES["strategy_factory.cli.supervisor"] = "supervisor"
 
 
 def _process_cwd(pid: str) -> Path | None:

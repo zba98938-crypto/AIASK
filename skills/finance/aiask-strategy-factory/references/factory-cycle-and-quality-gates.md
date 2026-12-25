@@ -48,4 +48,4 @@ Do not reintroduce legacy-only gate assumptions when observe-first or stock-firs
 
 ## Runner Notes
 
-Inspect current `scripts/factories/`, `scripts/ops/`, and root runner files before referencing a launcher. Some historical root scripts may be deleted or replaced in the working tree.
+Use the selected Python with `-m strategy_factory.cli.run_strategy_factory` for the strategy runner. Consult `docs/architecture/runtime.md` and `scripts/ops/factories/` before launching.

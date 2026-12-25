@@ -210,8 +210,6 @@ class FactoryHealthDiagnostics:
         print("\n[1] 检查四工厂 supervisor / sidecar / Agent 进程...")
 
         target_scripts = [
-            "run_three_factories.py",
-            "run_all_factories.py",
             "strategy_factory.cli.supervisor",
             "strategy_factory.cli.run_strategy_factory",
             "strategy_factory.cli.run_factor_mining_factory",
@@ -220,12 +218,6 @@ class FactoryHealthDiagnostics:
             "strategy_factory.cli.run_signal_tracker",
             "akshare_mcp.cli.run_factor_scheduler",
             "akshare_mcp.cli.run_daily_market_sync",
-            "run_strategy_factory.py",
-            "run_factor_mining_factory.py",
-            "run_incubation_factory.py",
-            "run_market_event_ingest.py",
-            "run_signal_tracker.py",
-            "run_factor_scheduler.py",
             "run_sidecars.py",
             "aiask_agent.server",
         ]
@@ -258,7 +250,7 @@ class FactoryHealthDiagnostics:
                 "warning",
                 "未找到四工厂 supervisor、sidecar 或 Agent 进程",
                 {
-                    "hint": "使用配置的 AIASK 解释器运行 scripts/factories/run_three_factories.py",
+                    "hint": "使用配置的 AIASK 解释器运行 -m strategy_factory.cli.supervisor",
                     "scan_backend": scan_backend,
                 },
             )
@@ -322,7 +314,7 @@ class FactoryHealthDiagnostics:
                 "signal_tracker_recent_run",
                 "blocked",
                 "strategy_signals 表为空，SignalTracker 可能从未运行",
-                {"hint": "运行 uv run python scripts/factories/run_signal_tracker.py --once"},
+                {"hint": "使用配置的 AIASK 解释器运行 -m strategy_factory.cli.run_signal_tracker --once"},
             )
             return
 
