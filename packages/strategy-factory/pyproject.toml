@@ -1,6 +1,6 @@
 [project]
 name = "strategy-factory"
-version = "0.1.1"
+version = "0.1.2"
 description = "Strategy Factory facade and migration package"
 requires-python = ">=3.12,<3.14"
 dependencies = [
