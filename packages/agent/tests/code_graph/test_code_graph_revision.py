@@ -198,3 +198,27 @@ def test_clean_keeps_unmanaged_files_and_replaces_only_its_own_run(repo):
     assert build(repo, "--clean").returncode != 0
     assert original.read_text() == "keeper"
     assert query(repo)["success"]
+
+
+@pytest.mark.parametrize("change", ["summary", "route", "link", "version", "missing"])
+def test_incomplete_or_modified_run_never_looks_current(repo, change):
+    assert build(repo).returncode == 0
+    run = evidence(repo)
+    target = run / "curated" / {
+        "summary": "CURATED_SUMMARY.json", "route": "endpoint-map.json", "link": "core.graph.json",
+        "version": "../RUN_SUMMARY.json", "missing": "core.graph.json",
+    }[change]
+    if change == "missing":
+        target.unlink()
+    else:
+        data = json.loads(target.read_bytes())
+        if change == "summary":
+            data["cli"]["console_scripts"].clear()
+        elif change == "route":
+            data["endpoints"][0]["path"] = "/wrong"
+        elif change == "link":
+            data["links"][0]["source"] = "no_such_node"
+        else:
+            data["provenance"]["format_version"] += 1
+        target.write_text(json.dumps(data))
+    unavailable(repo)

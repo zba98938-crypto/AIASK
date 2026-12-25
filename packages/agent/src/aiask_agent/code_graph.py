@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from hashlib import sha256
 import json
 import tomllib
 import os
@@ -100,14 +101,17 @@ def _explicit_graph(raw: str, roots: list[Path]) -> Path:
     raise FileNotFoundError("No curated graph found in the allowed workspaces")
 
 
-def _load_json(path: Path, *, optional: bool = False) -> dict[str, Any]:
+def _load_json(path: Path, *, optional: bool = False, checksums: dict | None = None) -> dict[str, Any]:
     if path.resolve() != path:
         raise ValueError("Code graph artifacts must not be symlinks")
     if optional and not path.exists():
         return {}
     if not path.is_file():
         raise FileNotFoundError("Code graph unavailable. Build the current revision with make code-graph.")
-    result = json.loads(path.read_text(encoding="utf-8"))
+    raw = path.read_bytes()
+    if checksums is not None and checksums.get(path.name) != sha256(raw).hexdigest():
+        raise ValueError(f"Modified code graph artifact: {path.name}")
+    result = json.loads(raw)
     if not isinstance(result, dict):
         raise ValueError("Invalid code graph artifact")
     return result
@@ -141,17 +145,21 @@ def _validate_current(
 def _read_graph(value: Any, policy: ToolPolicy) -> tuple[Path, dict, dict, dict]:
     roots = [Path(item).expanduser().resolve() for item in policy.workspace_roots if item]
     raw = str(value or os.getenv("AIASK_CODE_GRAPH_DIR") or "").strip()
+    checksums = None
     if raw:
         directory = _explicit_graph(raw, roots)
     else:
         checkout = _selected_checkout(roots)
         identity = clean_revision(checkout)
         directory = graph_storage(checkout) / identity["revision"] / "curated"
-    graph = _load_json(directory / "core.graph.json")
-    endpoints = _load_json(directory / "endpoint-map.json", optional=bool(raw))
-    summary = _load_json(directory / "CURATED_SUMMARY.json", optional=bool(raw))
-    if not raw:
         run = _load_json(directory.parent / "RUN_SUMMARY.json")
+        checksums = run["sha256"]
+        if not isinstance(checksums, dict):
+            raise ValueError("Missing code graph checksums")
+    graph = _load_json(directory / "core.graph.json", checksums=checksums)
+    endpoints = _load_json(directory / "endpoint-map.json", optional=bool(raw), checksums=checksums)
+    summary = _load_json(directory / "CURATED_SUMMARY.json", optional=bool(raw), checksums=checksums)
+    if not raw:
         _validate_current(checkout, identity, run, graph, summary, endpoints)
     return directory, graph, endpoints, summary
 

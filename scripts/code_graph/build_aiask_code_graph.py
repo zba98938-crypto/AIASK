@@ -2,6 +2,7 @@
 
 import argparse
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -112,6 +113,10 @@ def _build(args, workspace: Path, run: Path, staging: Path, provenance: dict[str
         manifest = corpus / "CORPUS_MANIFEST.json"
         _save(manifest, {**_read_json(manifest), "corpus": str(run / "corpus")})
     summary["managed_files"] = _managed_files(staging)
+    summary["sha256"] = {
+        name: sha256((staging / "curated" / name).read_bytes()).hexdigest()
+        for name in ("core.graph.json", "endpoint-map.json", "CURATED_SUMMARY.json")
+    }
     _save(staging / "RUN_SUMMARY.json", summary)
 
 
