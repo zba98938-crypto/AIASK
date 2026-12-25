@@ -120,6 +120,12 @@ def _summarize_portfolio_equity(equity: np.ndarray, initial_capital: float) -> t
     final_capital = float(equity[-1]) if equity.size else float(initial_capital)
     total_return = (final_capital - initial_capital) / initial_capital if initial_capital > 0 else 0.0
 
+    max_dd, sharpe = equity_risk(equity, finite_only=True)
+    return final_capital, float(total_return), float(max_dd), float(sharpe)
+
+
+def equity_risk(equity: np.ndarray, *, finite_only: bool) -> tuple[float, float]:
+    """Portfolio Sharpe historically excludes non-finite returns. Daily replay retains them."""
     max_dd = 0.0
     if equity.size:
         peak = float(equity[0])
@@ -138,11 +144,12 @@ def _summarize_portfolio_equity(equity: np.ndarray, initial_capital: float) -> t
         valid = prev > 0
         if np.any(valid):
             returns = (curr[valid] - prev[valid]) / prev[valid]
-            returns = returns[np.isfinite(returns)]
+            if finite_only:
+                returns = returns[np.isfinite(returns)]
             if returns.size > 1:
                 std = float(np.std(returns))
                 if std > 0:
                     annual_ret = float(np.mean(returns)) * 252.0
                     annual_std = std * np.sqrt(252.0)
                     sharpe = float((annual_ret - 0.02) / annual_std)
-    return final_capital, float(total_return), float(max_dd), float(sharpe)
+    return float(max_dd), float(sharpe)

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 import numpy as np
 
-from .utils import _compute_slippage_rate
+from aiask_quant_core.slippage import SlippageCalculator
+
+from .utils import _compute_slippage_rate, _resolve_slippage_model
 from .validation import TradingRules, _resolve_market_ruleset, _safe_float
 
 _ARRIVAL_PRICE_POLICY_BPS = {
@@ -268,3 +271,82 @@ def _attach_execution_audit(
     payload["sell_tax_rate"] = round(sell_tax_rate, 6)
     payload["min_trade_lot"] = int(min_trade_lot)
     payload["t_plus_one"] = bool(t_plus_one)
+
+
+def slippage_calculator(model: Any) -> SlippageCalculator | None:
+    if model:
+        normalized = str(model).strip().lower()
+        if normalized in {"fixed", "volume_based", "market_impact"}:
+            return SlippageCalculator(model_type=_resolve_slippage_model(normalized))
+    return None
+
+
+@dataclass(frozen=True)
+class FillPrice:
+    """Net price and inputs for reporting charges on the settled share count."""
+
+    net: float
+    market: float
+    commission: float
+    tax: float
+    impact: float
+
+    def fees(self, shares: int) -> dict[str, float]:
+        return {
+            "commission": float(shares * self.market * self.commission),
+            "sell_tax": float(shares * self.market * self.tax) if self.tax else 0.0,
+            "slippage_and_impact": float(shares * self.market * self.impact),
+        }
+
+
+@dataclass(frozen=True)
+class ExecutionCosts:
+    commission: float
+    sell_tax: float
+    per_side_rate: float
+    calculator: SlippageCalculator | None
+
+    @classmethod
+    def from_market(
+        cls,
+        args: dict[str, Any],
+        context: dict[str, Any],
+        closes: np.ndarray,
+        volumes: np.ndarray,
+        *,
+        commission: float,
+        sell_tax: float,
+        calculator: SlippageCalculator | None,
+    ) -> ExecutionCosts:
+        _, _, components, _, _ = _estimate_implementation_shortfall(
+            context,
+            args,
+            closes=closes,
+            volumes=volumes,
+            explicit_slippage_rate=_safe_float(args.get("slippage", 0.0), 0.0),
+            model_slippage_rate=_compute_slippage_rate(closes, volumes, args, 0.0),
+            market_impact_bps=_safe_float(args.get("market_impact_bps", 0.0), 0.0),
+        )
+        # Model slippage is applied to each fill, so omit it from the base rate.
+        base_bps = 0.0 if calculator is not None else float(components.get("effective_slippage_bps") or 0.0)
+        return cls(commission, sell_tax, max(0.0, base_bps / 10000.0), calculator)
+
+    def estimated_buy_price(self, price: float) -> float:
+        return price * (1 + self.commission + self.per_side_rate)
+
+    def quote(self, price: float, volumes: np.ndarray, index: int, fill: dict[str, Any], *, is_buy: bool) -> FillPrice:
+        impact = max(self.per_side_rate, float(fill.get("execution_penalty_bps") or 0.0) / 10000.0 / 2.0)
+        if self.calculator is not None:
+            slip = self.calculator.calculate(
+                price=price,
+                volume=float(volumes[index]) if index < len(volumes) else 0.0,
+                order_size=float(fill["filled_shares"]),
+                is_buy=is_buy,
+            )
+            price = float(slip.get("execution_price", price))
+
+        if is_buy:
+            net = price * (1 + self.commission + impact)
+        else:
+            net = max(0.0, price * (1 - self.commission - impact - self.sell_tax))
+        return FillPrice(net, price, self.commission, 0.0 if is_buy else self.sell_tax, impact)
