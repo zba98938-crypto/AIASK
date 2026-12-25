@@ -21,35 +21,19 @@ from .strategies import (
     _backtest_momentum_jit,
     _backtest_rsi_jit,
 )
-
-
-_SLIPPAGE_NOTE = "JIT路径使用均值化滑点估算，实际交易成本可能偏高"
-_ARRIVAL_PRICE_POLICY_BPS = {
-    "close_proxy": 1.0,
-    "close": 1.0,
-    "same_close_proxy": 1.2,
-    "twap_proxy": 1.2,
-    "twap": 1.2,
-    "vwap_proxy": 0.8,
-    "vwap": 0.8,
-    "next_open_proxy": 2.0,
-    "next_open": 2.0,
-    "event_open_proxy": 2.5,
-}
-_CAPACITY_BUCKET_BPS = {
-    "mega": -2.0,
-    "large": 0.0,
-    "mid": 2.0,
-    "small": 5.0,
-    "micro": 8.0,
-}
-_POSITION_ASSUMPTION_PCT = {
-    "single_name_full_notional": 1.0,
-    "single_name": 1.0,
-    "equal_weight_proxy": 0.2,
-    "equal_weight": 0.2,
-    "half_notional": 0.5,
-}
+from .validation import InvalidHistory, TradingRules, single_history, portfolio_history
+from .costs import _ARRIVAL_PRICE_POLICY_BPS, _CAPACITY_BUCKET_BPS, _POSITION_ASSUMPTION_PCT
+from .metrics import _SLIPPAGE_NOTE, _summarize_portfolio_equity
+from ._engine_support import (
+    _build_strategy_masks,
+    _build_tradability_mask,
+    _estimate_implementation_shortfall,
+    _finalize_backtest_payload,
+    _resolve_order_fill,
+    _round_down_lot,
+    _safe_float,
+    _simulate_trades_from_masks,
+)
 
 
 def _normalize_portfolio_weight_scheme(params: Optional[Dict[str, Any]], code_count: int) -> str:
@@ -150,49 +134,6 @@ def _build_portfolio_strategy_masks(
     return None
 
 
-def _summarize_portfolio_equity(equity: np.ndarray, initial_capital: float) -> tuple[float, float, float]:
-    final_capital = float(equity[-1]) if equity.size else float(initial_capital)
-    total_return = (final_capital - initial_capital) / initial_capital if initial_capital > 0 else 0.0
-
-    max_dd = 0.0
-    if equity.size:
-        peak = float(equity[0])
-        for value in equity:
-            if value > peak:
-                peak = float(value)
-            if peak > 0:
-                drawdown = (peak - float(value)) / peak
-                if drawdown > max_dd:
-                    max_dd = drawdown
-
-    sharpe = 0.0
-    if equity.size > 1:
-        prev = equity[:-1]
-        curr = equity[1:]
-        valid = prev > 0
-        if np.any(valid):
-            returns = (curr[valid] - prev[valid]) / prev[valid]
-            returns = returns[np.isfinite(returns)]
-            if returns.size > 1:
-                std = float(np.std(returns))
-                if std > 0:
-                    annual_ret = float(np.mean(returns)) * 252.0
-                    annual_std = std * np.sqrt(252.0)
-                    sharpe = float((annual_ret - 0.02) / annual_std)
-    return final_capital, float(total_return), float(max_dd), float(sharpe)
-
-from ._engine_support import (
-    _build_strategy_masks,
-    _build_tradability_mask,
-    _estimate_implementation_shortfall,
-    _finalize_backtest_payload,
-    _resolve_order_fill,
-    _round_down_lot,
-    _safe_float,
-    _simulate_trades_from_masks,
-)
-
-
 class BacktestEngine:
 # --- engine_parts/runtime.py ---
     """回测引擎"""
@@ -205,31 +146,11 @@ class BacktestEngine:
         params: Optional[Dict[str, Any]] = None,
         return_trades: bool = False,
     ) -> Dict[str, Any]:
-        if not market_data:
-            return {'success': False, 'error': 'No portfolio market data'}
-
-        normalized_data: dict[str, list[dict[str, Any]]] = {}
-        for raw_code, raw_klines in dict(market_data or {}).items():
-            code = str(raw_code or '').strip()
-            if not code or not raw_klines:
-                continue
-            rows = _ensure_dict_list(raw_klines)
-            if rows:
-                normalized_data[code] = rows
-        if len(normalized_data) <= 1:
-            return {'success': False, 'error': 'Portfolio backtest requires at least two instruments'}
-
-        # Align instruments by trading calendar (intersection of dates).
         try:
-            common_dates, date_aligned = align_klines_by_trade_date(normalized_data)
-        except ValueError as exc:
-            return {"success": False, "error": str(exc)}
+            common_dates, normalized_data = portfolio_history(market_data)
+        except InvalidHistory as exc:
+            return exc.response
         common_len = len(common_dates)
-        if len(date_aligned) <= 1:
-            return {'success': False, 'error': 'Insufficient dated kline data for portfolio backtest'}
-        if common_len < 3:
-            return {'success': False, 'error': 'Insufficient shared trading dates for portfolio backtest'}
-        normalized_data = date_aligned
 
         args = dict(params or {})
         initial_capital = float(args.get("initial_capital", 100000) or 100000)
@@ -249,10 +170,8 @@ class BacktestEngine:
                     model_type=_resolve_slippage_model(normalized_slippage_model)
                 )
 
-        a_share_rules = str(args.get("market_ruleset") or "cn_equity").strip().lower() in {"cn_equity", "a_share", "ashare", "cn_stock", "china_equity"}
-        lot_size = max(1, int(args.get("min_trade_lot", 100 if a_share_rules else 1) or (100 if a_share_rules else 1)))
-        sell_tax_rate = _safe_float(args.get("sell_tax_rate"), 0.001 if a_share_rules else 0.0)
-        t_plus_one = bool(args.get("t_plus_one", a_share_rules))
+        rules = TradingRules.from_params(args, portfolio=True)
+        lot_size, sell_tax_rate, t_plus_one = rules.lot_size, rules.sell_tax_rate, rules.t_plus_one
 
         portfolio_payload_context = {
             "tradable_days": 0,
@@ -829,13 +748,10 @@ class BacktestEngine:
         return_trades: bool = False
     ) -> Dict[str, Any]:
         """运行回测"""
-        if not klines:
-            return {'success': False, 'error': 'No kline data'}
-
-        klines = _ensure_dict_list(klines)
-        duplicates = duplicate_trade_dates(klines)
-        if duplicates:
-            return {"success": False, "error": "duplicate_trade_dates", "code": code, "duplicate_dates": duplicates}
+        try:
+            klines = single_history(code, klines)
+        except InvalidHistory as exc:
+            return exc.response
         params = params or {}
         initial_capital = float(params.get("initial_capital", 100000) or 100000)
         commission = float(params.get("commission", 0.0003) or 0.0)
