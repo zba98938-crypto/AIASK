@@ -180,15 +180,25 @@ def test_factory_observer_validates_detached_log_before_forking(project, monkeyp
 def test_code_graph_corpus_uses_project_outputs_and_refuses_linked_children(project):
     build = load("code_graph/build_aiask_graphify_corpus")["build_corpus"]
     (project / "pytest.ini").write_text("[pytest]\n")
-    result = build(project, Path("reports/corpus"))
-    assert Path(result["corpus"]) == project / "reports/corpus"
-    assert (project / "reports/corpus/pytest.ini").read_text() == "[pytest]\n"
-    target = project / "reports/another"
+    history = project / "reports/corpus"
+    with pytest.raises(ValueError, match="scratch"):
+        build(project, Path("reports/corpus"))
+    assert not history.exists()
+
+    scratch = Path(".aiask-local/evidence/code-graph/scratch")
+    result = build(project, scratch / "corpus")
+    assert Path(result["corpus"]) == project / scratch / "corpus"
+    assert (project / scratch / "corpus/pytest.ini").read_text() == "[pytest]\n"
+    target = project / scratch / "another"
     target.mkdir()
     outside = project.parent / "copied"
     (target / "pytest.ini").symlink_to(outside)
-    with pytest.raises(ValueError, match="project"):
+    with pytest.raises(ValueError, match="overwrite"):
         build(project, target)
+    assert (target / "pytest.ini").is_symlink()
+    assert not outside.exists()
+    with pytest.raises(ValueError, match="project"):
+        build(project, Path("link/copied"))
     assert not outside.exists()
 
 
