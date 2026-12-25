@@ -178,6 +178,8 @@ async def stdio_session(reader, writer):
             return message["result"]
         raise ValueError(f"unexpected EOF during {method}")
 
+    schemas = {}
+
     async def listing(key, field):
         values = []
         cursors = set()
@@ -190,6 +192,7 @@ async def stdio_session(reader, writer):
                 require(isinstance(value, str) and value and value not in values, f"invalid or duplicate {key}: {value}")
                 if key == "tools":
                     require(isinstance(item.get("inputSchema"), dict), f"missing inputSchema for {value}")
+                    schemas[value] = item["inputSchema"]
                 values.append(value)
             cursor = page.get("nextCursor")
             if cursor is None:
@@ -210,7 +213,14 @@ async def stdio_session(reader, writer):
     resources = await listing("resources", "uri") if "resources" in capabilities else []
     require(tools, "empty MCP tool list")
     return {"server": result["serverInfo"]["name"], "version": result["serverInfo"]["version"],
-            "protocol": result["protocolVersion"], "tools": tools, "resources": resources}
+            "protocol": result["protocolVersion"], "tools": tools, "schemas": schemas, "resources": resources}
+
+
+def check_tool_contract(name, schemas, contracts):
+    expected = contracts["akshare-mcp" if name == "aiask-data-mcp" else name]
+    changed = sorted(key for key in expected.keys() | schemas.keys()
+                     if json.dumps(expected.get(key), sort_keys=True) != json.dumps(schemas.get(key), sort_keys=True))
+    require(not changed, f"{name} tool contract drift: {', '.join(changed)}")
 
 
 async def run_process(command, stage, env, timeout, *, stdio=False):
@@ -387,6 +397,8 @@ def local_summary(name, payload, inventory):
 
 
 async def verify(python, stage, timeout):
+    contracts = json.loads(Path(__file__).with_name("mcp_contract.json").read_bytes())
+    require(set(contracts) == set(MCP) - {"aiask-data-mcp"}, "unexpected MCP contract inventory")
     env = environment(stage, python)
     script = stage / "verify.py"
     shutil.copyfile(__file__, script)
@@ -421,6 +433,7 @@ async def verify(python, stage, timeout):
         try:
             response = await run("console", name)
             require(response["server"] == server and tool in response["tools"], f"unexpected MCP server {name}")
+            check_tool_contract(name, response["schemas"], contracts)
             if name == "aiask-factories":
                 require("resource://factories/catalog" in response["resources"], "missing factories catalog")
             results["mcp"][name] = response
