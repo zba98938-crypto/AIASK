@@ -45,6 +45,14 @@ def test_all_manifest_local_dependencies_are_explicit_and_resolve_to_siblings():
             assert source["path"] == "../" + next(d for d, n in names.items() if n == name)
 
 
+@pytest.mark.parametrize("folder", ["agent", "strategy-factory", "akshare-mcp"])
+def test_checkout_and_storage_consumers_exclude_incompatible_quant_core(folder):
+    requirements = map(Requirement, _manifest(folder)["project"]["dependencies"])
+    quant = next(req for req in requirements if canonicalize_name(req.name) == "aiask-quant-core")
+    assert not quant.specifier.contains("0.1.1")
+    assert quant.specifier.contains(_manifest("aiask-quant-core")["project"]["version"])
+
+
 def test_default_graph_and_optional_legacy_policy():
     provider = _manifest("akshare-mcp")["project"]
     finance = _manifest("finance-mcp-servers")["project"]
