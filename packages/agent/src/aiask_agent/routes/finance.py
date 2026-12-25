@@ -10,6 +10,7 @@ called the same full-snapshot payload, so ``/accounts``, ``/positions`` and
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -18,23 +19,14 @@ from ..adapters.quant import quant_presets
 from ..app.factory import FactoryControl
 from ..app.finance import FinanceResearch
 from ..broker_readonly import normalize_provider
+from ..financial_payloads import ToolCaller
 from ..route_auth import Auth
 from ..tool_risk import read_only_desktop_result_guard
 
 
-def create_finance_router(
-    *,
-    auth: Auth,
-    finance: FinanceResearch,
-    factory: FactoryControl,
-) -> APIRouter:
-    router = APIRouter()
-
-    def _scoped_user(request: Request, user_id: str | None) -> str | None:
-        return auth.require_user_scope(request, user_id) if user_id else None
-
-    # ── quant research ────────────────────────────────────────────────────────
-
+def _register_research(
+    router: APIRouter, auth: Auth, finance: FinanceResearch, factory: FactoryControl
+) -> None:
     @router.get("/v1/finance/quant/presets")
     async def quant_presets_get(request: Request) -> dict[str, Any]:
         auth.require_api(request)
@@ -67,8 +59,10 @@ def create_finance_router(
             raise HTTPException(404, detail=f"quant research report not found: {research_id}")
         return report
 
-    # ── financial manager ─────────────────────────────────────────────────────
 
+def _register_manager(
+    router: APIRouter, auth: Auth, finance: FinanceResearch, factory: FactoryControl
+) -> None:
     @router.get("/v1/finance/manager/catalog")
     async def financial_manager_catalog(request: Request) -> dict[str, Any]:
         auth.require_api(request)
@@ -83,34 +77,35 @@ def create_finance_router(
     async def financial_manager_query(request: Request) -> dict[str, Any]:
         auth.require_api(request)
         payload = dict(await request.json() or {})
-
-        async def call_tool(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-            return await factory.audited_domain_tool_call(
-                tool_name,
-                arguments,
-                request=request,
-                source_chain=["aiask_agent.server", "finance.manager"],
-                result_guard=read_only_desktop_result_guard,
-            )
-
-        return await finance.financial_query_payload(payload, tool_caller=call_tool)
+        return await finance.financial_query_payload(
+            payload, tool_caller=_read_only_caller(factory, request, "finance.manager")
+        )
 
     @router.post("/v1/finance/manager/intent")
     async def financial_manager_intent(request: Request) -> dict[str, Any]:
         auth.require_control(request)
         payload = dict(await request.json() or {})
-
-        async def call_tool(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-            return await factory.audited_domain_tool_call(
-                tool_name,
-                arguments,
-                request=request,
-                source_chain=["aiask_agent.server", "finance.manager.intent"],
-            )
-
+        call_tool = partial(
+            factory.audited_domain_tool_call, request=request, source_chain=["aiask_agent.server", "finance.manager.intent"]
+        )
         return await finance.financial_intent_payload(payload, tool_caller=call_tool)
 
-    # ── broker (read-only) ────────────────────────────────────────────────────
+
+def _read_only_caller(factory: FactoryControl, request: Request, source: str) -> ToolCaller:
+    """Run the guard before a tool invocation is finished in the audit store."""
+    return partial(
+        factory.audited_domain_tool_call,
+        request=request,
+        source_chain=["aiask_agent.server", source],
+        result_guard=read_only_desktop_result_guard,
+    )
+
+
+def _register_broker(
+    router: APIRouter, auth: Auth, finance: FinanceResearch, factory: FactoryControl
+) -> None:
+    def _scoped_user(request: Request, user_id: str | None) -> str | None:
+        return auth.require_user_scope(request, user_id) if user_id else None
 
     @router.get("/v1/finance/broker/readiness")
     async def broker_readiness(request: Request) -> dict[str, Any]:
@@ -121,17 +116,9 @@ def create_finance_router(
     async def broker_sync(request: Request) -> dict[str, Any]:
         auth.require_control(request)
         payload = dict(await request.json() or {})
-
-        async def call_tool(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-            return await factory.audited_domain_tool_call(
-                tool_name,
-                arguments,
-                request=request,
-                source_chain=["aiask_agent.server", "finance.broker_readonly"],
-                result_guard=read_only_desktop_result_guard,
-            )
-
-        return await finance.broker_sync_payload(payload, headers=request.headers, tool_caller=call_tool)
+        return await finance.broker_sync_payload(
+            payload, headers=request.headers, tool_caller=_read_only_caller(factory, request, "finance.broker_readonly")
+        )
 
     @router.get("/v1/finance/broker/snapshot")
     async def broker_snapshot(
@@ -226,6 +213,17 @@ def create_finance_router(
             "source_chain": ["aiask_agent.broker_readonly"],
         }
 
+
+def create_finance_router(
+    *,
+    auth: Auth,
+    finance: FinanceResearch,
+    factory: FactoryControl,
+) -> APIRouter:
+    router = APIRouter()
+    _register_research(router, auth, finance, factory)
+    _register_manager(router, auth, finance, factory)
+    _register_broker(router, auth, finance, factory)
     return router
 
 
