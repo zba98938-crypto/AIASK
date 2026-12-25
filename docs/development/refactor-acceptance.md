@@ -24,6 +24,8 @@
   export AIASK_FACTORY_PYTHON="$PY" AIASK_PROJECT_ROOT="$PWD"
   export AIASK_LOAD_PROJECT_ENV=0 AIASK_AGENT_LOAD_PROJECT_ENV=0
   export LIVE_TRADING_ENABLED=0 BROKER_ALLOW_WRITE=0 LIVE_TRADING_ALLOW_WRITE=0
+  export PIP_NO_INDEX=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+  unset PYTEST_ADDOPTS AIASK_RUN_CLEAN_INSTALL_E2E AIASK_TEST_WHEELHOUSE
   unset AIASK_SQLITE_PATH AKSHARE_MCP_SQLITE_PATH STRATEGY_FACTORY_TASK_BOARD_PATH
   unset AIASK_AGENT_STATE_DB AIASK_AGENT_INTENT_DB AIASK_AGENT_QUANT_RESEARCH_DB
   . ./scripts/project_runtime.sh
@@ -56,7 +58,7 @@
 | [结构](../ops/schema-audit.md)与影子回归 | 对一次性空库执行初始化和严格审计。当前应有 411 项，应用 19、行情 166、工厂 171、向量 55。还要核对定义与指纹。删表、删索引夹具必须失败。影子基线在新副本上完成 4 条回归和孵化预演，故意缺解释器时应返回非零并保存 4 条错误，源库校验和不变。 |
 | 启动计划 | 核对 Shell 生命周期测试、PowerShell 的三运行体和四运行体预演、非法时长拒绝及 launchd 渲染结果。仅检查计划，不加载服务或连接券商。 |
 
-清洁安装专项需提供匹配平台且含构建工具的本地依赖目录。先设置 `AIASK_TEST_WHEELHOUSE`，再在隔离环境启用 `AIASK_RUN_CLEAN_INSTALL_E2E=1` 运行[安装测试](../../packages/strategy-factory/tests/test_clean_install_e2e.py)。单列此组结果。构建、启动、负例、归档和远端 CI 任一环节未验收时，分别标明状态。
+清洁安装专项的离线 wheel 目录必须位于项目内，内容须匹配当前平台并含构建工具。先设置 `AIASK_TEST_WHEELHOUSE`，再在已清除 `PYTEST_ADDOPTS` 的隔离环境启用 `AIASK_RUN_CLEAN_INSTALL_E2E=1` 运行[安装测试](../../packages/strategy-factory/tests/test_clean_install_e2e.py)。单列此组结果。构建、启动、负例、归档和远端 CI 任一环节未验收时，分别标明状态。
 
 ## 兼容性说明与回退
 

@@ -130,7 +130,14 @@ def test_the_aiask_cli_entry_point_exists() -> None:
 
 def test_desktop_dependencies_are_not_committed() -> None:
     """The standalone backend must remain independent of a frontend checkout."""
-    assert not (AIASK_ROOT / "desktop").exists()
+    if (AIASK_ROOT / ".git").exists():
+        import subprocess
+
+        tracked = subprocess.check_output(
+            ["git", "ls-files", "-z", "--", "desktop", "node_modules", ":(glob)**/node_modules/**"],
+            cwd=AIASK_ROOT,
+        )
+        assert not tracked, "desktop and Node.js dependencies must stay out of the repository"
     ignored = (AIASK_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert "node_modules/" in ignored
     for distribution in DISTRIBUTIONS:
