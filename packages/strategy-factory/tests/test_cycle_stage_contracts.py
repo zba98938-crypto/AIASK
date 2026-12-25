@@ -112,3 +112,72 @@ def test_cycle_governance_summary_preserves_larger_counts_from_both_sources_and_
     assert summary["cohort_effective_trials"] == 2.1265
     assert summary["governance_multiple_testing_registry_count"] == 11
     assert original == {"refresh_existing_count": 9, "spawn_revision_from_existing_count": 1}
+
+
+@pytest.mark.asyncio
+async def test_cycle_generation_checkpoints_before_research_and_reports_partial_autonomy():
+    from strategy_factory.application.cycle.candidates import generate_candidates
+    from strategy_factory.application.research.runner import ResearchGenerationResult
+
+    state = _context().begin_cycle()
+    state.snapshot = {"date": "2026-05-20"}
+    candidates = [{"candidate_id": "local"}, {"candidate_id": "remote"}]
+    calls = []
+
+    async def generate(db, snapshot):
+        assert db is state.context.db and snapshot is state.snapshot
+        return ResearchGenerationResult(
+            generated_candidates=candidates,
+            local_candidates=candidates[:1],
+            autonomy_stage={"external_llm_status": "skipped", "persistence_failure_count": 1},
+            full_market_topn={"count": 1},
+            full_market_score_rows=[None, {"score": 3}],
+        )
+
+    async def record(results, failures, *, phase, payload):
+        assert failures is state.persistence_failures
+        calls.append((phase, payload["candidates"], list(results["stages"]), payload["snapshot_date"]))
+
+    def plane(**inputs):
+        calls.append(("plane", inputs["candidates"]))
+        return {"contract_version": "v", "evidence_artifact": {"count": 1}}
+
+    generated = await generate_candidates(state, {"can_proceed": True}, generate, record, plane)
+    assert calls == [("generated", candidates, [], "2026-05-20"), ("plane", candidates)]
+    assert generated.candidates == candidates
+    assert generated.full_market_topn == {"count": 1}
+    assert state.results["_full_market_score_rows"] == [{"score": 3}]
+    assert state.results["stages"]["spawn"]["count"] == 1
+    assert state.results["stages"]["autonomy"]["status"] == "partial"
+    assert state.results["stages"]["autonomy"]["evidence_artifact"] == {"count": 1}
+
+
+@pytest.mark.asyncio
+async def test_cycle_elimination_checks_cancellation_before_resolving_checker():
+    from strategy_factory.application.cycle.candidates import check_eliminations
+
+    state = _context().begin_cycle()
+
+    def stop():
+        raise asyncio.CancelledError("stop")
+
+    with pytest.raises(asyncio.CancelledError, match="stop"):
+        await check_eliminations(state, stop)
+    assert "elimination" not in state.results["stages"]
+
+
+def test_cycle_certification_never_promotes_submitted_candidates_without_proof():
+    from strategy_factory.application.cycle.evidence import certify_candidates
+
+    state = _context().begin_cycle()
+    state.results["submit_result"] = {"submitted": 2}
+    state.snapshot["tradeability_data_snapshot"] = {"content_hash": "fixture"}
+    certify_candidates(state, [{"candidate_id": "a"}, {"candidate_id": "b", "tradeability_paper_evidence": {}}],
+                       lambda: state.context.start)
+    evidence = state.results["tradeability_certification"]
+    assert evidence["certificate_count"] == 2
+    assert evidence["raw_paper_evidence_count"] == 1
+    assert evidence["data_snapshot_bound"] is True
+    assert evidence["legacy_backtest_or_submission_pass_is_certification"] is False
+    assert evidence["paper_validated_count"] == 0
+    assert evidence["live_trading_enabled"] is False
