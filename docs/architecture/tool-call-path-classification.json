@@ -13,22 +13,22 @@
   ],
   "entries": [
     {
-      "key": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py::_execute_browser::$expected_tool",
+      "key": "packages/agent/src/aiask_agent/adapters/actions/browser.py::_execute_browser::$expected_tool",
       "classification": "confirmed_action_intent_facade",
       "reason": "Executes only after the stored browser ActionIntent matches the originating agent_browser_* tool and enters an internal control context."
     },
     {
-      "key": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py::_execute_code::agent_execute_python",
+      "key": "packages/agent/src/aiask_agent/adapters/actions/execution.py::_execute_code::agent_execute_python",
       "classification": "confirmed_action_intent_facade",
       "reason": "Replays a confirmed code.execute_python intent only when its creator marker matches agent_execute_python, then delegates through the registry under internal control context."
     },
     {
-      "key": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py::_execute_process::$expected_tool",
+      "key": "packages/agent/src/aiask_agent/adapters/actions/execution.py::_execute_process::$expected_tool",
       "classification": "confirmed_action_intent_facade",
       "reason": "Replays only allowlisted process actions whose stored creator marker matches agent_process and whose ActionIntent has already been confirmed."
     },
     {
-      "key": "packages/agent/src/aiask_agent/adapters/confirmed_actions.py::_execute_terminal::agent_terminal",
+      "key": "packages/agent/src/aiask_agent/adapters/actions/execution.py::_execute_terminal::agent_terminal",
       "classification": "confirmed_action_intent_facade",
       "reason": "Replays terminal.run only after creator, action, runtime, and ActionIntent state checks, while preserving registry policy and internal control context."
     },
