@@ -1,0 +1,200 @@
+"""A clean checkout and its own complete graph must match, even in linked worktrees."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+from aiask_agent.code_graph import query_code_graph
+from aiask_agent.tools.policy import ToolPolicy
+from aiask_quant_core.testing import checkout_root
+
+BUILDER = checkout_root(__file__) / "scripts/code_graph/build_aiask_code_graph.py"
+
+
+def git(root, *args):
+    return subprocess.check_output(
+        ["git", "-c", "user.name=Graph Test", "-c", "user.email=graph@example.invalid",
+         "-c", "commit.gpgsign=false", *args], cwd=root, text=True, timeout=15,
+    ).strip()
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    root = tmp_path / "离线项目"
+    root.mkdir()
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(root))
+    monkeypatch.delenv("AIASK_CODE_GRAPH_DIR", raising=False)
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        monkeypatch.delenv(key, raising=False)
+    git(root, "init", "-q")
+    files = {
+        ".gitignore": ".aiask-local/\n.worktrees/\n",
+        "pyproject.toml": '[tool.hermes-aiask]\npackage_order=["packages/agent","packages/other"]\n',
+        "packages/agent/pyproject.toml": '[project.scripts]\naiask="aiask_agent.cli:main"\n',
+        "packages/agent/src/aiask_agent/cli.py": "from other import add\ndef main(): return add(1)\n",
+        "packages/agent/src/aiask_agent/factory_worker.py": 'if __name__ == "__main__": pass\n',
+        "packages/agent/src/aiask_agent/routes/tasks.py": (
+            '@router.api_route(\n    "/v1/tasks", methods=["GET", "POST"]\n)\n'
+            'async def tasks(): pass\n'
+        ),
+        "packages/other/pyproject.toml": '[project]\nname="other"\n',
+        "packages/other/src/other/__init__.py": "def add(x): return x + 1\n",
+        "packages/other/src/other/__main__.py": "from . import add\nadd(2)\n",
+        "reports/code-graph/legacy/curated/core.graph.json": '{"nodes":[],"links":[]}',
+    }
+    for name, body in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "fixture")
+    return root
+
+
+def build(root, *args):
+    return subprocess.run(
+        [sys.executable, "-B", str(BUILDER), "--workspace", str(root), "--engine", "python", *args],
+        cwd=root, capture_output=True, text=True, timeout=30,
+    )
+
+
+def query(root, **kwargs):
+    return query_code_graph(kwargs, policy=ToolPolicy("general_full", True, (str(root),)))
+
+
+def unavailable(root, **kwargs):
+    response = query(root, **kwargs)
+    assert not response["success"] and response["error_code"] == "CODE_GRAPH_UNAVAILABLE", response
+    assert response["data"] is None
+
+
+def evidence(root):
+    return root / ".aiask-local/evidence/code-graph" / git(root, "rev-parse", "HEAD")
+
+
+def test_existing_historical_report_is_only_available_explicitly(repo):
+    unavailable(repo)
+    assert query(repo, graph_dir="reports/code-graph/legacy")["success"]
+
+
+def test_offline_graph_covers_packages_cli_routes_and_imports(repo):
+    proc = build(repo)
+    assert proc.returncode == 0, proc.stderr
+    run = evidence(repo)
+    summary = json.loads((run / "RUN_SUMMARY.json").read_text())
+    curated = run / "curated"
+    graph = json.loads((curated / "core.graph.json").read_text())
+    provenance = summary["provenance"]
+    assert provenance["revision"] == git(repo, "rev-parse", "HEAD")
+    assert provenance["tree"] == git(repo, "rev-parse", "HEAD^{tree}")
+    assert provenance["source_state"] == "clean"
+    assert datetime.fromisoformat(provenance["generated_at"]).utcoffset() == timedelta(0)
+    assert graph["graph"]["provenance"] == provenance
+    result = query(repo)
+    assert result["success"], result
+    data = result["data"]
+    assert data["provenance"] == provenance
+    assert data["core"] == {"nodes": len(graph["nodes"]), "edges": len(graph["links"])}
+    assert set(data["packages"]) == {"agent", "other"}
+    assert set(data["cli"]["console_scripts"]) == {"aiask"}
+    assert set(data["cli"]["modules"]) == {"aiask_agent.factory_worker", "other"}
+    assert any(link["relation"] == "imports" and link["target"].startswith("other.add:")
+               for link in graph["links"])
+    matches = query(repo, action="endpoint", query="tasks")["data"]["matches"]
+    assert {item["method"] for item in matches[0]["server"]} == {"GET", "POST"}
+    assert not (run / "corpus").exists()
+    assert all(Path(path).is_file() for path in data["outputs"].values())
+    assert git(repo, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize("change", ["staged", "untracked", "tracked", "new_commit"])
+def test_default_never_falls_back_or_publishes_dirty_graphs(repo, change):
+    proc = build(repo)
+    assert proc.returncode == 0, proc.stderr
+    run = evidence(repo)
+    before = (run / "RUN_SUMMARY.json").read_bytes()
+    target = repo / ("new.py" if change == "untracked" else "packages/agent/src/aiask_agent/cli.py")
+    target.write_text("def main(): return 8\n")
+    if change in {"staged", "new_commit"}:
+        git(repo, "add", ".")
+    if change == "new_commit":
+        git(repo, "commit", "-qm", "new code")
+    else:
+        assert build(repo, "--clean").returncode != 0
+    unavailable(repo)
+    assert (run / "RUN_SUMMARY.json").read_bytes() == before
+
+
+@pytest.mark.parametrize("artifact", ["core.graph.json", "CURATED_SUMMARY.json", "endpoint-map.json"])
+def test_provenance_mismatch_and_linked_artifacts_are_unavailable(repo, artifact):
+    proc = build(repo)
+    assert proc.returncode == 0, proc.stderr
+    target = evidence(repo) / "curated" / artifact
+    original = target.read_bytes()
+    content = json.loads(original)
+    meta = content["graph"] if artifact == "core.graph.json" else content
+    meta["provenance"]["revision"] = "a" * 40
+    target.write_text(json.dumps(content))
+    unavailable(repo)
+    other = repo.parent / "another.json"
+    other.write_bytes(original)
+    target.unlink()
+    target.symlink_to(other)
+    unavailable(repo)
+    unavailable(repo, graph_dir=str(target.parent))
+
+
+@pytest.mark.parametrize("change", ["missing_package", "missing_cli", "omitted_file"])
+def test_partial_manifest_or_unresolved_console_target_is_rejected(repo, change):
+    if change == "missing_package":
+        (repo / "packages/other/pyproject.toml").unlink()
+    elif change == "missing_cli":
+        (repo / "packages/agent/src/aiask_agent/cli.py").unlink()
+    else:
+        (repo / "packages/other/src/other/huge.py").write_text("#" * 2_000_001)
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", change)
+    assert build(repo).returncode != 0
+    assert not evidence(repo).exists()
+    unavailable(repo)
+
+
+def test_checkout_can_use_shared_revision_storage_without_reading_the_outer_sources(repo, monkeypatch):
+    branch = repo / ".worktrees/branch"
+    git(repo, "worktree", "add", "-q", "--detach", str(branch))
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(branch))
+    (repo / "pyproject.toml").write_text("invalid")
+    proc = build(branch)
+    assert proc.returncode == 0, proc.stderr
+    assert (evidence(repo) / "curated/core.graph.json").is_file()
+    assert not (branch / ".aiask-local/evidence/code-graph").exists()
+    assert query(branch)["success"]
+    unavailable(repo)
+
+
+def test_no_automatic_selection_outside_git_or_through_an_explicit_link(repo):
+    legacy = repo / "reports/code-graph/legacy"
+    unavailable(legacy)
+    foreign = repo.parent / "other"
+    foreign.mkdir()
+    (foreign / "core.graph.json").write_text('{"nodes": [], "links": []}')
+    link = repo / ".aiask-local/linked"
+    link.parent.mkdir(exist_ok=True)
+    link.symlink_to(foreign, target_is_directory=True)
+    unavailable(repo, graph_dir=str(link))
+    unavailable(repo, graph_dir=str(foreign))
+
+
+def test_clean_keeps_unmanaged_files_and_replaces_only_its_own_run(repo):
+    assert build(repo).returncode == 0
+    assert build(repo, "--clean").returncode == 0
+    original = evidence(repo) / "notes"
+    original.write_text("keeper")
+    assert build(repo, "--clean").returncode != 0
+    assert original.read_text() == "keeper"
+    assert query(repo)["success"]

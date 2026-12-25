@@ -66,12 +66,12 @@
 | `scripts/testing/skill_coverage_audit.py` | 无 | 无 | 无 | 单次 | 核对技能目录和覆盖情况 |
 | `scripts/security/refresh_advisory_ledger.py` | 无 | 写 | 外部 | 单次 | 访问 OSV 并更新离线依赖公告台账 |
 | `scripts/diagnostics/check_script_inventory.py` | 无 | 无 | 无 | 单次 | 离线检查本表路径、分类和重复项 |
-| `scripts/code_graph/build_aiask_code_graph.py` | 无 | 写 | 可能联网 | 单次 | 可用 --graph 离线整理，否则 uvx 可能下载 Graphify。--clean 可删除指定运行目录，保留显式提供的语料 |
+| `scripts/code_graph/build_aiask_code_graph.py` | 无 | 写 | 无 | 单次 | 从干净检出离线生成[版本化代码图](../development/code-graph.md)。--clean 仅替换受管产物，保留显式语料 |
 | `scripts/code_graph/build_aiask_graphify_corpus.py` | 无 | 写 | 无 | 单次 | 复制选定源文件生成语料，--clean 可移除旧语料目录 |
 | `scripts/code_graph/check_endpoint_drift.py` | 无 | 无 | 无 | 单次 | 从已有清单和例外表核对端点差异 |
 | `scripts/code_graph/curate_aiask_graph.py` | 无 | 写 | 无 | 单次 | 整理图谱并写分类摘要 |
 | `scripts/code_graph/export_live_routes.py` | 初始化 | 写 | 无 | 单次 | 在进程内装配 Agent 路由并写清单，不向在线 Agent 发请求 |
-| `scripts/code_graph/run_graphify_ast.py` | 无 | 写 | 无 | 单次 | 运行 Graphify AST 分析，将结果和缓存写入输出目录 |
+| `scripts/code_graph/run_graphify_ast.py` | 无 | 写 | 无 | 单次 | 默认使用标准库 AST，可显式选择已安装的 Graphify。结果写到项目内 |
 | `packages/akshare-mcp/scripts/export_tool_registry.py` | 无 | 无 | 无 | 单次 | 输出当前 MCP 注册清单、签名与分类计数的 JSON |
 | `packages/akshare-mcp/scripts/generate_tool_description_audit.py` | 无 | 写 | 无 | 单次 | 提取工具说明并写 Markdown 审计 |
 | `scripts/data/probes/tdx/organize_tdx_quant_docs.mjs` | 无 | 写 | 外部 | 单次 | 联网读取官方页面，归档源文件并重建项目下的 TDX 分类目录 |

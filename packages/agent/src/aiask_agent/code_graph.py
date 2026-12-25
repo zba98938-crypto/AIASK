@@ -1,16 +1,17 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 import json
+import tomllib
 import os
 import time
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from .tools.policy import ToolPolicy
-import logging
+from aiask_quant_core.checkout import clean_revision, graph_storage
 
-logger = logging.getLogger(__name__)
+from .tools.policy import ToolPolicy
 
 
 TOOL_NAME = "agent_code_graph_query"
@@ -29,16 +30,14 @@ def query_code_graph(arguments: dict[str, Any], *, policy: ToolPolicy) -> dict[s
     action = str(arguments.get("action") or "summary").strip().lower()
     limit = _bounded_int(arguments.get("limit"), default=20, minimum=1, maximum=MAX_LIMIT)
     try:
-        graph_dir = _resolve_graph_dir(arguments.get("graph_dir"), policy=policy)
-        graph = _load_json(graph_dir / "core.graph.json")
-        endpoint_map = _load_json_if_exists(graph_dir / "endpoint-map.json")
-        summary = _load_json_if_exists(graph_dir / "CURATED_SUMMARY.json")
+        graph_dir, graph, endpoint_map, summary = _read_graph(arguments.get("graph_dir"), policy)
+        nodes = list(graph.get("nodes") or [])
+        links = list(graph.get("links") or graph.get("edges") or [])
+        by_id = {str(node["id"]): node for node in nodes}
+        if len(by_id) != len(nodes) or not all(isinstance(link, dict) for link in links):
+            raise ValueError("Malformed code graph")
     except Exception as exc:
         return _envelope(False, data=None, error=str(exc), error_code="CODE_GRAPH_UNAVAILABLE")
-
-    nodes = list(graph.get("nodes") or [])
-    links = list(graph.get("links") or graph.get("edges") or [])
-    by_id = {str(node.get("id")): node for node in nodes}
 
     if action == "summary":
         return _envelope(True, data=_summary_payload(graph_dir, nodes, links, endpoint_map, summary), error=None)
@@ -80,107 +79,81 @@ def query_code_graph(arguments: dict[str, Any], *, policy: ToolPolicy) -> dict[s
     )
 
 
-def _repo_root() -> Path:
-    return Path(__file__).resolve().parents[4]
-
-
-def _allowed_roots(policy: ToolPolicy) -> list[Path]:
-    roots: list[Path] = []
-    for raw in policy.workspace_roots:
-        if not raw:
-            continue
-        try:
-            roots.append(Path(raw).resolve())
-        except OSError as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/code_graph.py:92: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-            continue
-    roots.append(_repo_root())
-    unique: list[Path] = []
-    seen: set[str] = set()
+def _selected_checkout(roots: list[Path]) -> Path:
+    # Project policy owns the lookup. An installed wheel's Python prefix
+    # must never become an implicit workspace.
     for root in roots:
-        key = str(root).lower()
-        if key not in seen:
-            unique.append(root)
-            seen.add(key)
-    return unique
+        if (root / ".git").exists() and (root / "pyproject.toml").is_file():
+            return root
+    raise FileNotFoundError("No Git project in the allowed workspaces. Set a project root or specify graph_dir.")
 
 
-def _is_relative_to(path: Path, parent: Path) -> bool:
-    try:
-        path.relative_to(parent)
-    except ValueError as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/code_graph.py:108: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-        return False
-    return True
+def _explicit_graph(raw: str, roots: list[Path]) -> Path:
+    path = Path(raw).expanduser()
+    candidates = [path] if path.is_absolute() else [root / path for root in roots]
+    for candidate in candidates:
+        for directory in (candidate, candidate / "curated"):
+            if directory.resolve() != directory or not any(directory.is_relative_to(root) for root in roots):
+                continue
+            if (directory / "core.graph.json").is_file():
+                return directory
+    raise FileNotFoundError("No curated graph found in the allowed workspaces")
 
 
-def _resolve_graph_dir(value: Any, *, policy: ToolPolicy) -> Path:
-    roots = _allowed_roots(policy)
+def _load_json(path: Path, *, optional: bool = False) -> dict[str, Any]:
+    if path.resolve() != path:
+        raise ValueError("Code graph artifacts must not be symlinks")
+    if optional and not path.exists():
+        return {}
+    if not path.is_file():
+        raise FileNotFoundError("Code graph unavailable. Build the current revision with make code-graph.")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(result, dict):
+        raise ValueError("Invalid code graph artifact")
+    return result
+
+
+def _validate_current(
+    checkout: Path, identity: dict[str, str], run: dict, graph: dict, summary: dict, endpoints: dict,
+) -> None:
+    provenance = run["provenance"]
+    if (provenance.get("format_version") != 1 or provenance.get("engine") != "python"
+            or any(provenance.get(key) != value for key, value in identity.items())
+            or datetime.fromisoformat(provenance["generated_at"]).utcoffset() != timedelta(0)
+            or any(item.get("provenance") != provenance for item in (graph["graph"], summary, endpoints))):
+        raise ValueError("Code graph provenance does not match this clean checkout")
+    counts = {"nodes": len(graph["nodes"]), "edges": len(graph["links"])}
+    if (summary["core"] != counts or run["counts"]["core"] != counts
+            or endpoints["endpoint_count"] != len(endpoints["endpoints"])):
+        raise ValueError("Incomplete code graph")
+    manifest = checkout / "pyproject.toml"
+    if manifest.resolve() != manifest:
+        raise ValueError("Linked package manifest")
+    order = tomllib.loads(manifest.read_text(encoding="utf-8"))["tool"]["hermes-aiask"]["package_order"]
+    packages = summary["packages"]
+    if (not packages or set(packages) != {Path(item).name for item in order}
+            or any(row["nodes"] <= 0 for row in packages.values())):
+        raise ValueError("Code graph has incomplete package coverage")
+    if clean_revision(checkout) != identity:
+        raise ValueError("The checkout changed while reading the code graph")
+
+
+def _read_graph(value: Any, policy: ToolPolicy) -> tuple[Path, dict, dict, dict]:
+    roots = [Path(item).expanduser().resolve() for item in policy.workspace_roots if item]
     raw = str(value or os.getenv("AIASK_CODE_GRAPH_DIR") or "").strip()
     if raw:
-        candidates = _path_candidates(raw, roots)
+        directory = _explicit_graph(raw, roots)
     else:
-        candidates = _default_graph_dir_candidates(roots)
-    for candidate in candidates:
-        graph_dir = _normalize_graph_dir(candidate)
-        if graph_dir and _is_allowed_graph_dir(graph_dir, roots):
-            return graph_dir
-    raise FileNotFoundError("No curated code graph found. Build it with scripts/code_graph/build_aiask_code_graph.py or set AIASK_CODE_GRAPH_DIR.")
-
-
-def _path_candidates(raw: str, roots: list[Path]) -> list[Path]:
-    path = Path(raw)
-    if path.is_absolute():
-        return [path.resolve()]
-    candidates = [(Path.cwd() / path).resolve()]
-    candidates.extend((root / path).resolve() for root in roots)
-    return candidates
-
-
-def _default_graph_dir_candidates(roots: list[Path]) -> list[Path]:
-    candidates: list[Path] = []
-    for root in roots:
-        reports = root / "reports"
-        for parent in (reports / "code-graph",):
-            if parent.exists():
-                candidates.extend(sorted(parent.glob("*/curated"), key=_mtime, reverse=True))
-        if reports.exists():
-            candidates.extend(sorted(reports.glob("graphify-eval-*/curated"), key=_mtime, reverse=True))
-    return candidates
-
-
-def _mtime(path: Path) -> float:
-    try:
-        return path.stat().st_mtime
-    except OSError as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/code_graph.py:151: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-        return 0.0
-
-
-def _normalize_graph_dir(path: Path) -> Path | None:
-    path = path.resolve()
-    if (path / "core.graph.json").exists():
-        return path
-    curated = path / "curated"
-    if (curated / "core.graph.json").exists():
-        return curated
-    return None
-
-
-def _is_allowed_graph_dir(path: Path, roots: list[Path]) -> bool:
-    if not (path / "core.graph.json").exists():
-        return False
-    return any(_is_relative_to(path, root) for root in roots)
-
-
-def _load_json(path: Path) -> dict[str, Any]:
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _load_json_if_exists(path: Path) -> dict[str, Any]:
-    if not path.exists():
-        return {}
-    return _load_json(path)
+        checkout = _selected_checkout(roots)
+        identity = clean_revision(checkout)
+        directory = graph_storage(checkout) / identity["revision"] / "curated"
+    graph = _load_json(directory / "core.graph.json")
+    endpoints = _load_json(directory / "endpoint-map.json", optional=bool(raw))
+    summary = _load_json(directory / "CURATED_SUMMARY.json", optional=bool(raw))
+    if not raw:
+        run = _load_json(directory.parent / "RUN_SUMMARY.json")
+        _validate_current(checkout, identity, run, graph, summary, endpoints)
+    return directory, graph, endpoints, summary
 
 
 def _bounded_int(value: Any, *, default: int, minimum: int, maximum: int) -> int:
@@ -350,6 +323,8 @@ def _summary_payload(
 ) -> dict[str, Any]:
     return {
         "graph_dir": str(graph_dir),
+        "provenance": summary.get("provenance"),
+        "cli": summary.get("cli"),
         "core": summary.get("core") or {"nodes": len(nodes), "edges": len(links)},
         "original": summary.get("original"),
         "packages": summary.get("packages"),
