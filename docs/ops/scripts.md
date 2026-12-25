@@ -19,10 +19,11 @@
 
 ## 检查覆盖范围
 
-在仓库根目录执行下列离线检查。检查器只读目录与清单，不导入或调用被登记的脚本。
+在仓库根目录执行下列离线检查。检查器只读目录与清单，不导入或调用被登记的脚本。第二条命令还会解析业务 Python 源码、现行文档和部署文件，规则见[结构检查](../development/structure-checks.md)。
 
 ```bash
 /opt/miniconda3/envs/aiask/bin/python -B scripts/diagnostics/check_script_inventory.py
+/opt/miniconda3/envs/aiask/bin/python -IB scripts/diagnostics/check_source_structure.py
 ```
 
 覆盖 `scripts/`、`tools/` 和各包 `scripts/` 的 Python、Shell、PowerShell、批处理、SQL、JavaScript、TypeScript 和无扩展名可执行文件，含辅助模块、归档和兼容入口。另收录根目录、包根目录及 `deploy/` 的脚本。测试配置、包内业务模块、历史文档证据和部署配置模板另列在各自的目录中。检查器会报告遗漏、重复、失效路径、缺少说明和无效分类。新增入口或更改参数、调用目标时需人工复核行为并同步此表。
@@ -65,7 +66,8 @@
 | `scripts/testing/check_factory_architecture.py` | 无 | 无 | 无 | 单次 | 用模拟 provider 检查工厂运行接口 |
 | `scripts/testing/skill_coverage_audit.py` | 无 | 无 | 无 | 单次 | 核对技能目录和覆盖情况 |
 | `scripts/security/refresh_advisory_ledger.py` | 无 | 写 | 外部 | 单次 | 访问 OSV 并更新离线依赖公告台账 |
-| `scripts/diagnostics/check_script_inventory.py` | 无 | 无 | 无 | 单次 | 离线检查本表路径、分类和重复项 |
+| `scripts/diagnostics/check_script_inventory.py` | 无 | 无 | 无 | 单次 | 离线检查本表、分类和已退役入口 |
+| `scripts/diagnostics/check_source_structure.py` | 无 | 无 | 无 | 单次 | 离线核对依赖、路径、循环、日志、协议归属和规模清单 |
 | `scripts/code_graph/_outputs.py` | 无 | 无 | 无 | 辅助 | 限制子命令只写暂存目录或独立的实验目录 |
 | `scripts/code_graph/build_aiask_code_graph.py` | 无 | 写 | 无 | 单次 | 从干净检出离线生成[版本化代码图](../development/code-graph.md)。--clean 仅替换受管产物，保留显式语料 |
 | `scripts/code_graph/build_aiask_graphify_corpus.py` | 无 | 写 | 无 | 单次 | 复制选定源文件生成语料，--clean 可移除旧语料目录 |

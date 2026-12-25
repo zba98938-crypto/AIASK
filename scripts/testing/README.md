@@ -4,7 +4,7 @@
 
 | 范围 | 入口与用途 |
 |---|---|
-| 根收集、顺序与全量 | `make test-root`：依赖、脚本清单、根收集、正反两种导入顺序和根回归。单查顺序用 `make test-order`。 |
+| 根收集、顺序与全量 | `make test-root`：依赖、脚本清单、[源码和文档结构](../../docs/development/structure-checks.md)、根收集、正反两种导入顺序和根回归。单查顺序用 `make test-order`。 |
 | 包级回归 | `make test`：依次进入八个包运行各自的 tests。可设置 `PY` 指向项目内已安装依赖的解释器。 |
 | 交付入口 | [Agent](../../packages/agent/tests/delivery/)、[行情同步](../../packages/akshare-mcp/tests/delivery/)、[工厂](../../packages/strategy-factory/tests/delivery/) 的启动、子进程及安装探针行为。独立安装见下文。 |
 | 存储与迁移 | [核心](../../packages/aiask-quant-core/tests/schema/)验证正式迁移、重复初始化及漂移；[工厂](../../packages/strategy-factory/tests/schema/)验证注册、所有权、指纹和审计。 |

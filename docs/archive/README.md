@@ -12,4 +12,6 @@
 | [旧前端资料](frontend/) | 上游桌面前端归档 |
 | [旧运维资料](ops/) | 旧版本操作记录 |
 
+[2026 年 11 月与 12 月审查](../reviews/)保留原路径、当时的结论和引用关系。重构基线 `20c852e` 及更早的记录按[历史基线](../development/refactor-baseline.md)解读。[2026-05-29 静态图](../../reports/code-graph/full-2026-05-29/curated/CURATED_REPORT.md)用于历史比较。当前依赖与入口见[运行边界](../architecture/runtime.md)。
+
 新增归档时更新本索引，并复核源文档的相对链接和仓库内引用。

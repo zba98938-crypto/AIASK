@@ -6,6 +6,7 @@ PY ?= /opt/miniconda3/envs/aiask/bin/python
 check:
 	"$(PY)" -B scripts/dependencies/profiles.py check
 	"$(PY)" -B scripts/diagnostics/check_script_inventory.py
+	"$(PY)" -IB scripts/diagnostics/check_source_structure.py
 
 # Check the active prefix, not just the spelling of a possibly symlinked executable.
 verify-prefix:

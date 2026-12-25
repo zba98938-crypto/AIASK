@@ -38,7 +38,11 @@
 
 | 调用入口 | 内部实现与保留边界 |
 |---|---|
-| [回测筛选](../../packages/strategy-factory/src/strategy_factory/application/backtest_filter.py) | 同目录的 backtest_targets、backtest_trades、backtest_portfolio、backtest_events 和 backtest_report 分别负责目标、成交、组合、事件与展示。筛选器保持调用顺序与公开入口。 |
+| [LLM 服务](../../packages/akshare-mcp/src/akshare_mcp/services/strategy_llm/) | 配置与异常共用一个定义，策略和因子共用协议解析。请求重试、冷却、响应修复及业务校验按各自调用契约执行。 |
+| [工作流注册](../../packages/akshare-mcp/src/akshare_mcp/tools/ai_workflows.py) | 绑定七个[工具实现](../../packages/akshare-mcp/src/akshare_mcp/tools/workflows/)。[策略生成](../../packages/akshare-mcp/src/akshare_mcp/services/strategy_generation/)分离请求、阶段、重放、选择和候选转换。 |
+| [工厂周期](../../packages/strategy-factory/src/strategy_factory/application/cycle_runner.py) | [各阶段](../../packages/strategy-factory/src/strategy_factory/application/cycle/)依次处理预热和快照、研究与就绪、候选和评估、提交与淘汰、汇总与留证。取消与失败保留已完成阶段的证据。 |
+| [候选生成](../../packages/strategy-factory/src/strategy_factory/domain/spawning/) | 区分事件与因子来源、配额补位、参数与汇总。随机抽取顺序影响可复现性。 |
+| [回测筛选](../../packages/strategy-factory/src/strategy_factory/application/backtest_filter.py) | 同目录的 backtest_targets、backtest_trades、backtest_portfolio、backtest_events 和 backtest_report 分别负责目标、成交、组合、事件与展示。[screening](../../packages/strategy-factory/src/strategy_factory/application/screening/) 负责分层、执行、决策和留证。 |
 | [预算反馈](../../packages/strategy-factory/src/strategy_factory/application/_budget_feedback.py) | [budget](../../packages/strategy-factory/src/strategy_factory/application/budget/) 处理输入、作用范围、评分、控制与解析；显式池、事件和标的池沿用原优先级。 |
 | [生命周期报告](../../packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/reporting.py) | 指标、质量面板、近轮诊断、孵化阻塞和轮次契约分别计算；报告保留原字段和缺失值语义。 |
 | [孵化](../../packages/akshare-mcp/src/akshare_mcp/services/incubation/__init__.py) | 服务协调账户绑定、信号、下单、强平和回放。orders 按日隔离订单状态，policy 判断冷却与退出条件，settlement 使用调用方账本，metrics 区分历史净值和当日估值。 |

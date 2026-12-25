@@ -53,7 +53,24 @@ jobs:
       # green, so a non-blocking run only meant a regression in the two largest
       # packages (1900+ tests, including the formula-execution security suite)
       # could not fail the build.
-      - name: Root collection, import order and full regression
+      - name: Verify the offline graph for this checkout
+        if: matrix.package == 'root'
+        run: make code-graph PY="$(command -v python)"
+
+      - name: Verify finance archives and installed CLI and MCP contracts
+        if: matrix.package == 'root'
+        run: |
+          set -eu
+          python -B scripts/testing/check_skill_artifacts.py
+          mkdir -p .aiask-local/tmp
+          python -IB scripts/testing/verify_installed_delivery.py \
+            --python "$(command -v python)" --work-root "$PWD/.aiask-local/tmp" --timeout 180 \
+            > .aiask-local/installed.json || {
+              python -c 'import json; print(json.load(open(".aiask-local/installed.json"))["errors"])'
+              exit 1
+            }
+
+      - name: Source structure, script inventory, collection, import order and full regression
         if: matrix.package == 'root'
         run: make test-root PY=python
 
