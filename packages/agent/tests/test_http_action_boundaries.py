@@ -164,3 +164,21 @@ def test_validated_financial_intent_merges_defaults_without_changing_the_request
         "rationale": "preview",
     }
     assert payload["params"] == {"code": "X", "quantity": 2}
+
+
+@pytest.mark.parametrize(
+    "path, label",
+    [
+        ("directory/refresh", "directory refresh"),
+        ("messages/offline/retry", "retry"),
+        ("platforms/offline/start", "platform start"),
+        ("platforms/offline/stop", "platform stop"),
+        ("webhooks/offline", "webhook"),
+    ],
+)
+def test_gateway_rejects_non_object_payloads_before_creating_intents(client_state, path, label):
+    client, _, intents, _ = client_state
+    response = client.post("/v1/gateway/" + path, headers={"X-AIASK-Agent-Control-Token": "control"}, json=[])
+    assert response.status_code == 400
+    assert response.json()["detail"] == f"{label} payload must be a JSON object"
+    assert intents.list() == []

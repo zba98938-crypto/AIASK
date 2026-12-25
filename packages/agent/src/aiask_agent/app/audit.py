@@ -42,3 +42,12 @@ async def _audited_runtime_tool_call(
         source_chain=source_chain,
         result_guard=result_guard,
     )
+
+
+def read_only_tool_metadata(runtime: AgentRuntime, tool_name: str) -> dict[str, Any] | None:
+    """Return an allowed tool's metadata, distinguishing an empty mapping from rejection."""
+    tool = runtime.tool_registry.get(tool_name)
+    metadata = dict(getattr(tool, "metadata", {}) or {}) if tool else {}
+    if _metadata_allows_read_only_desktop_call(metadata, tool_name) or _is_read_only_desktop_tool(tool_name):
+        return metadata
+    return None
