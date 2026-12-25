@@ -4,8 +4,6 @@ import importlib.util
 from pathlib import Path
 import sys
 
-import pytest
-
 from akshare_mcp.tools.skills import _available_skill_handlers
 from akshare_mcp.tools.skills_registry import (
     _build_skill_registry_summary,
@@ -33,13 +31,35 @@ def _load_audit_module():
     return module
 
 
-def test_repo_local_skill_frontmatter_exposes_machine_fields():
-    skill_path = REPO_ROOT / ".codex" / "skills" / "akshare-market" / "SKILL.md"
-    if not skill_path.is_file():
-        pytest.skip("repo-local Markdown skill docs are not present")
+def test_repo_local_skill_frontmatter_exposes_machine_fields(tmp_path):
+    # The optional MCP registry is independent of the packaged finance skills.
+    fixture = tmp_path / "akshare-market" / "SKILL.md"
+    fixture.parent.mkdir()
+    fixture.write_text(
+        """---
+name: akshare-market
+capability_tier: live_orchestrated
+runtime_status: executable
+product_surfaces: ["mcp"]
+backing_tools: ["get_realtime_quote"]
+role_tags: ["trader"]
+last_runtime_verified_at: "2026-04-19"
+---
+""",
+        encoding="utf-8",
+    )
+    payload = _parse_skill_md(fixture)
+    assert payload["id"] == "akshare-market"
+    assert payload["product_surfaces"] == ["mcp"]
+    assert payload["backing_tools"] == ["get_realtime_quote"]
+    assert payload["role_tags"] == ["trader"]
+    _check_market_fields(payload)
+    optional = SKILLS_DIR / "akshare-market" / "SKILL.md"
+    if optional.is_file():
+        _check_market_fields(_parse_skill_md(optional))
 
-    payload = _parse_skill_md(skill_path)
 
+def _check_market_fields(payload):
     assert payload["capability_tier"] == "live_orchestrated"
     assert payload["runtime_status"] == "executable"
     assert "mcp" in payload["product_surfaces"]
