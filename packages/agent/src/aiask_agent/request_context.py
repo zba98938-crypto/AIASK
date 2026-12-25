@@ -29,7 +29,7 @@ def request_context_payload(payload: dict[str, Any] | None, *, headers: Any | No
         try:
             return str(headers.get(name) or "")
         except Exception as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/request_context.py:29: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return ""
 
     return {

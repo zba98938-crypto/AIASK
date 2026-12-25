@@ -141,7 +141,7 @@ class SessionStoreUserDataMixin:
                 try:
                     next_policy[key] = max(minimum, min(int(updates[key]), maximum))
                 except (TypeError, ValueError) as _swallowed:
-                    logger.warning("packages/agent/src/aiask_agent/session_store_user_data.py:141: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
         if updates.get("conversation_retention"):
             value = str(updates.get("conversation_retention") or "").strip()

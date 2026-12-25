@@ -121,7 +121,7 @@ class WebhookStore:
             try:
                 deliver_value = json.loads(deliver_value)
             except Exception as _swallowed:
-                logger.warning("packages/agent/src/aiask_agent/webhooks.py:122: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
         return {
             "webhook": {k: v for k, v in item.items() if k != "secret"},

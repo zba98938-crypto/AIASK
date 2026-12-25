@@ -113,7 +113,7 @@ def _direct_python_command_args(command: str) -> list[str] | None:
         try:
             suffix = shlex.split(text[len(current_python_prefix):], posix=os.name != "nt")
         except ValueError as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/terminal_backends.py:113: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
         if len(suffix) >= 2 and suffix[0] == "-c":
             return [sys.executable, "-c", suffix[1]]
@@ -123,7 +123,7 @@ def _direct_python_command_args(command: str) -> list[str] | None:
     try:
         tokens = shlex.split(text, posix=os.name != "nt")
     except ValueError as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/terminal_backends.py:122: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if len(tokens) < 3 or tokens[1] != "-c":
         return None
@@ -559,7 +559,7 @@ class TerminalBackendManager:
             if dict((self.registry.get(process_id) or {}).get("metadata") or {}).get("notify_on_complete"):
                 asyncio.run(self._notify_complete(process_id))
         except Exception as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/terminal_backends.py:557: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return
         finally:
             self._attached.pop(process_id, None)
@@ -607,7 +607,7 @@ class TerminalBackendManager:
                 session_id=item.get("session_id"),
             )
         except Exception as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/terminal_backends.py:604: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return
 
     async def process_action(self, arguments: dict[str, Any]) -> dict[str, Any]:

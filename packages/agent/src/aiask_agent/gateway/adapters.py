@@ -351,7 +351,7 @@ class DiscordAdapter(BasePlatformAdapter):
             VerifyKey(bytes.fromhex(public_key)).verify(timestamp.encode("utf-8") + body, bytes.fromhex(signature))
             return True
         except (ImportError, ValueError, BadSignatureError) as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/gateway/adapters.py:361: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return False
 
 

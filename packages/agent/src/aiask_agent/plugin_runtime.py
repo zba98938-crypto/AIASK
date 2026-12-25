@@ -503,7 +503,7 @@ class NativePluginManager:
         try:
             payload["json"] = json.loads(proc.stdout)
         except Exception as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/plugin_runtime.py:504: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         if proc.returncode != 0:
             raise RuntimeError(f"plugin subprocess failed with code {proc.returncode}: {proc.stderr[-2000:]}")
@@ -581,7 +581,7 @@ class NativePluginManager:
 
             return re.fullmatch(raw, tool_name) is not None
         except re.error as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/plugin_runtime.py:581: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return False
 
     @staticmethod

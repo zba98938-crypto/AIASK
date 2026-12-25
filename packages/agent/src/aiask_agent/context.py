@@ -132,7 +132,7 @@ class ContextManager:
                         research_topic="trajectory_compression_summary"
                     )
                 except Exception as _swallowed:
-                    logger.warning("packages/agent/src/aiask_agent/context.py:132: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
                     
             return summary

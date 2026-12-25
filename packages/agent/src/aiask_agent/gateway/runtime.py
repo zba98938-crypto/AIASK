@@ -60,6 +60,6 @@ class GatewayRuntime:
             try:
                 self.lock_path.unlink()
             except OSError as _swallowed:
-                logger.warning("packages/agent/src/aiask_agent/gateway/runtime.py:76: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
         return payload

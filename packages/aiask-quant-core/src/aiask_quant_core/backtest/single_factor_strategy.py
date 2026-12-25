@@ -57,7 +57,7 @@ class SingleFactorStrategy(IStrategy):
                 return None
             return float(value)
         except (TypeError, ValueError) as _swallowed:
-            logger.warning("packages/aiask-quant-core/src/aiask_quant_core/backtest/single_factor_strategy.py:57: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
 
     def _fundamental_score(self, kind: str) -> Optional[float]:

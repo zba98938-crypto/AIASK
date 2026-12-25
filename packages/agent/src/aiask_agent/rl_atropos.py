@@ -64,7 +64,7 @@ def _pid_is_running(pid: object) -> bool:
     try:
         value = int(pid or 0)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/rl_atropos.py:64: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return False
     if value <= 0:
         return False
@@ -89,7 +89,7 @@ def _pid_is_running(pid: object) -> bool:
     except PermissionError:
         return True
     except OSError as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/rl_atropos.py:88: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return False
     return True
 
@@ -368,7 +368,7 @@ class RLAtroposManager:
             try:
                 os.kill(int(pid), signal.SIGTERM)
             except OSError as _swallowed:
-                logger.warning("packages/agent/src/aiask_agent/rl_atropos.py:369: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
         return self.store.update_run(run_id, status="stopped") or item
 

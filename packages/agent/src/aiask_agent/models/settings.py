@@ -499,7 +499,7 @@ async def refresh_runtime_model_client(runtime: AgentRuntime) -> None:
                 if hasattr(closed, "__await__"):
                     await closed
             except Exception as _swallowed:
-                logger.warning("packages/agent/src/aiask_agent/ai_payloads.py:499: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
 

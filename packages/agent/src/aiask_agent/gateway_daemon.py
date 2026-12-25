@@ -197,7 +197,7 @@ class GatewayDaemon(_GatewayDaemonListenersMixin):
                 if not task.cancelled():
                     raise
             except (asyncio.TimeoutError, Exception) as _swallowed:
-                logger.warning("packages/agent/src/aiask_agent/gateway_daemon.py:191: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
         self._tasks.clear()
@@ -347,7 +347,7 @@ class GatewayDaemon(_GatewayDaemonListenersMixin):
                 logger.debug("GatewayDaemon: blocked %s:%s reason=%s", platform, sender_id, sec_check["reason"])
                 return
         except Exception as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/gateway_daemon.py:340: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass  # Security module not critical — degrade gracefully
 
         # 2. Check for control commands (/approve, /deny, /stop, /reset)
@@ -468,7 +468,7 @@ class GatewayDaemon(_GatewayDaemonListenersMixin):
                     thread_id=event.get("thread_id"),
                 )
             except Exception as _swallowed:
-                logger.warning("packages/agent/src/aiask_agent/gateway_daemon.py:457: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
     def _resolve_session(self, event: dict[str, Any]) -> str:
@@ -509,7 +509,7 @@ class GatewayDaemon(_GatewayDaemonListenersMixin):
             if entry and entry.get("metadata", {}).get("unified_id"):
                 return str(entry["metadata"]["unified_id"])
         except Exception as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/gateway_daemon.py:497: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         return None
 

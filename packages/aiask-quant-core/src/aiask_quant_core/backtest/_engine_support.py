@@ -228,7 +228,7 @@ def _extract_benchmark_returns(
                 try:
                     by_date[day] = float(row.get("close", 0) or 0)
                 except (TypeError, ValueError) as _swallowed:
-                    logger.warning("packages/aiask-quant-core/src/aiask_quant_core/backtest/_engine_support.py:228: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     continue
             closes = []
             for day in strategy_dates:
@@ -673,13 +673,13 @@ def _build_strategy_masks(
             try:
                 return runtime_instance.generate_entry_exit_masks_from_klines(klines)
             except Exception as _swallowed:
-                logger.warning("packages/aiask-quant-core/src/aiask_quant_core/backtest/_engine_support.py:669: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
         if execution_semantic_mode == "compiled_dsl" or hasattr(runtime_instance, "generate_entry_exit_masks"):
             try:
                 return runtime_instance.generate_entry_exit_masks(closes, volumes)
             except Exception as _swallowed:
-                logger.warning("packages/aiask-quant-core/src/aiask_quant_core/backtest/_engine_support.py:674: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
     if strategy == "ma_cross":

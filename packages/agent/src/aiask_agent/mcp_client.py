@@ -180,7 +180,7 @@ class MCPTokenStore:
         try:
             path.chmod(0o600)
         except OSError as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/mcp_client.py:182: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     async def get_tokens(self) -> Any | None:
@@ -825,7 +825,7 @@ class MCPAggregator:
         try:
             path.chmod(0o600)
         except OSError as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/mcp_client.py:825: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     def _upsert_server(self, server: dict[str, Any]) -> None:

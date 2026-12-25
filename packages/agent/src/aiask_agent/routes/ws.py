@@ -84,7 +84,7 @@ def create_ws_router(
                             if eid > last_event_id:
                                 last_event_id = eid
                         except (TypeError, ValueError) as _swallowed:
-                            logger.warning("packages/agent/src/aiask_agent/routes/ws.py:82: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                             pass
                         await websocket.send_json({
                             "type": "run_event",
@@ -100,13 +100,13 @@ def create_ws_router(
 
                 await asyncio.sleep(poll_interval)
         except WebSocketDisconnect as _swallowed:
-            logger.warning("packages/agent/src/aiask_agent/routes/ws.py:97: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return  # 客户端正常断开
         except Exception:  # noqa: BLE001 - WS 长连接需兜底,避免协程泄漏
             try:
                 await websocket.close()
             except Exception as _swallowed:
-                logger.warning("packages/agent/src/aiask_agent/routes/ws.py:102: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
             return
 

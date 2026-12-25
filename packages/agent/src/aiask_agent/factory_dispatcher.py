@@ -47,7 +47,7 @@ def _startup_failure(process: subprocess.Popen[bytes]) -> tuple[int, str] | None
     try:
         output_bytes = process.communicate(timeout=_STARTUP_GRACE_SECONDS)[0] or b""
     except subprocess.TimeoutExpired as _swallowed:
-        logger.warning("packages/agent/src/aiask_agent/factory_dispatcher.py:69: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     exit_code = int(process.returncode or 0)
     if exit_code == 0:
