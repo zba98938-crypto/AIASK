@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import ExitStack
 from http.server import ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -299,14 +300,14 @@ def build_server(
     runtime = factory.runtime
     full_runtime_manager = factory.full_runtime_manager
     _build_native_full_runtime = full_runtime_manager.build
+    cleanup = ExitStack()
+    cleanup.callback(runtime.close)
+    cleanup.callback(full_runtime_manager.close)
 
     class AIASKAgentHTTPServer(ThreadingHTTPServer):
         def server_close(self) -> None:
             try:
-                try:
-                    full_runtime_manager.close()
-                finally:
-                    runtime.close()
+                cleanup.close()
             finally:
                 super().server_close()
 
@@ -314,4 +315,13 @@ def build_server(
         _resources = factory
         _build_full_runtime = staticmethod(_build_native_full_runtime)
 
-    return AIASKAgentHTTPServer((host, int(port)), AIASKAgentHandler)
+    try:
+        # Legacy HTTP has no ASGI lifespan. Configure after loading the app
+        # environment and before binding a socket or serving any database tool.
+        from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+        configure_local_strategy_factory_runtime()
+        return AIASKAgentHTTPServer((host, int(port)), AIASKAgentHandler)
+    except BaseException:
+        cleanup.close()  # Also safe when HTTPServer already closed after a bind failure.
+        raise
