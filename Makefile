@@ -8,6 +8,9 @@ check:
 	"$(PY)" -B scripts/diagnostics/check_script_inventory.py
 	"$(PY)" -IB scripts/diagnostics/check_source_structure.py
 
+# These recipes source project_runtime.sh, which uses Bash arrays and here-strings.
+bootstrap code-graph: SHELL := /bin/bash
+
 # Check the active prefix, not just the spelling of a possibly symlinked executable.
 verify-prefix:
 	@"$(PY)" -B -I -c 'import sys, runpy, pathlib; P = pathlib.Path; root = runpy.run_path("scripts/_integration_paths.py")["project_directory"](); envs = (root / ".aiask-local/envs").resolve(); prefix = P(sys.prefix).resolve(); sys.exit(0 if envs.is_relative_to(root) and envs in prefix.parents else "Set PY to a dedicated Python under .aiask-local/envs/. See docs/ops/dependencies.md")'

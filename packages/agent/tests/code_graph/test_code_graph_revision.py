@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -80,6 +81,30 @@ def evidence(root):
 def test_existing_historical_report_is_only_available_explicitly(repo):
     unavailable(repo)
     assert query(repo, graph_dir="reports/code-graph/legacy")["success"]
+
+
+def test_make_code_graph_with_posix_default_shell(repo, monkeypatch):
+    """Exercise the actual Make recipe with a non-Bash /bin/sh, as on Ubuntu."""
+    root = checkout_root(__file__)
+    core = Path("packages/aiask-quant-core/src/aiask_quant_core")
+    for path in (Path("Makefile"), Path("scripts/project_runtime.sh"), Path("scripts/_integration_paths.py"),
+                 core / "runtime_paths.py", core / "checkout.py"):
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / path, repo / path)
+    (repo / core / "__init__.py").touch()
+    shutil.copytree(root / "scripts/code_graph", repo / "scripts/code_graph", ignore=shutil.ignore_patterns("__pycache__"))
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "install graph launcher")
+    for key in ("AIASK_RUNTIME_HOME", "AIASK_SQLITE_PATH", "AKSHARE_MCP_SQLITE_PATH", "MAKEFLAGS", "MAKELEVEL"):
+        monkeypatch.delenv(key, raising=False)
+    shell = shutil.which("dash") or "/bin/sh"
+    result = subprocess.run(
+        ["make", "-f", "-", "-f", "Makefile", "code-graph", f"PY={sys.executable}"],
+        input=f"SHELL := {shell}\n", cwd=repo, text=True, capture_output=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert query(repo)["data"]["provenance"]["revision"] == git(repo, "rev-parse", "HEAD")
+    assert git(repo, "status", "--porcelain") == ""
 
 
 def test_offline_graph_covers_packages_cli_routes_and_imports(repo):
