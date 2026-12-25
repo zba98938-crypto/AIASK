@@ -89,3 +89,41 @@ def test_spawner_standalone_sampling_and_report_observe_quality_and_source_caps(
     assert summary["source_trimmed_count"] == 3
     assert summary["trend_cluster_ratio"] == 1.0
     assert summary["pool_profile_distribution"] == {"cycle_resource": 1}
+
+
+def test_spawner_event_anchor_rejects_conflicts_and_keeps_verified_sources_in_order():
+    from strategy_factory.domain.spawning.events import EventSignals
+
+    source = EventSignals()
+    event = {
+        "event_id": "verified-id",
+        "verified_event_anchor": True,
+        "source": "market_events_normalized",
+        "source_doc_uids": ["doc-a", "doc-b", "doc-a"],
+        "source_tier": "tier_a",
+        "themes": [{"theme_name": "news", "target_symbols": ["600519", "002415"]}],
+    }
+    conflict = dict(event, event_id="conflict", validation_summary={"conflict_count": 1})
+    snapshot = {"event_driven": {"events": [conflict, event]}}
+    assert source._snapshot_event_anchor(snapshot)["id"] == "verified-id"
+    candidate, = source._from_event_driven(snapshot)
+    assert candidate["research_task"]["event_anchor_id"] == "verified-id"
+    assert candidate["research_task"]["source_doc_uids"] == ["doc-a", "doc-b"]
+    assert candidate["target_symbols"] == ["600519", "002415"]
+
+
+def test_spawner_factor_pool_preserves_validation_source_across_fields():
+    from strategy_factory.domain.spawning.factors import FactorSignals
+
+    factor = {
+        "factor_id": "gp-a", "family": "value", "expression_dsl": "rank(roe)", "fitness": 1.2,
+        "validation_summary": {
+            "artifact_id": "audit-a",
+            "evidence_summary": {"sample_dates": 120, "rank_ic_ir": 1.0, "lookahead_risk": "low"},
+        },
+    }
+    candidate, = FactorSignals()._from_factor_pool({"factory_pool_factors": [factor]})
+    assert candidate["source_candidate_artifact_id"] == "audit-a"
+    assert candidate["factor_pool_metadata"]["source_validation_artifact_id"] == "audit-a"
+    assert candidate["params"]["candidate_provenance"] is candidate["candidate_provenance"]
+    assert candidate["params"]["validation_profile"] is not candidate["validation_profile"]
