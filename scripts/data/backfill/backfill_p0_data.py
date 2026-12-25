@@ -325,6 +325,9 @@ async def main() -> int:
         print(f"FATAL: 无法 import akshare_mcp.storage: {exc}")
         return 3
 
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     db = get_db()
     summary: list[dict[str, Any]] = []
 

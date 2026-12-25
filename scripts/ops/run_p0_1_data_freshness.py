@@ -30,6 +30,9 @@ async def step1_check_freshness():
         from akshare_mcp.storage import get_db
 
         # 获取数据库中所有股票代码
+        from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+        configure_local_strategy_factory_runtime()
         db = get_db()
         async with db.acquire() as conn:
             rows = await conn.fetch("SELECT DISTINCT code FROM kline_1d ORDER BY code")
@@ -144,6 +147,9 @@ async def step4_verify_results():
     try:
         from akshare_mcp.storage import get_db, close_db
 
+        from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+        configure_local_strategy_factory_runtime()
         db = get_db()
         async with db.acquire() as conn:
             # Use raw sqlite connection to avoid _prepare_sql transformations

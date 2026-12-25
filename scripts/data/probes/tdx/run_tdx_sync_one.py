@@ -50,6 +50,9 @@ async def main(task_name: str) -> int:
     from akshare_mcp.services.tdx_sync_service import TdxSyncService
     from akshare_mcp.storage import get_db
 
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     db = get_db()
 
     # 如果是 quote_snapshots 任务,显式传入全市场 universe(绕过 _resolve_universe 的限制)

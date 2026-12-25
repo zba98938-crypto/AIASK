@@ -33,6 +33,9 @@ ensure_factory_runtime(
 async def main():
     from akshare_mcp.storage import get_db, close_db
 
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     db = get_db()
     await db.initialize()
 

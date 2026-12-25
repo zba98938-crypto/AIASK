@@ -10,6 +10,9 @@ def test_sync_package_does_not_break_host_storage_hooks(tmp_path):
 from akshare_mcp.services.market_data_sync import factor_context
 from akshare_mcp.storage import get_db
 from aiask_quant_core.storage.runtime_hooks import get_text_embedding_service_factory
+from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+assert get_text_embedding_service_factory() is None
+configure_local_strategy_factory_runtime()
 assert callable(get_text_embedding_service_factory())
 """],
         env={**os.environ, "HOME": str(tmp_path), "AIASK_RUNTIME_HOME": str(tmp_path),

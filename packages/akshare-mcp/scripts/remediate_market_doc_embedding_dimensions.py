@@ -610,6 +610,9 @@ async def _refresh_collection_metadata(
 
 
 async def remediate_market_doc_vectors(args: argparse.Namespace) -> dict[str, Any]:
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     db = get_db()
     doc_types = normalize_market_doc_types(args.doc_types) or ["news", "notice", "research"]
     fallback_dim = int(args.fallback_dim)

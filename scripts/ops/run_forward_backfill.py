@@ -31,6 +31,9 @@ async def backfill_forward_returns():
     """直接调用 backfill_forward_returns 方法"""
     from akshare_mcp.services.signal_tracker import SignalTracker
 
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     tracker = SignalTracker()
     db = get_db()
 

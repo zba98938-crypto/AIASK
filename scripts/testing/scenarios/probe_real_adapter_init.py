@@ -51,7 +51,7 @@ async def main() -> int:
         return 2
     if "strategy_factory_company_mainbz" in names:
         print("[probe] WARN: forbidden strategy_factory_company_mainbz exists")
-    print("[probe] PASS: event tables present; strict schema audit passed")
+    print("[probe] PASS: all 5 event-driven tables present after real adapter init; strict schema audit passed")
     return 0
 
 

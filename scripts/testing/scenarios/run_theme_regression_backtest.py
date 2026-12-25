@@ -31,6 +31,9 @@ for pkg_src in [ROOT / "packages" / "akshare-mcp" / "src", ROOT / "packages" / "
 async def main():
     from akshare_mcp.storage.sqlite import get_db
 
+    from akshare_mcp.runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     db = get_db()
     await db.initialize()
 
