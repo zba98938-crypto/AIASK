@@ -1,0 +1,91 @@
+"""Synthetic checks for allocation, parameter sequences and signal provenance."""
+
+from __future__ import annotations
+
+import random
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def preserve_rng():
+    previous = random.getstate()
+    try:
+        random.seed(123)
+        yield
+    finally:
+        random.setstate(previous)
+
+
+def test_spawner_parameter_sampling_preserves_rng_order_and_skips_jitter_for_history():
+    from strategy_factory.domain.spawner import StrategySpawner
+
+    sampler = StrategySpawner()
+    historical = [
+        {"strategy_id": str(i), "strategy_type": "ma_cross", "params": {"short_period": 5 + i}, "oos_passed": True}
+        for i in range(3)
+    ]
+    before = random.getstate()
+    _, source, sample_count = sampler._resolved_varied_defaults(
+        "ma_cross", 0, snapshot={"historical_parameter_samples": historical},
+    )
+    assert (source, sample_count) == ("historical_distribution", 3)
+    assert random.getstate() == before
+    assert sampler._legacy_varied_defaults("multi_factor", 0) == {
+        "factor_weights": {"value": 0.28, "quality": 0.3, "growth": 0.42}, "lookback": 51,
+    }
+    assert sampler._legacy_varied_defaults("ma_cross", 1) == {"short_period": 7, "long_period": 34}
+    assert random.random() == 0.5362020400339269
+
+
+def test_spawner_variants_skip_duplicates_without_consuming_the_next_slot(monkeypatch):
+    from strategy_factory.domain.spawner import StrategySpawner
+
+    spawner = StrategySpawner()
+    seeds = [{"strategy_type": "rsi", "params": {"window": i, "bound": 10}} for i in range(3)]
+    slots = []
+
+    def draw(strategy_type, idx, **kwargs):
+        slots.append(idx)
+        return {"bound": 10, "window": 1 if len(slots) == 1 else 4}, "fixed_defaults", 0
+
+    monkeypatch.setattr(spawner, "_resolved_varied_defaults", draw)
+    variants = spawner._expand_signal_variants({"fear_greed_index": 12}, seeds)
+    assert slots == [3, 3]
+    assert [c["params"] for c in variants] == [{"bound": 10, "window": 4}]
+    assert variants[0]["generation_reason"]["source"] == "signal_variation"
+    assert spawner._expand_signal_variants(
+        {"fear_greed_index": 12, "family_gate_feedback": {"rsi": {"freeze_active": True}}}, seeds
+    ) == []
+    assert slots == [3, 3]
+
+
+def test_spawner_quota_fallback_does_not_count_as_effective_signal():
+    from strategy_factory.domain.spawner import StrategySpawner
+
+    spawner = StrategySpawner()
+    assert spawner._fill_gaps({"event_driven": {"event_count": 1}}) == []
+    fallback = spawner._fill_gaps({})
+    assert len(fallback) == 1
+    assert fallback[0]["strategy_type"] == "quality_factor"
+    assert fallback[0]["quota_fill"]["preferred_rank"] == 1
+    assert fallback[0]["quota_fill"]["slot_index"] == 1
+    summary = spawner._build_spawn_report(fallback)["summary"]
+    assert summary["quota_fill_mode_counts"] == {"no_signal_fallback": 1}
+    assert summary["quota_fill_quality_counts"] == {"fallback_only": 1}
+    assert summary["effective_quota_fill_count"] == 0
+
+
+def test_spawner_standalone_sampling_and_report_observe_quality_and_source_caps():
+    from strategy_factory.domain.spawning.parameters import ParameterSampling
+    from strategy_factory.domain.spawning.report import SpawnReporting
+
+    params, source, count = ParameterSampling()._resolved_varied_defaults("ma_cross", 1)
+    assert (params, source, count) == ({"short_period": 7, "long_period": 32}, "fixed_defaults", 0)
+    summary = SpawnReporting._build_spawn_report(
+        [{"strategy_type": "ma_cross", "params": params, "generation_reason": {"source": "fear_greed"}}],
+        source_raw_counts={"fear_greed": 4}, source_budget_caps={"fear_greed": 1},
+    )["summary"]
+    assert summary["source_trimmed_count"] == 3
+    assert summary["trend_cluster_ratio"] == 1.0
+    assert summary["pool_profile_distribution"] == {"cycle_resource": 1}
