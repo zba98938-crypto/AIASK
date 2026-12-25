@@ -1,4 +1,5 @@
 import argparse
+from hashlib import sha256
 import json
 import logging
 import re
@@ -10,6 +11,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _integration_paths import inject_source_paths, project_directory, project_path
+from code_graph._outputs import output_directory
 
 inject_source_paths(Path(__file__).resolve().parents[2])
 from aiask_quant_core.checkout import git_output
@@ -128,11 +130,25 @@ def _relative(path: Path, root: Path) -> str:
 def _assert_safe_clean_target(target: Path, workspace: Path) -> None:
     resolved = target.resolve()
     marker = resolved / "CORPUS_MANIFEST.json"
-    sandbox = project_directory() / ".aiask-local/evidence/code-graph"
-    if (not resolved.is_relative_to(sandbox) or resolved == sandbox or workspace.is_relative_to(resolved)
-            or not marker.is_file() or marker.is_symlink()
-            or json.loads(marker.read_text(encoding="utf-8")).get("corpus") != str(resolved)):
+    scratch = project_directory() / ".aiask-local/evidence/code-graph/scratch"
+    if (scratch not in resolved.parents or workspace.is_relative_to(resolved)
+            or not marker.is_file() or marker.is_symlink()):
         raise ValueError(f"Refusing to clean an unmanaged corpus: {resolved}")
+    data = json.loads(marker.read_text(encoding="utf-8"))
+    if data.get("corpus") != str(resolved) or data.get("workspace") != str(workspace):
+        raise ValueError(f"Corpus belongs to another workspace: {resolved}")
+    expected = {row["path"]: row["sha256"] for row in data["copied"]}
+    directories = {d for item in expected for d in Path(item).parents}
+    for path in resolved.rglob("*"):
+        name = path.relative_to(resolved)
+        if path.is_symlink() or (path.is_dir() and name not in directories):
+            raise ValueError(f"Unmanaged path in corpus: {name}")
+        if path == marker or path.is_dir():
+            continue
+        if not path.is_file() or expected.pop(name.as_posix(), None) != sha256(path.read_bytes()).hexdigest():
+            raise ValueError(f"Unmanaged or changed file in corpus: {name}")
+    if expected:
+        raise ValueError("Incomplete corpus")
 
 
 def _is_allowed_file(path: Path, workspace: Path) -> bool:
@@ -185,12 +201,10 @@ def build_corpus(workspace: Path, out_dir: Path, *, clean: bool = False, tracked
     tracked = None
     if tracked_only:
         tracked = set(git_output(workspace, "ls-files", "-z").split("\0"))
-    out_dir = project_path(out_dir, name="--out")
+    out_dir = output_directory(out_dir, clean_corpus=clean)
     if clean and out_dir.exists():
         _assert_safe_clean_target(out_dir, workspace)
         shutil.rmtree(out_dir)
-    if out_dir.exists() and any(out_dir.iterdir()):
-        raise ValueError(f"Refusing to overwrite existing corpus files: {out_dir}")
     out_dir.mkdir(parents=True, exist_ok=True)
 
     copied: list[dict[str, Any]] = []
@@ -220,7 +234,7 @@ def build_corpus(workspace: Path, out_dir: Path, *, clean: bool = False, tracked
             shutil.copy2(file_path, dest)
             size = file_path.stat().st_size
             total_bytes += size
-            copied.append({"path": rel, "bytes": size})
+            copied.append({"path": rel, "bytes": size, "sha256": sha256(dest.read_bytes()).hexdigest()})
 
     if tracked is not None:
         _check_coverage(workspace, tracked, seen)

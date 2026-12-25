@@ -10,6 +10,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _integration_paths import project_path
+from code_graph._outputs import output_directory
 from code_graph.build_aiask_graphify_corpus import package_sources
 from code_graph.run_graphify_ast import _main_guard, _module_name
 
@@ -231,12 +232,24 @@ def _cli_inventory(
 ) -> dict[str, dict[str, Any]]:
     """Classify declared commands and runnable CLI modules, not arbitrary script names."""
     files = {_source_file(n): n for n in nodes if n["package"] and _label(n) == Path(_source_file(n)).name}
+    callables = {n["callable"]: n["id"] for n in nodes if n.get("package") and n.get("callable")}
+    reexports = {key: value for n in files.values() for key, value in n.get("reexports", {}).items()}
     console: dict[str, Any] = {}
     modules: dict[str, Any] = {}
 
     def add_command(name: str, kind: str, source: str, target: str) -> None:
         file = files[source]
         command = name if kind == "console_script" else f"python -m {name}"
+        destination = file["id"]
+        if kind == "console_script":
+            symbol = target.replace(":", ".", 1)
+            seen = set()
+            while symbol in reexports and symbol not in seen:
+                seen.add(symbol)
+                symbol = reexports[symbol]
+            if strict and symbol not in callables:
+                raise ValueError(f"Unresolved console callable: {command} -> {target}")
+            destination = callables.get(symbol, destination)
         row = {"target": target, "package": file["package"], "source_file": source}
         bucket = console if kind == "console_script" else modules
         if name in bucket:
@@ -244,7 +257,7 @@ def _cli_inventory(
         bucket[name] = row
         cli_id = f"cli:{command}"
         nodes.append({**row, "id": cli_id, "label": command, "file_type": "cli", "cli_kind": kind})
-        links.append({"source": cli_id, "target": file["id"], "relation": "calls",
+        links.append({"source": cli_id, "target": destination, "relation": "calls",
                       "confidence": "EXTRACTED", "source_file": source})
 
     for package, prefix in sources.items():
@@ -453,7 +466,7 @@ def main() -> None:
     args = parser.parse_args()
 
     graph_path = project_path(args.graph, name="--graph")
-    out_dir = project_path(args.out, name="--out")
+    out_dir = output_directory(args.out)
     workspace = project_path(Path(args.workspace).resolve(), name="--workspace")
     published = project_path(args.published_dir or out_dir, name="--published-dir")
     provenance = args.provenance

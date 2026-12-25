@@ -138,6 +138,11 @@ def _validate_current(
     if (not packages or set(packages) != {Path(item).name for item in order}
             or any(row["nodes"] <= 0 for row in packages.values())):
         raise ValueError("Code graph has incomplete package coverage")
+    directory = graph_storage(checkout) / identity["revision"] / "curated"
+    for filename in summary["outputs"].values():
+        target = Path(filename)
+        if target.parent != directory or target.resolve() != target or not target.is_file():
+            raise ValueError("Code graph output missing or linked")
     if clean_revision(checkout) != identity:
         raise ValueError("The checkout changed while reading the code graph")
 

@@ -10,6 +10,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _integration_paths import project_path
+from code_graph._outputs import output_directory
 
 
 def _module_name(relative: Path) -> str:
@@ -52,8 +53,9 @@ class _PythonGraph(ast.NodeVisitor):
         if self.module in self.modules:
             raise ValueError(f"Duplicate Python module: {self.module} ({self.source})")
         self.modules[self.module] = file_id
+        self.reexports = {}
         self.nodes.append({
-            "id": file_id, "label": path.name, "source_file": self.source, "source_location": "L1",
+            "id": file_id, "reexports": self.reexports, "label": path.name, "source_file": self.source, "source_location": "L1",
             "file_type": "code", "module": self.module, "runnable": _main_guard(tree) or path.name == "__main__.py",
         })
         self.scopes = [(self.module, file_id)]
@@ -73,6 +75,8 @@ class _PythonGraph(ast.NodeVisitor):
             "id": node_id, "label": node.name if is_class else f"{node.name}()", "file_type": "code",
             "source_file": self.source, "source_location": f"L{node.lineno}",
         })
+        if len(self.scopes) == 1 and not is_class:
+            self.nodes[-1]["callable"] = name
         # Each definition gets its own edge even for overloads and property setters.
         self.symbols[node_id] = node_id
         self._edge([node_id], "defines", node.lineno)
@@ -103,6 +107,8 @@ class _PythonGraph(ast.NodeVisitor):
         for alias in node.names:
             member = f"{module}.{alias.name}"
             self.aliases[-1][alias.asname or alias.name] = member
+            if len(self.scopes) == 1:
+                self.reexports[f"{self.module}.{alias.asname or alias.name}"] = member
             self._edge([member, module], "imports", node.lineno)
 
     def visit_Call(self, node: ast.Call) -> None:
@@ -177,7 +183,7 @@ def main() -> None:
     args = parser.parse_args()
 
     corpus = project_path(args.corpus, name="--corpus")
-    graph_out = project_path(args.out, name="--out")
+    graph_out = output_directory(args.out)
     for filename in ("graph.raw.json", "graph.json", "graph.html", "graph_html_error.txt",
                      "GRAPH_REPORT.md", "report_error.txt", "EVAL_SUMMARY.json"):
         project_path(graph_out / filename, name="graph output")

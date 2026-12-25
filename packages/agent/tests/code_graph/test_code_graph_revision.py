@@ -222,3 +222,71 @@ def test_incomplete_or_modified_run_never_looks_current(repo, change):
             data["provenance"]["format_version"] += 1
         target.write_text(json.dumps(data))
     unavailable(repo)
+
+
+def test_declared_cli_target_must_be_callable_even_when_module_exists(repo):
+    manifest = repo / "packages/agent/pyproject.toml"
+    manifest.write_text('[project.scripts]\naiask="aiask_agent.cli:missing"\n')
+    git(repo, "commit", "-qam", "unbound console script")
+    result = build(repo)
+    assert result.returncode != 0 and "aiask_agent.cli:missing" in result.stderr
+    assert not evidence(repo).exists()
+
+
+def test_affected_function_lists_direct_and_reexported_console_scripts(repo):
+    base = repo / "packages/agent"
+    (base / "src/aiask_agent/server.py").write_text("from .cli import main as run\n")
+    (base / "pyproject.toml").write_text(
+        '[project.scripts]\naiask="aiask_agent.cli:main"\nsecond="aiask_agent.server:run"\n'
+    )
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "reexport")
+    result = build(repo)
+    assert result.returncode == 0, result.stderr
+    affected = query(repo, action="affected", node="aiask_agent.cli.main:2", depth=1)
+    names = {row["node"]["label"] for row in affected["data"]["nodes"]}
+    assert {"aiask", "second"} <= names
+
+
+def test_missing_package_graph_is_not_advertised_as_a_current_output(repo):
+    assert build(repo).returncode == 0
+    (evidence(repo) / "curated/agent.graph.json").unlink()
+    unavailable(repo)
+
+
+def child(repo, script, *args):
+    return subprocess.run(
+        [sys.executable, "-B", str(BUILDER.with_name(script)), *args],
+        cwd=repo, capture_output=True, text=True, timeout=30,
+    )
+
+
+@pytest.mark.parametrize("script", ["curate_aiask_graph.py", "run_graphify_ast.py", "build_aiask_graphify_corpus.py"])
+def test_standalone_helpers_cannot_write_to_historical_directories(repo, script):
+    output = repo / "reports/code-graph/legacy/curated"
+    source = output / "core.graph.json"
+    before = source.read_bytes()
+    args = {
+        "curate_aiask_graph.py": ["--graph", str(source)],
+        "run_graphify_ast.py": ["--corpus", str(repo / "packages/agent")],
+        "build_aiask_graphify_corpus.py": ["--workspace", str(repo)],
+    }
+    result = child(repo, script, "--out", str(output), *args[script])
+    assert source.read_bytes() == before
+    assert list(output.iterdir()) == [source]
+    assert result.returncode != 0
+
+
+def test_helper_cannot_replace_a_published_corpus_or_drop_scratch_files(repo):
+    assert build(repo, "--keep-corpus").returncode == 0
+    tool = "build_aiask_graphify_corpus.py"
+    published = evidence(repo) / "corpus"
+    args = ["--workspace", str(repo), "--out"]
+    assert child(repo, tool, *args, str(published), "--clean").returncode != 0
+    scratch = evidence(repo).parent / "scratch/corpus"
+    assert child(repo, tool, *args, str(scratch)).returncode == 0
+    assert child(repo, tool, *args, str(scratch), "--clean").returncode == 0
+    saved = scratch / "mine"
+    saved.write_text("keep")
+    assert child(repo, tool, *args, str(scratch), "--clean").returncode != 0
+    assert saved.read_text() == "keep"

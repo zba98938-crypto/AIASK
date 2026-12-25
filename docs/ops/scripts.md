@@ -66,6 +66,7 @@
 | `scripts/testing/skill_coverage_audit.py` | 无 | 无 | 无 | 单次 | 核对技能目录和覆盖情况 |
 | `scripts/security/refresh_advisory_ledger.py` | 无 | 写 | 外部 | 单次 | 访问 OSV 并更新离线依赖公告台账 |
 | `scripts/diagnostics/check_script_inventory.py` | 无 | 无 | 无 | 单次 | 离线检查本表路径、分类和重复项 |
+| `scripts/code_graph/_outputs.py` | 无 | 无 | 无 | 辅助 | 限制子命令只写暂存目录或独立的实验目录 |
 | `scripts/code_graph/build_aiask_code_graph.py` | 无 | 写 | 无 | 单次 | 从干净检出离线生成[版本化代码图](../development/code-graph.md)。--clean 仅替换受管产物，保留显式语料 |
 | `scripts/code_graph/build_aiask_graphify_corpus.py` | 无 | 写 | 无 | 单次 | 复制选定源文件生成语料，--clean 可移除旧语料目录 |
 | `scripts/code_graph/check_endpoint_drift.py` | 无 | 无 | 无 | 单次 | 从已有清单和例外表核对端点差异 |
