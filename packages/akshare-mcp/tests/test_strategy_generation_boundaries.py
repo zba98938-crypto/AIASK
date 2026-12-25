@@ -61,3 +61,33 @@ def test_unattempted_pipeline_distinguishes_fallback_failure_and_skip(selected, 
     assert report["status"] == expected
     assert report["fallback_count"] == selected
     assert report["network_request_count"] == 0
+
+
+@pytest.mark.parametrize("conservative,lookback,threshold", [(True, 30, 0.03), (False, 20, 0.025)])
+def test_breakout_matches_requested_order_and_uses_consistent_dsl_parameters(conservative, lookback, threshold):
+    from akshare_mcp.services.strategy_generation.templates import _breakout_template, _build_trend_templates
+
+    inputs = ("芯片", "chip_domestic", ["600601"], {"mode": "target"})
+    breakout = _breakout_template(*inputs, conservative)
+    assert breakout["params"] == {"lookback": lookback, "threshold": threshold}
+    roc = breakout["dsl"]["entry"]["all"][0]
+    assert roc["left"]["window"] == lookback and roc["right"]["value"] == threshold
+    candidates = _build_trend_templates(
+        *inputs, conservative=conservative, include_breakout=True, prefer_breakout_first=True, disable_momentum=True,
+    )
+    assert candidates[0] == breakout
+    assert [item["strategy_type"] for item in candidates] == ["volatility_breakout", "ma_cross"]
+
+
+def test_pipeline_conversion_uses_host_normalizer(monkeypatch):
+    from akshare_mcp.services import _strategy_generators_generate as host
+    from akshare_mcp.services.strategy_generators import LLMProxyStrategyGenerator
+
+    def reject(row):
+        row["_generator_normalize_reject_reason"] = "rejected_by_host"
+        return None
+
+    monkeypatch.setattr(host, "_normalize_snapshot_pipeline_candidate", reject)
+    row = {"strategy_type": "ma_cross"}
+    assert LLMProxyStrategyGenerator._pipeline_candidate_to_spec(row, {}) is None
+    assert row["_generator_normalize_reject_reason"] == "rejected_by_host"

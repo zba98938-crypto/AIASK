@@ -231,3 +231,50 @@ async def test_partial_fold_preserves_previous_counters_and_reports_incomplete_a
     assert counted == ["primary"]
     assert active == ["primary", "extra"]
     assert len(errors) == 1 and errors[0].startswith("fold_accounts:ValueError:")
+
+
+@pytest.mark.asyncio
+async def test_policy_shape_errors_precede_guard_and_database_reads(monkeypatch):
+    from unittest.mock import Mock
+
+    db, service = _host([])
+    guard = Mock(side_effect=AssertionError("guard must follow policy validation"))
+    monkeypatch.setattr(incubation, "_runtime_execution_guard", guard)
+    with pytest.raises(TypeError):
+        await service.sync_signals_to_orders(db, {"id": "s", "runtime_playbook": {"entry_policy": 1}}, DAY)
+    guard.assert_not_called()
+    db.get_signals.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_order_policy_snapshot_precedes_async_signal_read():
+    db, service = _host([])
+    sizing = {"base_budget_pct": 0.15}
+
+    async def signals(*args, **kwargs):
+        sizing["base_budget_pct"] = 0.08
+        return [{"code": "A", "signal": 1}]
+
+    db.get_signals = signals
+    strategy = {"id": "s", "runtime_playbook": {"position_policy": sizing}}
+    batch = await service.sync_signals_to_orders(db, strategy, DAY)
+    assert [row["shares"] for row in batch["orders"]] == [1500]
+
+
+@pytest.mark.asyncio
+async def test_risk_read_errors_precede_final_metric_formatting(monkeypatch):
+    from aiask_quant_core import market_session
+    from akshare_mcp.services import strategy_lifecycle_shared
+
+    monkeypatch.setattr(market_session, "resolve_session_date", AsyncMock(return_value={"date": DAY}))
+    monkeypatch.setattr(strategy_lifecycle_shared, "build_incubation_overview", AsyncMock(return_value={}))
+    db, service = _host([])
+    db.get_paper_nav_rows = AsyncMock(return_value=[{"nav_date": DAY, "total_value": 900}])
+    db.get_paper_order_summary = AsyncMock(return_value={"total_orders": "invalid"})
+    db.get_signal_stats = AsyncMock(return_value={})
+    db.get_strategy_metrics = AsyncMock(return_value=[])
+    db.list_strategy_runtime_risk_events = AsyncMock(side_effect=RuntimeError("risk read"))
+    db.save_strategy_incubation_metric = AsyncMock()
+    with pytest.raises(RuntimeError, match="risk read"):
+        await service.record_metrics(db, {"id": "s"}, DAY)
+    db.save_strategy_incubation_metric.assert_not_awaited()

@@ -25,6 +25,7 @@ from .evidence import (
     persist_signal_evidence,
 )
 from .orders import OrderHooks, SignalOrderBatch
+from .policy import snapshot_playbook
 from .signals import (
     _as_dict, _dedup_strings, _infer_symbol_regime as _infer_symbol_regime,
     _runtime_execution_guard, _runtime_playbook_for_strategy,
@@ -327,7 +328,7 @@ class StrategyIncubationService(PaperAccountStore):
         account = ensure['account']
         batch = SignalOrderBatch(self, db, strategy, signal_date, account, _order_hooks())
         return await batch.run(
-            _runtime_playbook_for_strategy(strategy),
+            snapshot_playbook(_runtime_playbook_for_strategy(strategy)),
             _runtime_execution_guard(strategy),
             _resolve_strategy_target_codes,
         )

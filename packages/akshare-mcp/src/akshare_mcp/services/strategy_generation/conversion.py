@@ -10,94 +10,93 @@ from strategy_factory.api.semantic_contract import (
 
 from ..strategy_dsl import compile_strategy_blueprint
 from ..strategy_spec import StrategySpec
-from .snapshot import _normalize_snapshot_pipeline_candidate
 
 
-class CandidateConversion:
-    @classmethod
-    def _pipeline_candidate_to_spec(
-        cls,
-        candidate: dict[str, Any],
-        provenance: dict[str, Any],
-    ) -> Optional[StrategySpec]:
-        """将 pipeline 产出的 candidate dict 转为 StrategySpec。"""
-        if not candidate or not isinstance(candidate, dict):
-            return None
-        original_candidate = candidate
-        candidate = _normalize_snapshot_pipeline_candidate(candidate)
-        if candidate is None:
-            # P0-C: 冒泡 normalize 清零原因(_normalize 已写到 original_candidate),
-            # 消除候选静默清零无痕迹的盲区。
-            reason = str(original_candidate.get("_generator_normalize_reject_reason") or "normalize_returned_none")
-            original_candidate["_generator_normalize_reject_reason"] = reason
-            return None
-        research_task = normalize_research_task_contract(candidate.get('research_task') or {})
-        target_symbols = cls._normalize_code_list(candidate.get('target_symbols'))
-        strategy_type = str(candidate.get('strategy_type') or 'dsl_rule').strip() or 'dsl_rule'
-        default_validation_focus = 'candidate_target_only' if strategy_type == 'event_structure_breakout' else 'target_plus_representative'
-        validation_focus = str((research_task.get('validation_focus') or default_validation_focus)).strip().lower()
-        portfolio_spec = dict(candidate.get('portfolio_spec') or {
-            'position_assumption': 'equal_weight_proxy' if len(target_symbols) > 1 else 'single_name_full_notional',
-            'target_weight_scheme': 'equal_weight' if len(target_symbols) > 1 else 'single_name',
-        })
-        execution_assumptions = dict(candidate.get('execution_assumptions') or {
-            'commission_rate': 0.00025,
-            'slippage_bps': 5,
-            'tradability_filter': True,
-            'slippage_model': 'fixed',
-        })
-        validation_profile = dict(candidate.get('validation_profile') or {
-            'profile': 'event_trade_validation' if validation_focus in {'event_target_only', 'candidate_target_only'} and strategy_type == 'event_structure_breakout' else 'trade_rule_validation',
-            'validation_focus': validation_focus,
-            'primary_validation_layer': 'target' if validation_focus in {'event_target_only', 'candidate_target_only', 'target_only'} else 'combined',
-        })
-        expected_validation_profile = resolve_candidate_validation_profile(
-            {
-                'strategy_type': strategy_type,
-                'research_task': dict(research_task),
-            },
-            research_task=research_task,
-        )
-        validation_profile = {
-            **validation_profile,
-            'profile': expected_validation_profile.get('profile'),
-            'validation_focus': expected_validation_profile.get('validation_focus'),
-            'primary_validation_layer': expected_validation_profile.get('primary_validation_layer'),
-        }
-        precompile_validation = validate_precompile_candidate_contract(
-            {
-                **candidate,
-                'research_task': dict(research_task),
-                'strategy_type': strategy_type,
-                'target_symbols': list(target_symbols),
-                'stock_pool': dict(
-                    candidate.get('stock_pool')
-                    or ({'selection_mode': 'explicit', 'symbols': list(target_symbols)} if target_symbols else {})
-                ),
-                'portfolio_spec': dict(portfolio_spec),
-                'execution_assumptions': dict(execution_assumptions),
-                'validation_profile': dict(validation_profile),
-                'constraint_check': dict(candidate.get('constraint_check') or {}),
-            },
-            research_task=research_task,
-            source='pipeline_staged',
-        )
-        if not precompile_validation.accepted:
-            original_candidate["_generator_precompile_reject_reasons"] = list(precompile_validation.reject_reasons)
-            original_candidate["_generator_precompile_validation"] = precompile_validation.to_dict()
-            candidate["_generator_precompile_reject_reasons"] = list(precompile_validation.reject_reasons)
-            candidate["_generator_precompile_validation"] = precompile_validation.to_dict()
-            return None
-        target_symbols = list(precompile_validation.target_symbols)
-        candidate = {
+def candidate_to_spec(
+    candidate: dict[str, Any],
+    provenance: dict[str, Any],
+    *,
+    normalize_candidate,
+    normalize_codes,
+) -> Optional[StrategySpec]:
+    """将 pipeline 产出的 candidate dict 转为 StrategySpec。"""
+    if not candidate or not isinstance(candidate, dict):
+        return None
+    original_candidate = candidate
+    candidate = normalize_candidate(candidate)
+    if candidate is None:
+        # P0-C: 冒泡 normalize 清零原因(_normalize 已写到 original_candidate),
+        # 消除候选静默清零无痕迹的盲区。
+        reason = str(original_candidate.get("_generator_normalize_reject_reason") or "normalize_returned_none")
+        original_candidate["_generator_normalize_reject_reason"] = reason
+        return None
+    research_task = normalize_research_task_contract(candidate.get('research_task') or {})
+    target_symbols = normalize_codes(candidate.get('target_symbols'))
+    strategy_type = str(candidate.get('strategy_type') or 'dsl_rule').strip() or 'dsl_rule'
+    default_validation_focus = 'candidate_target_only' if strategy_type == 'event_structure_breakout' else 'target_plus_representative'
+    validation_focus = str((research_task.get('validation_focus') or default_validation_focus)).strip().lower()
+    portfolio_spec = dict(candidate.get('portfolio_spec') or {
+        'position_assumption': 'equal_weight_proxy' if len(target_symbols) > 1 else 'single_name_full_notional',
+        'target_weight_scheme': 'equal_weight' if len(target_symbols) > 1 else 'single_name',
+    })
+    execution_assumptions = dict(candidate.get('execution_assumptions') or {
+        'commission_rate': 0.00025,
+        'slippage_bps': 5,
+        'tradability_filter': True,
+        'slippage_model': 'fixed',
+    })
+    validation_profile = dict(candidate.get('validation_profile') or {
+        'profile': 'event_trade_validation' if validation_focus in {'event_target_only', 'candidate_target_only'} and strategy_type == 'event_structure_breakout' else 'trade_rule_validation',
+        'validation_focus': validation_focus,
+        'primary_validation_layer': 'target' if validation_focus in {'event_target_only', 'candidate_target_only', 'target_only'} else 'combined',
+    })
+    expected_validation_profile = resolve_candidate_validation_profile(
+        {
+            'strategy_type': strategy_type,
+            'research_task': dict(research_task),
+        },
+        research_task=research_task,
+    )
+    validation_profile = {
+        **validation_profile,
+        'profile': expected_validation_profile.get('profile'),
+        'validation_focus': expected_validation_profile.get('validation_focus'),
+        'primary_validation_layer': expected_validation_profile.get('primary_validation_layer'),
+    }
+    precompile_validation = validate_precompile_candidate_contract(
+        {
             **candidate,
             'research_task': dict(research_task),
+            'strategy_type': strategy_type,
             'target_symbols': list(target_symbols),
-            'stock_pool': dict(precompile_validation.stock_pool),
-            'constraint_check': dict(precompile_validation.constraint_check),
-        }
+            'stock_pool': dict(
+                candidate.get('stock_pool')
+                or ({'selection_mode': 'explicit', 'symbols': list(target_symbols)} if target_symbols else {})
+            ),
+            'portfolio_spec': dict(portfolio_spec),
+            'execution_assumptions': dict(execution_assumptions),
+            'validation_profile': dict(validation_profile),
+            'constraint_check': dict(candidate.get('constraint_check') or {}),
+        },
+        research_task=research_task,
+        source='pipeline_staged',
+    )
+    if not precompile_validation.accepted:
+        original_candidate["_generator_precompile_reject_reasons"] = list(precompile_validation.reject_reasons)
+        original_candidate["_generator_precompile_validation"] = precompile_validation.to_dict()
+        candidate["_generator_precompile_reject_reasons"] = list(precompile_validation.reject_reasons)
+        candidate["_generator_precompile_validation"] = precompile_validation.to_dict()
+        return None
+    target_symbols = list(precompile_validation.target_symbols)
+    candidate = {
+        **candidate,
+        'research_task': dict(research_task),
+        'target_symbols': list(target_symbols),
+        'stock_pool': dict(precompile_validation.stock_pool),
+        'constraint_check': dict(precompile_validation.constraint_check),
+    }
 
-        return _compile_validated_spec(candidate, target_symbols, precompile_validation, provenance)
+    return _compile_validated_spec(candidate, target_symbols, precompile_validation, provenance)
 
 
 def _compile_validated_spec(

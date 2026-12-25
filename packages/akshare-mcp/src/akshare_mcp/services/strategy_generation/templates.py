@@ -124,6 +124,45 @@ def _momentum_template(
     )
 
 
+def _breakout_template(
+    theme_name: str, theme_code: str, symbols: list[str], stock_pool: dict[str, Any], conservative: bool,
+) -> dict[str, Any]:
+    lookback = 30 if conservative else 20
+    threshold = 0.03 if conservative else 0.025
+    return _build_template_candidate(
+        theme_name=theme_name,
+        theme_code=theme_code,
+        family="volatility_breakout",
+        title_suffix="波动突破",
+        symbols=symbols,
+        stock_pool=stock_pool,
+        params={"lookback": lookback, "threshold": threshold},
+        entry={
+            "all": [
+                {"op": "gt", "left": {"indicator": "roc", "field": "close", "window": lookback}, "right": {"value": threshold}},
+                {"op": "gt", "left": {"indicator": "stddev", "field": "close", "window": 20}, "right": {"value": 0.02 if conservative else 0.018}},
+                {"op": "gt", "left": {"indicator": "volume_ratio", "field": "volume", "window": 20}, "right": {"value": 1.12 if conservative else 1.0}},
+            ],
+        },
+        exit_rule={
+            "any": [
+                {"op": "lt", "left": {"indicator": "roc", "field": "close", "window": 12 if conservative else 10}, "right": {"value": -0.012 if conservative else -0.015}},
+                {
+                    "op": "cross_below",
+                    "left": {"indicator": "sma", "field": "close", "window": 10 if conservative else 5},
+                    "right": {"indicator": "sma", "field": "close", "window": 40 if conservative else 20},
+                },
+            ],
+        },
+        tags=["trend", "breakout", "high_beta", *(['conservative'] if conservative else [])],
+        description=(
+            f"{theme_name}处于高弹性放量阶段时，优先用波动突破捕捉主升与加速段。"
+            if not conservative
+            else f"{theme_name}在定向 basket 下优先用更长确认窗口的波动突破，只保留趋势和量能都足够清晰的候选。"
+        ),
+    )
+
+
 def _build_trend_templates(
     theme_name: str,
     theme_code: str,
@@ -219,38 +258,7 @@ def _build_trend_templates(
     if not disable_momentum:
         templates.append(_momentum_template(theme_name, theme_code, symbols, stock_pool, conservative))
     if include_breakout:
-        breakout_candidate = _build_template_candidate(
-            theme_name=theme_name,
-            theme_code=theme_code,
-            family="volatility_breakout",
-            title_suffix="波动突破",
-            symbols=symbols,
-            stock_pool=stock_pool,
-            params={"lookback": 30 if conservative else 20, "threshold": 0.03 if conservative else 0.025},
-            entry={
-                "all": [
-                    {"op": "gt", "left": {"indicator": "roc", "field": "close", "window": 30 if conservative else 20}, "right": {"value": 0.03 if conservative else 0.025}},
-                    {"op": "gt", "left": {"indicator": "stddev", "field": "close", "window": 20}, "right": {"value": 0.02 if conservative else 0.018}},
-                    {"op": "gt", "left": {"indicator": "volume_ratio", "field": "volume", "window": 20}, "right": {"value": 1.12 if conservative else 1.0}},
-                ],
-            },
-            exit_rule={
-                "any": [
-                    {"op": "lt", "left": {"indicator": "roc", "field": "close", "window": 12 if conservative else 10}, "right": {"value": -0.012 if conservative else -0.015}},
-                    {
-                        "op": "cross_below",
-                        "left": {"indicator": "sma", "field": "close", "window": 10 if conservative else 5},
-                        "right": {"indicator": "sma", "field": "close", "window": 40 if conservative else 20},
-                    },
-                ],
-            },
-            tags=["trend", "breakout", "high_beta", *(['conservative'] if conservative else [])],
-            description=(
-                f"{theme_name}处于高弹性放量阶段时，优先用波动突破捕捉主升与加速段。"
-                if not conservative
-                else f"{theme_name}在定向 basket 下优先用更长确认窗口的波动突破，只保留趋势和量能都足够清晰的候选。"
-            ),
-        )
+        breakout_candidate = _breakout_template(theme_name, theme_code, symbols, stock_pool, conservative)
         if prefer_breakout_first:
             templates = [breakout_candidate, *templates]
         else:

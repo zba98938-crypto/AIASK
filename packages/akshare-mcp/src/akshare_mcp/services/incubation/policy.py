@@ -7,6 +7,14 @@ from datetime import date, datetime, timezone
 from .support import _parse_datetime, _safe_float, _safe_int
 
 
+def snapshot_playbook(playbook: dict) -> dict:
+    """Validate and copy the five sections before the guard or any signal I/O."""
+    return {
+        section: dict(playbook.get(section) or {})
+        for section in ("entry_policy", "exit_policy", "adverse_move_policy", "reentry_policy", "position_policy")
+    }
+
+
 def order_price(base_price: float, direction: str, order_style: str, max_slippage_bps: float) -> float:
     if order_style != "marketable_limit" or max_slippage_bps <= 0:
         return round(float(base_price), 4)
@@ -30,11 +38,11 @@ class OrderPolicy:
 
     @classmethod
     def from_playbook(cls, runtime_playbook: dict) -> OrderPolicy:
-        entry_policy = dict(runtime_playbook.get("entry_policy") or {})
-        exit_policy = dict(runtime_playbook.get("exit_policy") or {})
-        adverse_move_policy = dict(runtime_playbook.get("adverse_move_policy") or {})
-        reentry_policy = dict(runtime_playbook.get("reentry_policy") or {})
-        position_policy = dict(runtime_playbook.get("position_policy") or {})
+        entry_policy = runtime_playbook.get("entry_policy") or {}
+        exit_policy = runtime_playbook.get("exit_policy") or {}
+        adverse_move_policy = runtime_playbook.get("adverse_move_policy") or {}
+        reentry_policy = runtime_playbook.get("reentry_policy") or {}
+        position_policy = runtime_playbook.get("position_policy") or {}
         base_budget_pct = max(0.01, _safe_float(position_policy.get("base_budget_pct"), 0.12))
         max_position_pct = max(0.02, _safe_float(position_policy.get("max_position_pct"), 0.25))
         max_concurrent_positions = max(1, _safe_int(position_policy.get("max_concurrent_positions"), 2))

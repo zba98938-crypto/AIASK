@@ -168,7 +168,19 @@ async def _execution_summary(db, strategy, account_id, order_summary):
     return order_summary, aggregated_account_ids, execution_account_ids, execution_aggregation_errors
 
 
-async def _financial_metrics(db, strategy: dict, account: dict, nav: NavMeasurement, order_summary: dict, default_capital):
+@dataclass(frozen=True)
+class _Performance:
+    hit_rate_5d: float
+    forward_ic_5d: float
+    forward_sharpe_5d: float
+    total_signals: int
+    turnover_rate: float | None
+    exposure_rate: float | None
+    alpha_decay: float
+    drift_score: float | None
+
+
+async def _financial_metrics(db, strategy: dict, nav: NavMeasurement, order_summary: dict) -> _Performance:
     signal_stats = await db.get_signal_stats(strategy['id'])
     hit_rate_5d = float((signal_stats.get('hit_rate') or {}).get(5, (signal_stats.get('hit_rate') or {}).get('5', 0)) or 0)
     forward_ic_5d = float((signal_stats.get('forward_ic') or {}).get(5, (signal_stats.get('forward_ic') or {}).get('5', 0)) or 0)
@@ -195,6 +207,14 @@ async def _financial_metrics(db, strategy: dict, account: dict, nav: NavMeasurem
         if nav.total_value is not None and nav.total_value > 0
         else None
     )
+    return _Performance(
+        hit_rate_5d, forward_ic_5d, forward_sharpe_5d, total_signals,
+        turnover_rate, exposure_rate, alpha_decay, drift_score,
+    )
+
+
+def _metric_fields(nav: NavMeasurement, performance: _Performance, account, order_summary, signal_quality_5d, default_capital):
+    """Format only after overview and risk reads, in the persisted field order."""
     return {
         'total_value': round(nav.total_value, 4) if nav.total_value is not None else None,
         'cash': round(nav.cash, 4) if nav.cash is not None else None,
@@ -203,16 +223,22 @@ async def _financial_metrics(db, strategy: dict, account: dict, nav: NavMeasurem
         'daily_return': round(nav.daily_return, 6) if nav.daily_return is not None else None,
         'max_drawdown': round(nav.max_drawdown, 6) if nav.max_drawdown is not None else None,
         'sharpe_ratio': round(nav.sharpe_ratio, 6) if nav.sharpe_ratio is not None else None,
-        'hit_rate_5d': round(hit_rate_5d, 6),
-        'forward_ic_5d': round(forward_ic_5d, 6),
-        'forward_sharpe_5d': round(forward_sharpe_5d, 6),
-        'total_signals': total_signals,
+        'hit_rate_5d': round(performance.hit_rate_5d, 6),
+        'hit_rate_lcb_5d': round(float(signal_quality_5d.get('hit_rate_lcb') or 0.0), 6) if signal_quality_5d.get('hit_rate_lcb') is not None else None,
+        'skill_lcb_5d': round(float(signal_quality_5d.get('skill_lcb') or 0.0), 6) if signal_quality_5d.get('skill_lcb') is not None else None,
+        'effective_n_5d': int(signal_quality_5d.get('effective_n') or 0) if signal_quality_5d.get('effective_n') is not None else None,
+        'recent_hit_rate_5d': round(float(signal_quality_5d.get('recent_hit_rate') or 0.0), 6) if signal_quality_5d.get('recent_hit_rate') is not None else None,
+        'recent_skill_lcb_5d': round(float(signal_quality_5d.get('recent_skill_lcb') or 0.0), 6) if signal_quality_5d.get('recent_skill_lcb') is not None else None,
+        'stability_gap_5d': round(float(signal_quality_5d.get('stability_gap') or 0.0), 6) if signal_quality_5d.get('stability_gap') is not None else None,
+        'forward_ic_5d': round(performance.forward_ic_5d, 6),
+        'forward_sharpe_5d': round(performance.forward_sharpe_5d, 6),
+        'total_signals': performance.total_signals,
         'total_orders': int(order_summary.get('total_orders') or 0),
         'total_trades': int(order_summary.get('total_trades') or 0),
-        'turnover_rate': round(turnover_rate, 6) if turnover_rate is not None else None,
-        'exposure_rate': round(exposure_rate, 6) if exposure_rate is not None else None,
-        'alpha_decay': round(alpha_decay, 6),
-        'drift_score': round(drift_score, 6) if drift_score is not None else None,
+        'turnover_rate': round(performance.turnover_rate, 6) if performance.turnover_rate is not None else None,
+        'exposure_rate': round(performance.exposure_rate, 6) if performance.exposure_rate is not None else None,
+        'alpha_decay': round(performance.alpha_decay, 6),
+        'drift_score': round(performance.drift_score, 6) if performance.drift_score is not None else None,
     }
 
 
@@ -297,7 +323,7 @@ async def record_metrics(
         await _execution_summary(db, strategy, account_id, bound_orders)
     )
     nav = measure_nav(nav_rows, metric_day, as_day=as_day)
-    financial = await _financial_metrics(db, strategy, account, nav, order_summary, default_capital)
+    performance = await _financial_metrics(db, strategy, nav, order_summary)
     from ..strategy_lifecycle_shared import build_incubation_overview as _build_incubation_overview
     overview = await _build_incubation_overview(db, strategy)
     signal_quality = dict(overview.get('signal_quality') or {})
@@ -321,13 +347,7 @@ async def record_metrics(
         'account_id': account_id,
         # Fix #12: 使用完整的 6 阶段映射替代二元分类
         'stage': derived_stage,
-        **financial,
-        'hit_rate_lcb_5d': round(float(signal_quality_5d.get('hit_rate_lcb') or 0.0), 6) if signal_quality_5d.get('hit_rate_lcb') is not None else None,
-        'skill_lcb_5d': round(float(signal_quality_5d.get('skill_lcb') or 0.0), 6) if signal_quality_5d.get('skill_lcb') is not None else None,
-        'effective_n_5d': int(signal_quality_5d.get('effective_n') or 0) if signal_quality_5d.get('effective_n') is not None else None,
-        'recent_hit_rate_5d': round(float(signal_quality_5d.get('recent_hit_rate') or 0.0), 6) if signal_quality_5d.get('recent_hit_rate') is not None else None,
-        'recent_skill_lcb_5d': round(float(signal_quality_5d.get('recent_skill_lcb') or 0.0), 6) if signal_quality_5d.get('recent_skill_lcb') is not None else None,
-        'stability_gap_5d': round(float(signal_quality_5d.get('stability_gap') or 0.0), 6) if signal_quality_5d.get('stability_gap') is not None else None,
+        **_metric_fields(nav, performance, account, order_summary, signal_quality_5d, default_capital),
         'blockers': overview.get('blockers') or [],
         'risk_flags': overview.get('risk_flags') or [],
         'decision': decision,

@@ -6,7 +6,7 @@ from typing import Any, Optional
 from strategy_factory.api.constants import LLM_FAN_OUT_COUNT, PIPELINE_MODE
 from strategy_factory.api.semantic_contract import normalize_research_task_contract
 
-from .strategy_generation.conversion import CandidateConversion
+from .strategy_generation.conversion import candidate_to_spec
 from .strategy_generation.generation import GenerationRun
 from .strategy_generation.reasons import (
     StagedPipelineReason as StagedPipelineReason,
@@ -15,14 +15,21 @@ from .strategy_generation.reasons import (
 )
 from .strategy_generation.replay import ExperimentReplay
 from .strategy_generation.requests import build_stage_request_report
-from .strategy_generation.snapshot import (
-    _normalize_snapshot_pipeline_candidate as _normalize_snapshot_pipeline_candidate,
-)
+from .strategy_generation.snapshot import _normalize_snapshot_pipeline_candidate
 from .strategy_pipeline import get_strategy_pipeline
 from .strategy_spec import StrategySpec
 
 
-class _LLMProxyStrategyGeneratorGenerateMixin(ExperimentReplay, CandidateConversion):
+class _LLMProxyStrategyGeneratorGenerateMixin(ExperimentReplay):
+    @classmethod
+    def _pipeline_candidate_to_spec(
+        cls, candidate: dict[str, Any], provenance: dict[str, Any],
+    ) -> Optional[StrategySpec]:
+        return candidate_to_spec(
+            candidate, provenance, normalize_candidate=_normalize_snapshot_pipeline_candidate,
+            normalize_codes=cls._normalize_code_list,
+        )
+
     async def _generate_via_pipeline(
         self,
         db,
