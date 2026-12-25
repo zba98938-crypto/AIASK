@@ -1,6 +1,6 @@
 [project]
 name = "aiask-agent-reference"
-version = "1.0.0"
+version = "1.0.1"
 description = "Minimal host adapter reference implementation for AIASK."
 requires-python = ">=3.12,<3.14"
 dependencies = ["aiask-quant-core", "strategy-factory", "aiask-skills"]

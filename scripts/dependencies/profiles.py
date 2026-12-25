@@ -58,6 +58,30 @@ def _render(lines) -> str:
     return HEADER + "".join(f"{line}\n" for line in lines)
 
 
+# The HTTP and MCP protocol versions are independent of wheel releases.
+VERSION_EXPORTS = {
+    "akshare-mcp": ("akshare_mcp", "__version__"),
+    "finance-mcp-servers": ("aiask_finance_mcp", "__version__"),
+    "aiask-skills": ("aiask_skills", "VERSION"),
+}
+
+
+def _check_version(directory: Path, expected: str) -> None:
+    exported = VERSION_EXPORTS.get(directory.name)
+    if exported is None:
+        return
+    module, attribute = exported
+    init = directory / "src" / module / "__init__.py"
+    versions = [
+        ast.literal_eval(node.value)
+        for node in ast.parse(init.read_bytes(), filename=str(init)).body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == attribute for target in node.targets)
+    ]
+    if versions != [expected]:
+        raise ValueError(f"package version mismatch in {init}")
+
+
 def profiles(root: Path) -> dict[Path, str]:
     config = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     order = [Path(p) for p in config["tool"]["hermes-aiask"]["package_order"]]
@@ -103,12 +127,7 @@ def profiles(root: Path) -> dict[Path, str]:
         tests.update(extras.get("test", extras.get("dev", [])))
         if directory.name == "akshare-mcp":
             exports[directory / "requirements.txt"] = _render(direct)
-            init = root / directory / "src/akshare_mcp/__init__.py"
-            versions = [ast.literal_eval(node.value) for node in ast.parse(init.read_bytes()).body
-                        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__version__"
-                                                               for t in node.targets)]
-            if versions != [project["version"]]:
-                raise ValueError(f"package version mismatch in {init}")
+        _check_version(root / directory, project["version"])
 
     for path, entries in zip(INPUTS, (external, build, tests), strict=True):
         exports[path] = _render(sorted(entries, key=str.casefold))

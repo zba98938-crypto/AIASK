@@ -108,11 +108,26 @@ def test_historical_locks_match_their_archived_checksums():
 def _copy_manifests(tmp_path):
     for pattern in ["pyproject.toml", "packages/*/pyproject.toml", "requirements/*.in", "requirements/*.txt",
                     "requirements/constraints/*.txt", "packages/akshare-mcp/requirements.txt",
-                    "packages/akshare-mcp/src/akshare_mcp/__init__.py"]:
+                    "packages/*/src/*/__init__.py"]:
         for source in ROOT.glob(pattern):
             dest = tmp_path / source.relative_to(ROOT)
             dest.parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(source, dest)
+
+
+@pytest.mark.parametrize(("package", "module", "attr"), [
+    ("akshare-mcp", "akshare_mcp", "__version__"),
+    ("finance-mcp-servers", "aiask_finance_mcp", "__version__"),
+    ("aiask-skills", "aiask_skills", "VERSION"),
+])
+def test_declared_distribution_versions_match_runtime_exports(tmp_path, package, module, attr):
+    _copy_manifests(tmp_path)
+    check = runpy.run_path(str(TOOL))["check"]
+    check(tmp_path)
+    init = tmp_path / "packages" / package / "src" / module / "__init__.py"
+    init.write_text(f'{attr} = "0.0.0"\n')
+    with pytest.raises(ValueError, match="package version mismatch"):
+        check(tmp_path)
 
 
 @pytest.mark.parametrize("upgrade", [False, True])
