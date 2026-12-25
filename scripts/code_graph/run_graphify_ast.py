@@ -75,8 +75,11 @@ class _PythonGraph(ast.NodeVisitor):
             "id": node_id, "label": node.name if is_class else f"{node.name}()", "file_type": "code",
             "source_file": self.source, "source_location": f"L{node.lineno}",
         })
-        if len(self.scopes) == 1 and not is_class:
-            self.nodes[-1]["callable"] = name
+        self.aliases[-1].pop(node.name, None)
+        if len(self.scopes) == 1:
+            self.reexports.pop(name, None)
+            if not is_class:
+                self.nodes[-1]["callable"] = name
         # Each definition gets its own edge even for overloads and property setters.
         self.symbols[node_id] = node_id
         self._edge([node_id], "defines", node.lineno)

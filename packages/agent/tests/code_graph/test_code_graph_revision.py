@@ -290,3 +290,13 @@ def test_helper_cannot_replace_a_published_corpus_or_drop_scratch_files(repo):
     saved.write_text("keep")
     assert child(repo, tool, *args, str(scratch), "--clean").returncode != 0
     assert saved.read_text() == "keep"
+
+
+def test_local_definition_supersedes_an_earlier_reexport(repo):
+    cli = repo / "packages/agent/src/aiask_agent/cli.py"
+    cli.write_text("from other import add as main\ndef main(): return 3\n")
+    git(repo, "commit", "-qam", "local definition after import")
+    result = build(repo)
+    assert result.returncode == 0, result.stderr
+    affected = query(repo, action="affected", node="aiask_agent.cli.main:2", depth=1)
+    assert "aiask" in {row["node"]["label"] for row in affected["data"]["nodes"]}
