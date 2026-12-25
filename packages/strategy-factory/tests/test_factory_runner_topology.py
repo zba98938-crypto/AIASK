@@ -80,23 +80,20 @@ def test_supervisor_log_dir_keeps_existing_legacy_history(tmp_path, monkeypatch)
     assert Path(supervisor.parse_args([]).log_dir) == legacy
 
 
-@pytest.mark.parametrize("legacy", [False, True])
-def test_strategy_dry_run_reads_only_temporary_universe(tmp_path, legacy):
+@pytest.mark.parametrize(("limit", "expected_count"), [(1, 1), (5000, 2)])
+def test_strategy_dry_run_reads_only_temporary_universe(tmp_path, limit, expected_count):
     with sqlite3.connect(tmp_path / "test.sqlite3") as db:
         db.execute("CREATE TABLE stocks(stock_code TEXT)")
         db.executemany("INSERT INTO stocks VALUES (?)", [("600519",), ("000001",)])
-    command = ["-m", "strategy_factory.cli.run_strategy_factory"] if legacy else [
-        "-m", "strategy_factory.cli.run_strategy_factory"
-    ]
     result = _launch(
-        tmp_path, *command, "--once", "--dry-run", "--json", "--dispatch-default-universe",
-        "--dispatch-default-universe-limit", "1",
+        tmp_path, "-m", "strategy_factory.cli.run_strategy_factory", "--once", "--dry-run",
+        "--json", "--dispatch-default-universe", "--dispatch-default-universe-limit", str(limit),
     )
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
     assert payload["status"] == "dry_run"
     assert Path(payload["db_path"]) == (tmp_path / "test.sqlite3").resolve()
-    assert payload["target_code_count"] == 1
+    assert payload["target_code_count"] == expected_count
     assert payload["live_trading_enabled"] == payload["broker_allow_write"] == "0"
 
 
