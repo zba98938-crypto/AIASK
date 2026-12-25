@@ -30,7 +30,9 @@ make check PY="$PY"
 [source structure](docs/development/structure-checks.md). From a clean checkout,
 `make code-graph PY="$PY"` builds the [offline graph](docs/development/code-graph.md)
 for the current commit. For test work, use the root or package
-test configuration with the project's isolation hooks. A focused example is
+test configuration with the project's isolation hooks. See the
+[release checks and rollback guide](docs/development/refactor-acceptance.md)
+for isolated verification. A focused example is
 `"$PY" -B -m pytest -p no:cacheprovider -q packages/strategy-factory/tests/test_factory_runner_topology.py`.
 The root suite is selected by [pytest.ini](pytest.ini). Run `make test-root` for
 root collection, both import orders and full regression. Use `make test` for the

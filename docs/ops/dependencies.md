@@ -50,6 +50,8 @@ test "$("$PY" -B scripts/dependencies/profiles.py target)" = "$C"
 
 ## 维护与复核
 
+分发版升级时，AKShare、金融 MCP 服务和技能包的版本常量必须与各自的发行版本一致。依赖检查直接解析声明，无需加载这些服务。HTTP 接口版本、MCP 传输协议和各技能的协议版本单独维护。复核安装结果见[离线验收](../development/refactor-acceptance.md)。
+
 维护命令需要 `packaging`，已包含在构建配置中。默认检查和导出均可离线运行。只有显式执行 `resolve` 才调用 `uv pip compile`。该步骤按平台分别访问软件包索引，某些源码包可能调用构建后端。解析使用项目内的临时目录和缓存，禁用 Python 自动下载。
 
 ```bash

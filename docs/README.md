@@ -10,6 +10,7 @@
 | 查八包依赖、入口和工厂职责 | [包、宿主与运行边界](architecture/runtime.md) · [金融软件服务](../packages/finance-mcp-servers/README.md) |
 | 选解释器、安装包或复核版本 | [依赖清单、构建与测试配置](ops/dependencies.md) |
 | 查测试目录、运行离线场景或验收 wheel | [测试与安装验收索引](../scripts/testing/README.md) |
+| 复核七阶段改动或按批次回退 | [版本、离线验收与回退](development/refactor-acceptance.md) |
 | 确认数据、临时目录和缓存位置 | [项目内存储](ops/project-local-state.md) |
 | 理解结构检查和静态依赖 | [结构规则](development/structure-checks.md) · [当前提交代码图](development/code-graph.md) |
 | 查读写范围、联网和进程生命周期 | [运维脚本清单与离线覆盖检查](ops/scripts.md) |
