@@ -14,7 +14,7 @@ class CandidateFields:
         try:
             return float(value or 0.0)
         except (TypeError, ValueError) as exc:
-            logger.warning("Cannot parse numeric spawner input, using zero: %s", exc)
+            logger.warning("Cannot parse numeric spawner input, using zero (%s): %s", type(exc).__name__, exc)
             return 0.0
 
     @staticmethod

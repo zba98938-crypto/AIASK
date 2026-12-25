@@ -71,7 +71,7 @@ class ScreeningEvidence(ValidationMetrics):
         try:
             return len(json.dumps(value or {}, ensure_ascii=False, default=str).encode("utf-8"))
         except Exception as exc:
-            logger.warning("Cannot determine serialized backtest report size: %s", exc)
+            logger.warning("Cannot determine serialized backtest report size (%s): %s", type(exc).__name__, exc)
             return 0
 
     @classmethod

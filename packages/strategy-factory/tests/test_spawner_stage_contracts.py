@@ -162,3 +162,18 @@ def test_spawner_event_source_caps_preserve_order_and_uncapped_factor_pool(monke
     assert raw == {"fear_greed": 4, "factor_pool": 2}
     assert caps["fear_greed"] == 1 and caps["factor_pool"] is None
     assert weights["factor_pool"] == 0.0
+
+
+def test_input_fallback_reports_exception_class_and_runtime_location(caplog):
+    from strategy_factory.domain.spawning.candidates import CandidateFields
+
+    class InvalidNumber:
+        def __float__(self):
+            raise ValueError()
+
+    assert CandidateFields._safe_float(InvalidNumber()) == 0.0
+    record = caplog.records[-1]
+    assert "ValueError" in record.getMessage()
+    assert "packages/" not in record.getMessage()
+    assert record.name == "strategy_factory.domain.spawning.candidates"
+    assert record.filename == "candidates.py" and record.lineno > 0

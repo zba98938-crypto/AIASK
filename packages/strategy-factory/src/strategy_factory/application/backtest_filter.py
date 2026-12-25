@@ -229,7 +229,7 @@ class BacktestFilter(LayerAnalysis, ScreeningEvidence, ScreeningDecisions, Pertu
                 ),
             )
         except Exception as exc:
-            logger.warning("Cannot resolve submission trade floor, retaining default: %s", exc)
+            logger.warning("Cannot resolve submission trade floor, retaining default (%s): %s", type(exc).__name__, exc)
         return max(0.0, trade_floor)
 
     @classmethod
