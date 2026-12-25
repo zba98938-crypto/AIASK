@@ -35,6 +35,7 @@ from ..contracts.candidate_contract import (
     build_tested_object_hash,
 )
 from .screening.evidence import ScreeningEvidence
+from .screening.execution import CodeExecution, collect_code_runs
 from .screening.decisions import ScreeningDecisions
 from .screening.metrics import _optional_finite_float as _optional_finite_float
 from .backtest_portfolio import PortfolioMetrics
@@ -64,6 +65,14 @@ logger = logging.getLogger(__name__)
 
 def _compat_setting(name: str, default: Any) -> Any:
     return default
+
+
+def _code_timeout() -> float:
+    return float(_compat_setting("BACKTEST_CODE_TIMEOUT_SEC", BACKTEST_CODE_TIMEOUT_SEC) or BACKTEST_CODE_TIMEOUT_SEC)
+
+
+def _code_concurrency() -> int:
+    return int(_compat_setting("BACKTEST_CODE_CONCURRENCY", BACKTEST_CODE_CONCURRENCY) or BACKTEST_CODE_CONCURRENCY)
 
 
 def _get_strategy_factory_package():
@@ -164,7 +173,7 @@ class BacktestFilter(PortfolioMetrics, EventWindowMetrics, ScreeningEvidence, Sc
         避免下游每次重试都重新打 DB。
         """
         representative_stocks = list(_compat_setting("REPRESENTATIVE_STOCKS", REPRESENTATIVE_STOCKS))
-        code_concurrency = int(_compat_setting("BACKTEST_CODE_CONCURRENCY", BACKTEST_CODE_CONCURRENCY) or BACKTEST_CODE_CONCURRENCY)
+        code_concurrency = _code_concurrency()
         codes = list(dict.fromkeys(codes or representative_stocks))
         sem = asyncio.Semaphore(code_concurrency)
 
@@ -784,10 +793,6 @@ class BacktestFilter(PortfolioMetrics, EventWindowMetrics, ScreeningEvidence, Sc
         factory_pkg = _get_strategy_factory_package()
         strategy_type = str(candidate.get("strategy_type") or "unknown")
         thresholds = self._get_thresholds(strategy_type, candidate)
-        results: List[dict] = []
-        successful_codes: List[str] = []
-        skipped_codes: List[dict] = []
-        failed_codes: List[dict] = []
         evaluated_codes, target_codes, representative_codes, code_source, validation_focus = self._resolve_backtest_plan(candidate)
         contract_snapshot = build_portfolio_candidate_contract(candidate)
         contract_hash = build_candidate_contract_hash(contract=contract_snapshot)
@@ -806,141 +811,25 @@ class BacktestFilter(PortfolioMetrics, EventWindowMetrics, ScreeningEvidence, Sc
             target_codes=target_codes,
         )
         target_set = set(target_codes)
-        layer_results: Dict[str, List[dict]] = {"target": [], "representative": []}
-        layer_successful_codes: Dict[str, List[str]] = {"target": [], "representative": []}
         candidate_started_at = time.perf_counter()
-
-        async def _run_one_code(code: str) -> dict:
-            layer = "target" if code in target_set else "representative"
-            started_at = time.perf_counter()
-            cache_hit = False
-            try:
-                klines = self._kline_cache.get(code)
-                if klines is not None:
-                    cache_hit = True
-                else:
-                    klines = await db.get_klines(code, limit=500)
-                    self._kline_cache[code] = klines or []
-                if not klines or len(klines) < 100:
-                    error = self._kline_cache_errors.get(code)
-                    return {
-                        "code": code,
-                        "layer": layer,
-                        "status": "skipped",
-                        "reason": error if error else "insufficient_klines",
-                        "available": len(klines or []),
-                        "cache_hit": cache_hit,
-                        "run_ms": round((time.perf_counter() - started_at) * 1000, 2),
-                    }
-                try:
-                    # PR-S1: 单只股票回测超时保护，命中后该 code 计入 failed，释放并发槽
-                    _backtest_timeout = float(
-                        _compat_setting(
-                            "BACKTEST_CODE_TIMEOUT_SEC",
-                            BACKTEST_CODE_TIMEOUT_SEC,
-                        )
-                        or BACKTEST_CODE_TIMEOUT_SEC
-                    )
-                    resolved_strategy_params = _ensure_strategy_params(
-                        candidate["strategy_type"], candidate["params"],
-                        research_task=candidate.get("research_task"),
-                    )
-                    result = await asyncio.wait_for(
-                        factory_pkg.asyncio.to_thread(
-                            engine.run_backtest,
-                            code,
-                            klines,
-                            candidate["strategy_type"],
-                            {
-                                **resolved_strategy_params,
-                                **assumptions_kwargs,
-                            },
-                            True,
-                        ),
-                        timeout=_backtest_timeout,
-                    )
-                except asyncio.TimeoutError:
-                    logger.warning(
-                        "BacktestFilter code backtest timed out strategy_type=%s code=%s timeout=%.1fs",
-                        candidate.get("strategy_type"),
-                        code,
-                        _backtest_timeout,
-                    )
-                    return {
-                        "code": code,
-                        "layer": layer,
-                        "status": "failed",
-                        "reason": "timeout",
-                        "timeout_sec": _backtest_timeout,
-                        "cache_hit": cache_hit,
-                        "run_ms": round((time.perf_counter() - started_at) * 1000, 2),
-                    }
-                if result.get("success"):
-                    return {
-                        "code": code,
-                        "layer": layer,
-                        "status": "success",
-                        "data": {**result["data"], "_resolved_strategy_params": resolved_strategy_params},
-                        "cache_hit": cache_hit,
-                        "run_ms": round((time.perf_counter() - started_at) * 1000, 2),
-                    }
-                return {
-                    "code": code,
-                    "layer": layer,
-                    "status": "failed",
-                    "reason": str(result.get("error") or "backtest_failed"),
-                    "cache_hit": cache_hit,
-                    "run_ms": round((time.perf_counter() - started_at) * 1000, 2),
-                }
-            except Exception as exc:
-                logger.warning(
-                    "BacktestFilter code backtest failed strategy_type=%s code=%s error=%s",
-                    candidate.get("strategy_type"),
-                    code,
-                    exc,
-                    exc_info=exc,
-                )
-                return {
-                    "code": code,
-                    "layer": layer,
-                    "status": "failed",
-                    "reason": str(exc) if str(exc).startswith("duplicate_trade_dates:") else f"exception:{type(exc).__name__}",
-                    "cache_hit": cache_hit,
-                    "run_ms": round((time.perf_counter() - started_at) * 1000, 2),
-                }
-
-        code_concurrency = int(_compat_setting("BACKTEST_CODE_CONCURRENCY", BACKTEST_CODE_CONCURRENCY) or BACKTEST_CODE_CONCURRENCY)
-        code_sem = asyncio.Semaphore(code_concurrency)
-
-        async def _run_guarded(code: str) -> dict:
-            async with code_sem:
-                return await _run_one_code(code)
-
-        code_results = await asyncio.gather(*[_run_guarded(code) for code in evaluated_codes])
-        code_run_ms_total = 0.0
-        kline_cache_hit_count = 0
-        for item in code_results:
-            code_run_ms_total += float(item.get("run_ms") or 0.0)
-            if item.get("cache_hit"):
-                kline_cache_hit_count += 1
-            layer = str(item.get("layer") or "representative")
-            code = str(item.get("code") or "")
-            if item.get("status") == "success":
-                result_data = dict(item.get("data") or {})
-                result_data = self._merge_trade_profile_metrics(result_data)
-                results.append(result_data)
-                layer_results[layer].append(result_data)
-                successful_codes.append(code)
-                layer_successful_codes[layer].append(code)
-            elif item.get("status") == "skipped":
-                skipped_codes.append({
-                    "code": code,
-                    "reason": item.get("reason"),
-                    "available": item.get("available", 0),
-                    "layer": layer,
-                })
-            else:
-                failed_codes.append({"code": code, "reason": item.get("reason"), "layer": layer})
+        execution = CodeExecution(
+            factory_pkg=factory_pkg,
+            candidate=candidate,
+            db=db,
+            engine=engine,
+            target_set=target_set,
+            assumptions_kwargs=assumptions_kwargs,
+            kline_cache=self._kline_cache,
+            kline_cache_errors=self._kline_cache_errors,
+            resolve_params=_ensure_strategy_params,
+            timeout=_code_timeout,
+        )
+        code_results = await execution.run(evaluated_codes, _code_concurrency())
+        runs = collect_code_runs(code_results, self._merge_trade_profile_metrics)
+        results = runs.results
+        successful_codes = runs.successful_codes
+        layer_results = runs.layer_results
+        layer_successful_codes = runs.layer_successful_codes
 
         target_portfolio_metrics = await self._run_portfolio_engine_summary(
             candidate=candidate,
@@ -1080,12 +969,12 @@ class BacktestFilter(PortfolioMetrics, EventWindowMetrics, ScreeningEvidence, Sc
             "entry_exit_signature": str(candidate.get("entry_exit_signature") or "").strip() or None,
             "queue_wait_ms": 0.0,
             "backtest_run_ms": round((time.perf_counter() - candidate_started_at) * 1000, 2),
-            "code_run_ms_total": round(code_run_ms_total, 2),
+            "code_run_ms_total": round(runs.code_run_ms_total, 2),
             "code_run_count": len(code_results),
-            "avg_code_ms": round(code_run_ms_total / len(code_results), 2) if code_results else 0.0,
-            "kline_cache_hit_count": kline_cache_hit_count,
-            "skipped_codes": skipped_codes,
-            "failed_codes": failed_codes,
+            "avg_code_ms": round(runs.code_run_ms_total / len(code_results), 2) if code_results else 0.0,
+            "kline_cache_hit_count": runs.kline_cache_hit_count,
+            "skipped_codes": runs.skipped_codes,
+            "failed_codes": runs.failed_codes,
             "thresholds": thresholds,
             "constraint_check": dict(candidate.get("constraint_check") or {}),
             "event_window_config": event_window_config,

@@ -164,3 +164,35 @@ def test_backtest_filter_adaptive_hard_limits_override_strong_otherwise_passing_
     else:
         assert reason in result["reason"]
         assert result["failed_metric"]["field"] == "adaptive_score"
+
+
+@pytest.mark.asyncio
+async def test_backtest_filter_code_execution_cancellation_propagates_and_releases_cache_owner():
+    from strategy_factory.application.screening.execution import CodeExecution
+
+    db = SimpleNamespace(get_klines=AsyncMock(side_effect=asyncio.CancelledError("shutdown")))
+    cache = {}
+    execution = CodeExecution(
+        factory_pkg=object(), candidate=_candidate(), db=db, engine=object(), target_set={"600519"},
+        assumptions_kwargs={}, kline_cache=cache, kline_cache_errors={}, resolve_params=dict, timeout=lambda: 1.0,
+    )
+    with pytest.raises(asyncio.CancelledError, match="shutdown"):
+        await execution.run_one("600519")
+    assert cache == {}
+
+
+def test_backtest_filter_code_aggregation_preserves_layer_order_and_failure_diagnostics():
+    from strategy_factory.application.screening.execution import collect_code_runs
+
+    runs = collect_code_runs([
+        {"code": "a", "status": "success", "layer": "representative", "data": {"value": 1}, "run_ms": 1.5},
+        {"code": "b", "status": "failed", "layer": "target", "reason": "timeout", "cache_hit": True},
+        {"code": "c", "status": "success", "layer": "target", "data": {"value": 2}, "run_ms": 2.25},
+        {"code": "d", "status": "skipped", "reason": "insufficient_klines", "available": 9},
+    ], lambda item: {**item, "merged": True})
+    assert runs.successful_codes == ["a", "c"]
+    assert runs.layer_successful_codes == {"representative": ["a"], "target": ["c"]}
+    assert runs.layer_results["target"] == [{"value": 2, "merged": True}]
+    assert runs.failed_codes == [{"code": "b", "layer": "target", "reason": "timeout"}]
+    assert runs.skipped_codes[0]["available"] == 9
+    assert runs.code_run_ms_total == 3.75 and runs.kline_cache_hit_count == 1
