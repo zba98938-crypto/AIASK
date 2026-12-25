@@ -272,7 +272,7 @@ def test_stock_radar_pdf_parse_success_feeds_llm_and_persists_metadata(tmp_path,
                 }
             }
 
-    monkeypatch.setattr("akshare_mcp.services.strategy_llm_provider.get_strategy_llm_provider", lambda: FakeProvider())
+    monkeypatch.setattr("akshare_mcp.services.strategy_llm.get_strategy_llm_provider", lambda: FakeProvider())
     db = SQLiteAdapter(path=tmp_path / "stock_radar_pdf.sqlite3")
 
     async def _run() -> None:
@@ -433,7 +433,7 @@ def test_stock_radar_llm_failure_keeps_rule_fallback(monkeypatch) -> None:
         async def call_stage(self, **kwargs):
             raise RuntimeError("boom")
 
-    monkeypatch.setattr("akshare_mcp.services.strategy_llm_provider.get_strategy_llm_provider", lambda: FailingProvider())
+    monkeypatch.setattr("akshare_mcp.services.strategy_llm.get_strategy_llm_provider", lambda: FailingProvider())
     fallback = extract_radar_event(
         {
             "doc_uid": "cninfo:fail",

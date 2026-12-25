@@ -140,7 +140,7 @@ def build_strategy_factory_providers():
     from ..services.signal_tracker import get_signal_tracker
     from .signal_tracker import AKShareSignalTrackerProvider
     from ..services.strategy_dsl import compile_strategy_blueprint
-    from ..services.strategy_llm_provider import get_strategy_llm_provider
+    from ..services.strategy_llm import get_strategy_llm_provider
     from ..services.incubation import get_strategy_incubation_service
     from ..services.incubation_pipeline import get_strategy_incubation_pipeline_service
     from ..services.strategy_lifecycle_shared import build_closure_review

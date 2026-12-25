@@ -433,7 +433,7 @@ async def enhance_radar_event_with_llm(
         return extraction, {"status": "unavailable", "reason": "llm_disabled_by_network_policy"}
 
     try:
-        from ..strategy_llm_provider import StrategyLLMRequestError, get_strategy_llm_provider
+        from ..strategy_llm import StrategyLLMRequestError, get_strategy_llm_provider
     except Exception as exc:
         extraction = fallback.as_dict()
         extraction["llm_status"] = "unavailable"

@@ -3,10 +3,8 @@ from __future__ import annotations
 import os
 
 from akshare_mcp.env_loader import load_mcp_env
-from akshare_mcp.services._strategy_llm_provider_normalize import StrategyLLMConfig as NormalizeStrategyLLMConfig
-from akshare_mcp.services._strategy_llm_provider_prompt import StrategyLLMConfig as PromptStrategyLLMConfig
 from akshare_mcp.services.factor_llm_provider import FactorLLMConfig
-from akshare_mcp.services.strategy_llm_provider import StrategyLLMConfig
+from akshare_mcp.services.strategy_llm import StrategyLLMConfig
 
 
 def test_mcp_llm_env_file_overrides_process_env_without_overriding_non_llm(tmp_path, monkeypatch) -> None:
@@ -51,20 +49,28 @@ def test_mcp_llm_env_file_overrides_process_env_without_overriding_non_llm(tmp_p
     assert os.environ["AKSHARE_MCP_SQLITE_PATH"] == "process.sqlite3"
 
 
-def test_strategy_llm_config_variants_share_lenient_timeout_defaults(monkeypatch) -> None:
-    for key in (
-        "STRATEGY_LLM_RECENT_TIMEOUT_MINIMAL_STREAK",
-        "STRATEGY_LLM_RECENT_TIMEOUT_COOLDOWN_SEC",
-    ):
-        monkeypatch.delenv(key, raising=False)
+def test_strategy_llm_config_timeout_defaults_and_stage_fallbacks(monkeypatch) -> None:
+    for key in tuple(os.environ):
+        if key.startswith("STRATEGY_LLM_"):
+            monkeypatch.delenv(key)
+    defaults = StrategyLLMConfig.from_env()
+    assert defaults.recent_timeout_minimal_streak == 3
+    assert defaults.recent_timeout_cooldown_sec == 120.0
+    assert defaults.recent_connectivity_minimal_streak == defaults.recent_timeout_minimal_streak
+    assert defaults.recent_connectivity_cooldown_sec == defaults.recent_timeout_cooldown_sec
 
-    public_config = StrategyLLMConfig.from_env()
-    normalize_config = NormalizeStrategyLLMConfig.from_env()
-    prompt_config = PromptStrategyLLMConfig.from_env()
+    monkeypatch.setenv("STRATEGY_LLM_RETRY_BACKOFF_SEC", "3.5")
+    monkeypatch.setenv("STRATEGY_LLM_RECENT_TIMEOUT_COOLDOWN_SEC", "49")
+    monkeypatch.setenv("STRATEGY_LLM_INITIAL_COMPACT_LEVEL", "9")
+    monkeypatch.setenv("STRATEGY_LLM_REASONING_EFFORT", "  HIGH  ")
+    config = StrategyLLMConfig.from_env()
+    assert config.stage_retry_backoff_sec == 3.5
+    assert config.recent_connectivity_cooldown_sec == 49.0
+    assert config.initial_compact_level == 2
+    assert config.reasoning_effort == "high"
 
-    assert public_config.recent_timeout_minimal_streak == 3
-    assert public_config.recent_timeout_cooldown_sec == 120.0
-    assert normalize_config.recent_timeout_minimal_streak == 3
-    assert normalize_config.recent_timeout_cooldown_sec == 120.0
-    assert prompt_config.recent_timeout_minimal_streak == 3
-    assert prompt_config.recent_timeout_cooldown_sec == 120.0
+    monkeypatch.setenv("STRATEGY_LLM_STAGE_RETRY_BACKOFF_SEC", "0")
+    monkeypatch.setenv("STRATEGY_LLM_RECENT_CONNECTIVITY_COOLDOWN_SEC", "0")
+    explicit = StrategyLLMConfig.from_env()
+    assert explicit.stage_retry_backoff_sec == 0.0
+    assert explicit.recent_connectivity_cooldown_sec == 0.0

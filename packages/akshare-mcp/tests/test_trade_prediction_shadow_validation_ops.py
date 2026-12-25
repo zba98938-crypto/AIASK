@@ -244,7 +244,8 @@ def test_offline_regression_executes_only_existing_project_tests():
                 assert (job.cwd / target).is_file(), target
                 tests.add(target)
     assert "packages/strategy-factory/tests/test_strategy_trade_prediction_p0.py" in tests
-    assert len(tests) == 9
+    assert "packages/akshare-mcp/tests/test_strategy_llm_contracts.py" in tests
+    assert len(tests) == 10
 
 
 @pytest.mark.parametrize("keep_going", (False, True))

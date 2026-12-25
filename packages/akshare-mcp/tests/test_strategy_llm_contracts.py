@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from akshare_mcp.services.factor_llm_provider import FactorLLMProvider
-from akshare_mcp.services.strategy_llm_provider import (
+from akshare_mcp.services.strategy_llm import (
     StrategyLLMConfig,
     StrategyLLMProvider,
     StrategyLLMRequestError,

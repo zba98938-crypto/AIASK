@@ -17,7 +17,7 @@ class _BadJsonProvider:
         return True
 
     async def call_stage(self, **kwargs):
-        from akshare_mcp.services.strategy_llm_provider import StrategyLLMRequestError
+        from akshare_mcp.services.strategy_llm import StrategyLLMRequestError
 
         raise StrategyLLMRequestError(
             "call_stage(market_confirmation) failed after repair",

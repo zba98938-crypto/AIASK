@@ -12,7 +12,7 @@ from ._strategy_generators_external import _LLMProxyStrategyGeneratorExternalMix
 from ._strategy_generators_generate import _LLMProxyStrategyGeneratorGenerateMixin
 from ._strategy_generators_specs import _LLMProxyStrategyGeneratorSpecsMixin
 from .llm_alpha import LLMAlphaMiner
-from .strategy_llm_provider import get_strategy_llm_provider
+from .strategy_llm import get_strategy_llm_provider
 from .strategy_spec import StrategySpec
 from .strategy_templates import rule_template, semantic_contract
 

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import httpx
 
-from akshare_mcp.services.strategy_llm_provider import (
+from akshare_mcp.services.strategy_llm import (
     StrategyLLMConfig,
     StrategyLLMProvider,
     StrategyLLMRequestError,

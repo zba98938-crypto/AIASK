@@ -15,7 +15,7 @@ from strategy_factory.api.semantic_contract import normalize_research_task_contr
 
 from ..env_loader import load_mcp_env
 from .data_pipeline import normalize_klines
-from .strategy_llm_provider import StrategyLLMProvider
+from .strategy_llm import StrategyLLMProvider
 from .strategy_spec import DEFAULT_CODES, StrategySpec
 
 logger = logging.getLogger(__name__)

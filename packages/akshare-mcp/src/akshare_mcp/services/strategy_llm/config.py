@@ -1,26 +1,10 @@
-"""外部 AI 策略生成 provider。"""
-
+"""Strategy LLM settings. Only the STRATEGY_LLM_ namespace is loaded here."""
 from __future__ import annotations
 
-import asyncio
-import json
 import os
-import re
-import time
 from dataclasses import dataclass
-from typing import Any, Optional
 
-import httpx
-import pandas as pd
-from strategy_factory.api.semantic_contract import apply_target_symbol_policy, normalize_research_task_contract
-
-from ..env_loader import load_mcp_env
-
-
-class StrategyLLMRequestError(RuntimeError):
-    def __init__(self, message: str, *, metrics: Optional[dict[str, Any]] = None):
-        super().__init__(message)
-        self.metrics = dict(metrics or {})
+from ...env_loader import load_mcp_env
 
 
 @dataclass
@@ -129,64 +113,3 @@ class StrategyLLMConfig:
             strict=str(os.getenv("STRATEGY_LLM_STRICT_MODE", "")).strip().lower() in {"1", "true", "yes", "on"},
             reasoning_effort=str(os.getenv("STRATEGY_LLM_REASONING_EFFORT", "") or "").strip().lower(),
         )
-
-from ._strategy_llm_provider_normalize import _StrategyLLMProviderNormalizeMixin
-from ._strategy_llm_provider_prompt import _StrategyLLMProviderPromptMixin
-from ._strategy_llm_provider_runtime import _StrategyLLMProviderRuntimeMixin
-import logging
-
-logger = logging.getLogger(__name__)
-
-
-class StrategyLLMProvider(_StrategyLLMProviderNormalizeMixin, _StrategyLLMProviderPromptMixin, _StrategyLLMProviderRuntimeMixin):
-        def __init__(self, config: Optional[StrategyLLMConfig] = None):
-            self.config = config or StrategyLLMConfig.from_env()
-            self._recent_timeout_streak = 0
-            self._recent_timeout_cooldown_until = 0.0
-            self._recent_connectivity_streak = 0
-            self._recent_connectivity_cooldown_until = 0.0
-            self._recent_overload_streak = 0
-            self._recent_overload_cooldown_until = 0.0
-            self._last_failure_type: Optional[str] = None
-            self._last_failure_status_code: Optional[int] = None
-            self._compatibility_cooldown_until = 0.0
-            self._last_compatibility_failure_metrics: dict[str, Any] = {}
-            self._client: httpx.AsyncClient | Any | None = None
-            self._request_semaphore = asyncio.Semaphore(max(1, int(self.config.max_concurrency or 1)))
-            self._runtime_loop_id: Optional[int] = None
-
-        async def close(self) -> None:
-            """关闭共享 HTTP 连接池。"""
-            client = self._client
-            self._client = None
-            try:
-                if client is not None:
-                    await client.aclose()
-            except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/strategy_llm_provider.py:160: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-                pass
-            self._runtime_loop_id = None
-
-        def is_enabled(self) -> bool:
-            return bool(self.config.enabled and self.config.base_url and self.config.api_key and self.config.model)
-
-
-
-
-_strategy_llm_provider: Optional[StrategyLLMProvider] = None
-
-
-def get_strategy_llm_provider() -> StrategyLLMProvider:
-    global _strategy_llm_provider
-    if _strategy_llm_provider is None:
-        _strategy_llm_provider = StrategyLLMProvider()
-    return _strategy_llm_provider
-
-
-async def close_strategy_llm_provider() -> None:
-    global _strategy_llm_provider
-    provider = _strategy_llm_provider
-    _strategy_llm_provider = None
-    if provider is None:
-        return
-    await provider.close()

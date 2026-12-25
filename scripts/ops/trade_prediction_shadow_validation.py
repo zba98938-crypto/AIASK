@@ -101,6 +101,7 @@ def regression_commands(py: str = sys.executable) -> list[CommandSpec]:
                 py,
                 "-m",
                 "pytest",
+                "packages/akshare-mcp/tests/test_strategy_llm_contracts.py",
                 "packages/akshare-mcp/tests/test_trade_prediction_verifier_p1_p2.py",
                 "packages/akshare-mcp/tests/test_hit_rate_reporter_matrix_p3_1.py",
                 "-q",

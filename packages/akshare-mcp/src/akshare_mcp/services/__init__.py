@@ -157,7 +157,7 @@ except Exception as exc:
     collect_external_factor_research = _unavailable("collect_external_factor_research", exc)
     ingest_external_factor_research = _unavailable("ingest_external_factor_research", exc)
 try:
-    from .strategy_llm_provider import close_strategy_llm_provider
+    from .strategy_llm import close_strategy_llm_provider
 except Exception:
     close_strategy_llm_provider = _noop_close
 

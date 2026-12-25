@@ -6,8 +6,8 @@ Current services include staged strategy generation, strategy specs, runtime con
 
 Important files:
 
-- `services/_strategy_llm_provider_runtime.py`
-- `services/_strategy_llm_provider_normalize.py`
+- `services/strategy_llm/runtime.py`
+- `services/strategy_llm/normalization.py`
 - `services/_strategy_generators_*`
 - `services/strategy_spec/`
 - `services/strategy_stages.py`

@@ -21,7 +21,7 @@ import logging
 import pytest
 
 from akshare_mcp.services.strategy_generators import LLMProxyStrategyGenerator
-from akshare_mcp.services.strategy_llm_provider import StrategyLLMRequestError
+from akshare_mcp.services.strategy_llm import StrategyLLMRequestError
 
 
 class _RaisingExternalProvider:
