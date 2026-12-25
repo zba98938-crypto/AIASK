@@ -46,7 +46,9 @@
 | [预算反馈](../../packages/strategy-factory/src/strategy_factory/application/_budget_feedback.py) | [budget](../../packages/strategy-factory/src/strategy_factory/application/budget/) 处理输入、作用范围、评分、控制与解析；显式池、事件和标的池沿用原优先级。 |
 | [生命周期报告](../../packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/reporting.py) | 指标、质量面板、近轮诊断、孵化阻塞和轮次契约分别计算；报告保留原字段和缺失值语义。 |
 | [孵化](../../packages/akshare-mcp/src/akshare_mcp/services/incubation/__init__.py) | 服务协调账户绑定、信号、下单、强平和回放。orders 按日隔离订单状态，policy 判断冷却与退出条件，settlement 使用调用方账本，metrics 区分历史净值和当日估值。 |
-| [Agent HTTP](../../packages/agent/src/aiask_agent/app/composition.py) 与 [备用服务](../../packages/agent/src/aiask_agent/fallback_server.py) | 两者使用同一资源装配入口。备用服务按请求绑定运行时，响应、请求策略、目录及历史查询分别维护，写操作仍走原鉴权与审计。 |
+| [Agent 工具目录](../../packages/agent/src/aiask_agent/tools/catalog.py) 与 [工具注册](../../packages/agent/src/aiask_agent/tool_registry.py) | 金融与通用目录分别维护。注册器按策略和可用能力绑定工具。执行、会话、作业与外部工具处理在 [tools](../../packages/agent/src/aiask_agent/tools/) 下。 |
+| [已确认动作](../../packages/agent/src/aiask_agent/adapters/confirmed_actions.py) | 先检查目标和参数，再交给[对应执行器](../../packages/agent/src/aiask_agent/adapters/actions/)。共用[工具绑定器](../../packages/agent/src/aiask_agent/adapters/registered_tools.py)将本次调用绑定到正确的 MCP 工具。保留审批、预演、限额和脱敏。 |
+| [Agent HTTP](../../packages/agent/src/aiask_agent/app/composition.py) 与 [备用服务](../../packages/agent/src/aiask_agent/fallback_server.py) | 两者使用同一资源装配入口。备用服务按请求绑定运行时，响应、请求策略、目录及历史查询分别维护，写操作仍走原鉴权与审计。金融管理路由为查询和意图创建传入带请求上下文的审计调用器。 |
 
 **研究复现**　策略工厂和量化核心的源码路径及内容参与样本外执行标识。即使固定样本的计算结果相同，旧登记也不能改用新标识重放。保留原版本环境和源码；新研究按新版本登记。没有历史运行数据时不能据此恢复旧观察期或证明策略收益。
 
