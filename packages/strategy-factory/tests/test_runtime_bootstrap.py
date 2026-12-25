@@ -131,3 +131,15 @@ def test_module_entrypoints_have_an_importable_main(entry):
     canonical = import_module(f"strategy_factory.cli.{entry}")
     assert callable(canonical.main)
     assert Path(canonical.__file__).is_relative_to(ROOT / "packages/strategy-factory/src")
+
+
+def test_cli_logs_receive_live_location_fields(monkeypatch):
+    import logging
+    from strategy_factory.cli import _bootstrap
+
+    settings = {}
+    monkeypatch.setattr(logging, "basicConfig", lambda **kw: settings.update(kw))
+    _bootstrap.configure_logging()
+    record = logging.LogRecord("sample.worker", logging.WARNING, "/path/worker.py", 17, "invalid %s", ("input",), None)
+    rendered = logging.Formatter(settings["format"]).format(record)
+    assert "sample.worker" in rendered and "worker.py:17" in rendered and "invalid input" in rendered
