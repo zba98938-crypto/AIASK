@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
 from typing import Optional
 
@@ -313,7 +314,7 @@ async def list_settleable_orders(
                     if str(raw_signal_date)[:10] > str(signal_date):
                         continue
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/services/incubation.py:1173: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     continue
             if str(item.get('status') or 'pending') not in {'pending', 'submitted'}:
                 continue
@@ -350,47 +351,21 @@ async def carried_pending_keys(
     }
 
 
-async def settle_orders(
-    service,
-    db,
-    strategy: dict,
-    signal_date: Optional[date],
-    *,
-    safe_float,
-    default_capital: float,
-    as_day,
-    pending_market_data: str,
-    execution_window_missed: str,
-    max_execution_lag_sessions,
-    record_trade_audit_fill,
-    new_uuid,
-) -> dict:
-    session_source = 'caller'
-    if signal_date is None:
-        from aiask_quant_core.market_session import resolve_session_date
+@dataclass
+class _FillResult:
+    cash: float
+    filled: list[dict]
+    rejected: list[dict | None]
+    expired: list[dict | None]
+    deferred: list[dict]
 
-        session = await resolve_session_date(db)
-        signal_date, session_source = session['date'], session['source']
-    settle_date = as_day(signal_date)
-    if settle_date is None:
-        raise ValueError(f"settle_orders needs a settlement date, got {signal_date!r}")
-    signal_date = settle_date
-    ensure = await service.ensure_account(db, strategy)
-    account = ensure['account']
-    account_id = account['id']
-    executable = await service._list_settleable_orders(
-        db,
-        strategy_id=strategy['id'],
-        account_id=account_id,
-        signal_date=settle_date,
-    )
-    positions = {str(item.get('stock_code') or ''): dict(item) for item in await service._list_positions(db, account_id)}
-    cash = safe_float(
-        account.get('current_capital')
-        if account.get('current_capital') is not None
-        else account.get('initial_capital'),
-        default_capital,
-    )
+
+async def _apply_orders(
+    service, db, strategy, account_id, settle_date, executable, positions, cash, *,
+    safe_float, as_day, pending_market_data, execution_window_missed, max_execution_lag_sessions,
+    record_trade_audit_fill, new_uuid,
+) -> _FillResult:
+    """Write each position, trade, fill acknowledgement and audit in the original transaction order."""
     filled = []
     rejected = []
     expired = []
@@ -503,7 +478,10 @@ async def settle_orders(
         })
         await record_trade_audit_fill(db, updated_order or order, trade)
         filled.append({'order': updated_order, 'trade': trade})
+    return _FillResult(cash, filled, rejected, expired, deferred)
 
+
+async def _mark_holdings(service, db, account_id, settle_date, positions):
     market_value = 0.0
     marks: dict[str, dict] = {}
     stale_mark_codes: list[str] = []
@@ -534,7 +512,18 @@ async def settle_orders(
             'market_value': round(latest_price * qty, 4),
             'profit_rate': round(((latest_price - avg_cost) / avg_cost), 6) if avg_cost > 0 else 0.0,
         })
+    return market_value, marks, stale_mark_codes, unmarked_codes
 
+
+async def _record_settlement(
+    service, db, strategy, account, settle_date, positions, result: _FillResult, session_source: str,
+) -> dict:
+    account_id = account['id']
+    cash = result.cash
+    filled, rejected, expired, deferred = result.filled, result.rejected, result.expired, result.deferred
+    market_value, marks, stale_mark_codes, unmarked_codes = await _mark_holdings(
+        service, db, account_id, settle_date, positions
+    )
     deferred_counts: dict[str, int] = {}
     deferred_detail_counts: dict[str, int] = {}
     for item in deferred:
@@ -607,3 +596,52 @@ async def settle_orders(
         'cash': nav_result['snapshot']['cash'] if nav_result['snapshot'] else round(cash, 4),
         'market_value': nav_result['snapshot']['market_value'] if nav_result['snapshot'] else None,
     }
+
+
+async def settle_orders(
+    service,
+    db,
+    strategy: dict,
+    signal_date: Optional[date],
+    *,
+    safe_float,
+    default_capital: float,
+    as_day,
+    pending_market_data: str,
+    execution_window_missed: str,
+    max_execution_lag_sessions,
+    record_trade_audit_fill,
+    new_uuid,
+) -> dict:
+    session_source = 'caller'
+    if signal_date is None:
+        from aiask_quant_core.market_session import resolve_session_date
+
+        session = await resolve_session_date(db)
+        signal_date, session_source = session['date'], session['source']
+    settle_date = as_day(signal_date)
+    if settle_date is None:
+        raise ValueError(f"settle_orders needs a settlement date, got {signal_date!r}")
+    ensure = await service.ensure_account(db, strategy)
+    account = ensure['account']
+    account_id = account['id']
+    executable = await service._list_settleable_orders(
+        db,
+        strategy_id=strategy['id'],
+        account_id=account_id,
+        signal_date=settle_date,
+    )
+    positions = {str(item.get('stock_code') or ''): dict(item) for item in await service._list_positions(db, account_id)}
+    cash = safe_float(
+        account.get('current_capital')
+        if account.get('current_capital') is not None
+        else account.get('initial_capital'),
+        default_capital,
+    )
+    result = await _apply_orders(
+        service, db, strategy, account_id, settle_date, executable, positions, cash,
+        safe_float=safe_float, as_day=as_day, pending_market_data=pending_market_data,
+        execution_window_missed=execution_window_missed, max_execution_lag_sessions=max_execution_lag_sessions,
+        record_trade_audit_fill=record_trade_audit_fill, new_uuid=new_uuid,
+    )
+    return await _record_settlement(service, db, strategy, account, settle_date, positions, result, session_source)

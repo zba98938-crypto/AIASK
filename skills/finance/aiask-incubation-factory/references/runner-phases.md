@@ -10,7 +10,7 @@ Important files:
 - `services/incubation_factory/forward_verifier.py`
 - `services/incubation_factory/hit_rate_reporter.py`
 - `services/incubation_factory/hit_rate_matrix.py`
-- `services/incubation.py`
+- `services/incubation/__init__.py`
 - `services/incubation_pipeline.py`
 
 ## Phase Concerns

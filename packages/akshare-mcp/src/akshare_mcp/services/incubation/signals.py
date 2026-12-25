@@ -245,7 +245,7 @@ def resolve_strategy_target_codes(strategy: dict, *, logger) -> set[str]:
         try:
             max_active_symbols = max(max_active_symbols, int(raw_budget or 0))
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/incubation.py:354: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
 
     resolved = [code for code in ordered if code not in excluded_symbols]
@@ -461,9 +461,9 @@ def resolve_signal_regime(strategy: dict, regime: Optional[dict], *, logger) -> 
                         "fear" if fg_val < 30 else "greed" if fg_val > 70 else "neutral"
                     )
                 except (TypeError, ValueError) as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/services/incubation.py:641: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/incubation.py:643: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     return labels

@@ -98,6 +98,43 @@ async def resolve_replay_dates(
     return ordered
 
 
+async def _close_replay_window(service, db, strategy, last_day):
+    close_result = await service.force_close_open_positions(db, strategy, last_day)
+    created_count = int(close_result.get('created_count') or 0)
+    if created_count <= 0:
+        return None
+    settle_result = await service.settle_orders(db, strategy, last_day)
+    metric = await service.record_metrics(db, strategy, last_day)
+    last_day_result = {
+        'count': 1,
+        'accounts_bound': 0,
+        'orders_created': created_count,
+        'orders_filled': int(settle_result.get('filled_count') or 0),
+        'rejected_orders': int(settle_result.get('rejected_count') or 0),
+        'nav_snapshots': 1 if settle_result.get('nav_snapshot') else 0,
+        'metrics_recorded': 1 if metric else 0,
+        'items': [
+            {
+                'strategy_id': strategy.get('id'),
+                'forced_window_close': True,
+                'reason': close_result.get('reason'),
+                'orders_created': created_count,
+                'orders_filled': int(settle_result.get('filled_count') or 0),
+                'rejected_orders': int(settle_result.get('rejected_count') or 0),
+            }
+        ],
+    }
+    return last_day_result, {
+        "signal_date": str(last_day),
+        "orders_created": created_count,
+        "orders_filled": last_day_result["orders_filled"],
+        "rejected_orders": last_day_result["rejected_orders"],
+        "metrics_recorded": last_day_result["metrics_recorded"],
+        "window_force_close": True,
+        "reason": close_result.get("reason"),
+    }
+
+
 async def replay_strategy_history(
     service,
     db,
@@ -156,50 +193,15 @@ async def replay_strategy_history(
         last_day_result = day_result
 
     if force_close_open_positions and replay_dates:
-        close_result = await service.force_close_open_positions(
-            db,
-            strategy,
-            replay_dates[-1],
-        )
-        created_count = int(close_result.get('created_count') or 0)
-        if created_count > 0:
-            settle_result = await service.settle_orders(db, strategy, replay_dates[-1])
-            metric = await service.record_metrics(db, strategy, replay_dates[-1])
-            orders_created += created_count
-            orders_filled += int(settle_result.get('filled_count') or 0)
-            rejected_orders += int(settle_result.get('rejected_count') or 0)
-            metrics_recorded += 1 if metric else 0
+        closing = await _close_replay_window(service, db, strategy, replay_dates[-1])
+        if closing:
+            last_day_result, closing_summary = closing
+            orders_created += closing_summary["orders_created"]
+            orders_filled += closing_summary["orders_filled"]
+            rejected_orders += closing_summary["rejected_orders"]
+            metrics_recorded += closing_summary["metrics_recorded"]
             non_empty_days += 1
-            last_day_result = {
-                'count': 1,
-                'accounts_bound': 0,
-                'orders_created': created_count,
-                'orders_filled': int(settle_result.get('filled_count') or 0),
-                'rejected_orders': int(settle_result.get('rejected_count') or 0),
-                'nav_snapshots': 1 if settle_result.get('nav_snapshot') else 0,
-                'metrics_recorded': 1 if metric else 0,
-                'items': [
-                    {
-                        'strategy_id': strategy.get('id'),
-                        'forced_window_close': True,
-                        'reason': close_result.get('reason'),
-                        'orders_created': created_count,
-                        'orders_filled': int(settle_result.get('filled_count') or 0),
-                        'rejected_orders': int(settle_result.get('rejected_count') or 0),
-                    }
-                ],
-            }
-            daily_results.append(
-                {
-                    'signal_date': str(replay_dates[-1]),
-                    'orders_created': created_count,
-                    'orders_filled': int(settle_result.get('filled_count') or 0),
-                    'rejected_orders': int(settle_result.get('rejected_count') or 0),
-                    'metrics_recorded': 1 if metric else 0,
-                    'window_force_close': True,
-                    'reason': close_result.get('reason'),
-                }
-            )
+            daily_results.append(closing_summary)
 
     acceptance = None
     if run_acceptance and hasattr(db, 'run_execution_audit_acceptance'):

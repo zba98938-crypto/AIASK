@@ -41,7 +41,7 @@
 | [回测筛选](../../packages/strategy-factory/src/strategy_factory/application/backtest_filter.py) | 同目录的 backtest_targets、backtest_trades、backtest_portfolio、backtest_events 和 backtest_report 分别负责目标、成交、组合、事件与展示。筛选器保持调用顺序与公开入口。 |
 | [预算反馈](../../packages/strategy-factory/src/strategy_factory/application/_budget_feedback.py) | [budget](../../packages/strategy-factory/src/strategy_factory/application/budget/) 处理输入、作用范围、评分、控制与解析；显式池、事件和标的池沿用原优先级。 |
 | [生命周期报告](../../packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/reporting.py) | 指标、质量面板、近轮诊断、孵化阻塞和轮次契约分别计算；报告保留原字段和缺失值语义。 |
-| [孵化](../../packages/akshare-mcp/src/akshare_mcp/services/incubation.py) | 信号、结算、指标、回放由同目录的 _incubation_* 模块实现。账户绑定、下单和强平继续通过原服务编排，结算使用调用者的账本。 |
+| [孵化](../../packages/akshare-mcp/src/akshare_mcp/services/incubation/__init__.py) | 服务协调账户绑定、信号、下单、强平和回放。orders 按日隔离订单状态，policy 判断冷却与退出条件，settlement 使用调用方账本，metrics 区分历史净值和当日估值。 |
 | [Agent HTTP](../../packages/agent/src/aiask_agent/app/composition.py) 与 [备用服务](../../packages/agent/src/aiask_agent/fallback_server.py) | 两者使用同一资源装配入口。备用服务按请求绑定运行时，响应、请求策略、目录及历史查询分别维护，写操作仍走原鉴权与审计。 |
 
 **研究复现**　策略工厂和量化核心的源码路径及内容参与样本外执行标识。即使固定样本的计算结果相同，旧登记也不能改用新标识重放。保留原版本环境和源码；新研究按新版本登记。没有历史运行数据时不能据此恢复旧观察期或证明策略收益。
