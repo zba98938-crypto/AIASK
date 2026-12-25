@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import inspect
 import time
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -59,20 +58,6 @@ def _confirmed_scope_blocked(target_tool: str, action: str, params: dict[str, An
     }
 
 
-def _ensure_monorepo_paths() -> None:
-    for parent in Path(__file__).resolve().parents:
-        candidates = [
-            parent / "akshare-mcp" / "src",
-            parent / "aiask-quant-core" / "src",
-            parent / "strategy-factory" / "src",
-        ]
-        added = False
-        for candidate in candidates:
-            if candidate.exists() and str(candidate) not in sys.path:
-                sys.path.insert(0, str(candidate))
-                added = True
-        if added:
-            return
 
 
 def _dependency_missing(exc: BaseException, *, dependency: str) -> dict[str, Any]:
@@ -131,7 +116,6 @@ async def _maybe_await(value: Any) -> Any:
 
 async def factor_factory_status(limit: int = 50) -> dict[str, Any]:
     try:
-        _ensure_monorepo_paths()
         from akshare_mcp.services.factor_mining_factory.api import get_factor_pool_gateway
     except ModuleNotFoundError as exc:
         return _public_desktop_result(
@@ -185,7 +169,6 @@ async def factor_factory_status(limit: int = 50) -> dict[str, Any]:
 
 async def _execute_data_sync(action: str, params: dict[str, Any]) -> dict[str, Any]:
     try:
-        _ensure_monorepo_paths()
         from akshare_mcp.tools.managers.data_sync_manager import register_data_sync_manager
     except ModuleNotFoundError as exc:
         return _dependency_missing(exc, dependency="data_sync")
@@ -237,7 +220,6 @@ async def _execute_data_sync(action: str, params: dict[str, Any]) -> dict[str, A
 
 async def _execute_factor_factory(action: str, params: dict[str, Any]) -> dict[str, Any]:
     try:
-        _ensure_monorepo_paths()
         from strategy_factory.runtime.default_bootstrap import ensure_default_runtime_services
         from strategy_factory.runtime.factor_mining import get_factor_mining_runtime
     except ModuleNotFoundError as exc:
@@ -269,7 +251,6 @@ async def _execute_factor_factory(action: str, params: dict[str, Any]) -> dict[s
 
 async def _execute_incubation_factory(action: str, params: dict[str, Any]) -> dict[str, Any]:
     try:
-        _ensure_monorepo_paths()
         from strategy_factory.runtime.default_bootstrap import ensure_default_runtime_services
         from strategy_factory.runtime.incubation import build_incubation_runtime
     except ModuleNotFoundError as exc:
@@ -442,7 +423,6 @@ async def _execute_stock_radar(action: str, params: dict[str, Any]) -> dict[str,
             return _execution_failed(exc, action=action, dependency="stock_radar")
 
     try:
-        _ensure_monorepo_paths()
         from akshare_mcp.storage import get_db
         from akshare_mcp.services.stock_radar import (
             push_stock_radar_digest,
@@ -1571,7 +1551,6 @@ def _load_manager_callable(
     register_name: str,
     tool_name: str,
 ) -> Callable[..., Any]:
-    _ensure_monorepo_paths()
     module = __import__(module_name, fromlist=[register_name])
     register = getattr(module, register_name)
     capture = _financial_manager_capture()()

@@ -21,13 +21,14 @@ EXPECTED_TABLES = [
 async def main() -> int:
     inject_source_paths(Path(__file__).resolve().parents[3])
     from aiask_quant_core.storage import SQLiteAdapter
-    from strategy_factory.api.runtime import register_factory_schema
+    from strategy_factory.api.runtime import audit_full_schema, register_factory_schema
 
     if not register_factory_schema()["registered"]:
         print("[probe] FAIL: factory schema provider unavailable")
         return 1
     with tempfile.TemporaryDirectory(prefix="aiask_probe_", dir=runtime_temp_dir()) as tmp:
-        adapter = SQLiteAdapter(path=Path(tmp) / "probe.sqlite3")
+        path = Path(tmp) / "probe.sqlite3"
+        adapter = SQLiteAdapter(path=path)
         try:
             await adapter.initialize()
             rows = await adapter.fetch("SELECT name FROM sqlite_master WHERE type='table'")
@@ -36,6 +37,10 @@ async def main() -> int:
             return 1
         finally:
             await adapter.close()
+        audit = audit_full_schema(path)
+        if not audit["ok"]:
+            print("[probe] FAIL: strict schema audit:", audit["blocking_reasons"])
+            return 2
 
     names = {row["name"] for row in rows}
     print(f"[probe] total tables created: {len(names)}")
@@ -46,7 +51,7 @@ async def main() -> int:
         return 2
     if "strategy_factory_company_mainbz" in names:
         print("[probe] WARN: forbidden strategy_factory_company_mainbz exists")
-    print("[probe] PASS: all 5 event-driven tables present after real adapter init")
+    print("[probe] PASS: event tables present; strict schema audit passed")
     return 0
 
 

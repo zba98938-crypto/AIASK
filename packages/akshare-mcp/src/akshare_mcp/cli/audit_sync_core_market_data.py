@@ -34,6 +34,9 @@ def main(argv: list[str] | None = None) -> int:
     from ..env_loader import load_mcp_env
 
     load_mcp_env(override=False)
+    from ..runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     configure_logging()
     return run_with_db_cleanup(core_market.run(core_market.Options(**vars(args))))
 

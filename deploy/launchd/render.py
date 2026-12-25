@@ -8,7 +8,7 @@ import plistlib
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from _integration_paths import project_path
+from _integration_paths import checkout_sources, project_path
 
 
 def render(project: Path, python: Path, runtime: Path, output: Path) -> list[Path]:
@@ -47,9 +47,8 @@ def render(project: Path, python: Path, runtime: Path, output: Path) -> list[Pat
             if command[3] != "strategy_factory.cli.supervisor":
                 raise ValueError(f"Unknown launchd module: {command[3]}")
             entry = project / "packages/strategy-factory/src/strategy_factory/cli/supervisor.py"
-            sources = sorted((project / "packages").glob("*/src"))
             config["EnvironmentVariables"].update({
-                "PYTHONPATH": os.pathsep.join(str(path) for path in sources if path.is_dir()),
+                "PYTHONPATH": os.pathsep.join(checkout_sources(project)),
                 "AIASK_PROJECT_ROOT": str(project),
             })
         else:

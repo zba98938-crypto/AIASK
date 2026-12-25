@@ -29,6 +29,9 @@ async def _run(*, once: bool = False) -> int:
     from ..services.factor_scheduler import FactorScheduler
 
     load_mcp_env(override=False)
+    from ..runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     scheduler = FactorScheduler()
     loop = asyncio.get_running_loop()
     installed = []

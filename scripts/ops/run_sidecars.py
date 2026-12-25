@@ -33,6 +33,7 @@ else:
 if __name__ == "__main__":
     inject_source_paths(ROOT)
 from aiask_quant_core.runtime_status import pid_alive
+from strategy_factory.api.runner_commands import SIDECAR_RUNNERS, runner_environment, runner_python
 
 RUNTIME_HOME = runtime_home()
 LOG_DIR = runtime_path("logs", "sidecars")
@@ -70,7 +71,7 @@ def _sqlite_path() -> str:
 
 
 def _child_env() -> dict[str, str]:
-    env = os.environ.copy()
+    env = runner_environment()
     env["AIASK_RUNTIME_HOME"] = str(RUNTIME_HOME)
     env.setdefault("AIASK_PROJECT_ROOT", str(ROOT))
     env["AIASK_SQLITE_PATH"] = _sqlite_path()
@@ -81,7 +82,7 @@ def _child_env() -> dict[str, str]:
 
 
 def _specs() -> list[SidecarSpec]:
-    python = sys.executable
+    python = runner_python()
     return [
         SidecarSpec(
             "factor_scheduler",
@@ -93,7 +94,7 @@ def _specs() -> list[SidecarSpec]:
             (
                 python,
                 "-u",
-                "-m", "strategy_factory.cli.run_signal_tracker",
+                "-m", SIDECAR_RUNNERS["signal_tracker"],
                 "--daemon",
                 "--run-time",
                 "18:30",

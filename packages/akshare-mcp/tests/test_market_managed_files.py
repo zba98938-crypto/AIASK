@@ -192,3 +192,20 @@ def test_contract_reference_uses_project_root_and_refuses_escaping_files(project
     with pytest.raises(ValueError):
         generate_reference.main(["--kind", "tools", "--output-dir", "generated"])
     assert not (project.parent / "external").exists()
+
+
+def test_importing_storage_does_not_choose_a_factory_host():
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    result = subprocess.run([sys.executable, "-I", "-c", """
+import sys
+sys.path[:0] = sys.argv[1:]
+from strategy_factory.runtime.default_bootstrap import get_registered_runtime_provider_names
+before = get_registered_runtime_provider_names()
+import akshare_mcp.storage
+assert get_registered_runtime_provider_names() == before
+""", *map(str, sorted(root.glob("packages/*/src")))], capture_output=True, text=True, timeout=45)
+    assert result.returncode == 0, result.stderr

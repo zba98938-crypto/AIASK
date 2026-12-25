@@ -89,6 +89,46 @@ async def test_runtime_closes_only_owned_resources_in_reverse_order_even_on_fail
     assert calls == [2, 1]
 
 
+def test_explicit_bootstrap_replaces_only_future_bindings_and_rejects_partial_hosts(monkeypatch):
+    import sys
+    from strategy_factory.api.runtime import build_scheduler_runtime_kwargs
+    from strategy_factory.infrastructure import runtime_services as registry
+    from strategy_factory.runtime.default_bootstrap import ensure_default_runtime_services as ensure
+
+    before = registry.registered_runtime_providers()
+    calls = []
+    first, second = make_providers("A"), make_providers("B")
+
+    def configure_b():
+        calls.append("B")
+        registry.configure_runtime_services(**second.as_kwargs())
+
+    def incomplete():
+        registry.configure_runtime_services(db_provider=first.db_provider)
+
+    module = SimpleNamespace(configure=configure_b, incomplete=incomplete, bad=False)
+    monkeypatch.setitem(sys.modules, "fixture_host", module)
+    required = ("db_provider", "factor_scheduler")
+    try:
+        registry.clear_runtime_services()
+        registry.configure_runtime_services(**first.as_kwargs())
+        left = build_scheduler_runtime_kwargs()["dependencies"]
+        for _ in range(2):
+            ensure(configurator_path="  fixture_host:configure  ", required_providers=required)
+        assert calls == ["B"]
+        right = build_scheduler_runtime_kwargs()["dependencies"]
+        assert left.adapters.factor_research.status() == {"runtime": "A"}
+        assert right.adapters.factor_research.status() == {"runtime": "B"}
+        for path, error in (("", ValueError), ("fixture_host:bad", TypeError),
+                            ("fixture_host:incomplete", RuntimeError)):
+            with pytest.raises(error):
+                ensure(configurator_path=path, required_providers=required)
+            assert registry.registered_runtime_providers()["db_provider"] is second.db_provider
+    finally:
+        registry.clear_runtime_services()
+        registry.configure_runtime_services(**before)
+
+
 def test_explicit_runtime_requires_capabilities_and_freezes_legacy_bindings():
     from strategy_factory.api.runtime import RuntimeProviders, compose_runtime, build_scheduler_runtime_kwargs
     from strategy_factory.infrastructure import runtime_services as legacy

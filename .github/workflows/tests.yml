@@ -46,7 +46,7 @@ jobs:
 
       - name: Byte-compile every package
         run: |
-          python -m compileall -q packages scripts tools
+          python -m compileall -q packages scripts
 
       # Every package gates. strategy-factory and akshare-mcp used to run with
       # `continue-on-error` on the grounds of a "known-red baseline"; both are

@@ -13,6 +13,39 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
+def checkout_sources(root: Path) -> list[str]:
+    """Only startup code selects source roots. Never follow a link to a sibling tree."""
+    packages = root.expanduser().resolve() / "packages"
+    sources = []
+    for src in sorted(packages.glob("*/src")):
+        if not src.is_dir():
+            continue
+        # Minimal source bundles used by the shell preflight carry only the
+        # stdlib path resolver, not a distribution manifest.
+        if not (src.parent / "pyproject.toml").is_file() and not (src / "aiask_quant_core/runtime_paths.py").is_file():
+            continue
+        if src.resolve() != src:
+            raise ValueError(f"package source must belong to the selected checkout: {src}")
+        sources.append(str(src))
+    return sources
+
+
+def is_checkout_source(value: str) -> bool:
+    path = Path(value).expanduser().resolve()
+    return path.name == "src" and path.parent.parent.name == "packages"
+
+
+def select_pythonpath(env: dict[str, str], sources: list[str]) -> None:
+    """Replace all checkout entries, even for packages absent in a partial tree."""
+    inherited = env.get("PYTHONPATH", "").split(os.pathsep)
+    other = [entry for entry in inherited if entry and not is_checkout_source(entry)]
+    paths = list(dict.fromkeys([*sources, *other]))
+    if paths:
+        env["PYTHONPATH"] = os.pathsep.join(paths)
+    else:
+        env.pop("PYTHONPATH", None)
+
+
 def _project_directory(path: Path) -> Path:
     """A linked checkout inside .worktrees shares its containing project."""
     if path.parent.name == ".worktrees" and (path.parent.parent / ".git").is_dir():
@@ -145,6 +178,7 @@ def legacy_task_board_path() -> Path:
 
 
 __all__ = [
+    "checkout_sources", "is_checkout_source", "select_pythonpath",
     "configured_path", "project_database_path", "project_directory", "project_path",
     "resolve_sqlite_path", "resolve_sqlite_path_with_source",
     "resolve_task_board_path", "resolve_task_board_path_with_source",

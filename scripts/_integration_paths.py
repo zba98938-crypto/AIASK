@@ -31,17 +31,10 @@ def aiask_root() -> Path:
 
 def inject_source_paths(root: Path) -> list[str]:
     """Select one source checkout for both this interpreter and -m children."""
-    sources = [
-        str(path) for name in (
-            "aiask-quant-core", "strategy-factory", "akshare-mcp", "data-mcp",
-            "finance-mcp-servers", "aiask-skills", "reference-host", "agent",
-        )
-        if (path := root / "packages" / name / "src").is_dir()
-    ]
+    sources = checkout_sources(root)
     if sources:
-        sys.path[:] = [*sources, *(path for path in sys.path if path not in sources)]
-        inherited = filter(None, os.getenv("PYTHONPATH", "").split(os.pathsep))
-        os.environ["PYTHONPATH"] = os.pathsep.join(dict.fromkeys([*sources, *inherited]))
+        sys.path[:] = [*sources, *(p for p in sys.path if not p or not _paths.is_checkout_source(p))]
+        select_pythonpath(os.environ, sources)
     return sources
 
 
@@ -58,6 +51,8 @@ def _load_runtime_paths():
 
 
 _paths = _load_runtime_paths()
+checkout_sources = _paths.checkout_sources
+select_pythonpath = _paths.select_pythonpath
 runtime_home = _paths.runtime_home
 runtime_path = _paths.runtime_path
 runtime_temp_dir = _paths.runtime_temp_dir

@@ -54,3 +54,31 @@ async def test_read_only_audit_checks_objects_independently_of_checkpoint_owners
     assert "missing:market:table:kline_1d" in reasons
     assert "changed:app_core:table:app_sessions" in reasons
     assert db.read_bytes() == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("kind", "name"), [
+    ("table", "strategy_factory_runs"),
+    ("index", "idx_strategy_factory_runs_status"),
+])
+async def test_full_audit_rejects_missing_factory_objects_without_repair(tmp_path, capsys, kind, name):
+    from strategy_factory.api.runtime import audit_full_schema
+    from strategy_factory.cli.audit_schema import main
+
+    path = tmp_path / "审计 # fixture.sqlite3"
+    adapter = SQLiteAdapter(path=path)
+    try:
+        await adapter.initialize()
+    finally:
+        await adapter.close()
+    assert audit_full_schema(path)["ok"]
+    with closing(sqlite3.connect(path)) as raw, raw:
+        raw.execute(f"DROP {kind} {name}")
+    before = path.read_bytes()
+    report = audit_full_schema(path)
+    assert not report["ok"]
+    assert f"missing:factory:{kind}:{name}" in report["blocking_reasons"]
+    capsys.readouterr()
+    assert main(["--db", str(path)]) == 1
+    assert json.loads(capsys.readouterr().out) == report
+    assert path.read_bytes() == before

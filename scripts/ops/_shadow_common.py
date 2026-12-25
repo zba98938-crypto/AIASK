@@ -18,13 +18,10 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _integration_paths import project_database_path, project_path, runtime_home  # noqa: E402
-
-QUANT_CORE_SRC = REPO_ROOT / "packages" / "aiask-quant-core" / "src"
-if str(QUANT_CORE_SRC) not in sys.path:
-    sys.path.insert(0, str(QUANT_CORE_SRC))
-
-from aiask_quant_core.runtime_paths import resolve_sqlite_path  # noqa: E402
+from _integration_paths import (  # noqa: E402
+    checkout_sources, default_sqlite_path as resolve_sqlite_path, project_database_path,
+    project_path, runtime_home, select_pythonpath,
+)
 
 DEFAULT_BATCH_ID = f"trade_prediction_soak_{date.today().isoformat().replace('-', '_')}"
 DEFAULT_AGENT_BASE_URL = "http://127.0.0.1:8765"
@@ -96,18 +93,7 @@ def write_json(path: Path, payload: Any) -> None:
 
 
 def append_pythonpath(env: dict[str, str]) -> None:
-    paths = [
-        REPO_ROOT / "packages" / "aiask-quant-core" / "src",
-        REPO_ROOT / "packages" / "akshare-mcp" / "src",
-        REPO_ROOT / "packages" / "strategy-factory" / "src",
-        REPO_ROOT / "packages" / "agent" / "src",
-    ]
-    existing = [item for item in str(env.get("PYTHONPATH") or "").split(os.pathsep) if item]
-    for path in paths:
-        token = str(path)
-        if path.exists() and token not in existing:
-            existing.insert(0, token)
-    env["PYTHONPATH"] = os.pathsep.join(existing)
+    select_pythonpath(env, checkout_sources(REPO_ROOT))
 
 
 def resolve_source_db(explicit: str | None = None) -> Path:

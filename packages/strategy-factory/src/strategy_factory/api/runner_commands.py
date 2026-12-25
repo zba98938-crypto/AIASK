@@ -42,28 +42,21 @@ def runner_python(explicit: str | None = None, *, require_explicit: bool = False
 
 def runner_environment() -> dict[str, str]:
     """Installed launches use the child interpreter. Source launches select one tree."""
+    from aiask_quant_core.runtime_paths import checkout_sources, is_checkout_source, select_pythonpath
+
     env = os.environ.copy()
     raw = env.get("AIASK_PROJECT_ROOT", "").strip()
-    if not raw:
-        return env
-    root = Path(raw).expanduser().resolve()
-    env["AIASK_PROJECT_ROOT"] = str(root)
-    packages = root / "packages"
-    selected = {
-        src.parent.name: str(src)
-        for src in sorted(packages.glob("*/src"))
-        if src.is_dir() and (src.parent / "pyproject.toml").is_file()
-        and src.resolve().is_relative_to(packages)
-    }
-    if selected:
-        existing = []
-        for value in env.get("PYTHONPATH", "").split(os.pathsep):
-            if not value:
-                continue
-            path = Path(value)
-            if (path.name == "src" and path.parent.name in selected
-                    and path.parent.parent.name == "packages"):
-                continue
-            existing.append(value)
-        env["PYTHONPATH"] = os.pathsep.join(dict.fromkeys([*selected.values(), *existing]))
+    if raw:
+        root = Path(raw).expanduser().resolve()
+        env["AIASK_PROJECT_ROOT"] = str(root)
+        sources = checkout_sources(root)
+    else:
+        # No opt-in to source injection. Only keep already exported paths of
+        # the running checkout, never a different checkout or parent editable.
+        origin = Path(__file__).resolve().parents[2]
+        inherited = env.get("PYTHONPATH", "").split(os.pathsep)
+        sources = [entry for entry in inherited if entry and is_checkout_source(entry)
+                   and is_checkout_source(str(origin))
+                   and Path(entry).resolve().parent.parent == origin.parent.parent]
+    select_pythonpath(env, sources)
     return env

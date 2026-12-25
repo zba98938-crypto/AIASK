@@ -73,3 +73,14 @@ def test_canonical_bootstrap_skips_akshare_import_when_runtime_services_ready() 
 
     assert completed.returncode == 0, completed.stderr
     assert "ok" in completed.stdout
+
+
+def test_ready_runtime_still_validates_explicit_configurator(monkeypatch):
+    import pytest
+    from strategy_factory.runtime import default_bootstrap as bootstrap
+
+    with pytest.raises(ValueError):
+        bootstrap.ensure_default_runtime_services(configurator_path="invalid", required_providers=())
+    monkeypatch.setenv(bootstrap.RUNTIME_PROVIDER_CONFIGURATOR_ENV_KEY, "unknown_provider.module:configure")
+    with pytest.raises(ModuleNotFoundError):
+        bootstrap.ensure_default_runtime_services(required_providers=())

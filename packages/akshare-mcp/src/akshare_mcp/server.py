@@ -619,8 +619,10 @@ async def _main_async(transport: str, mount_path: str | None) -> None:
     startup_profile = _resolve_startup_profile()
     logger = logging.getLogger(__name__)
     logger.info("[Server] startup profile=%s transport=%s", startup_profile, transport)
+    from .runtime import configure_local_strategy_factory_runtime
     from .storage import get_db
 
+    configure_local_strategy_factory_runtime()
     await get_db().initialize()
     logger.info("[Server] MCP schema bootstrap completed")
 

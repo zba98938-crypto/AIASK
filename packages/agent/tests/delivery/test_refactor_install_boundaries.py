@@ -121,6 +121,38 @@ def test_explicit_checkout_selects_only_requested_package_roots(monkeypatch, tmp
     assert env["PYTHONPATH"].split(os.pathsep) == [str(source), "unrelated"]
 
 
+def test_partial_checkout_removes_other_package_paths_and_aliases(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    from strategy_factory.api.runner_commands import runner_environment
+
+    chosen = tmp_path / "源码 with space"
+    src = chosen / "packages/strategy-factory/src"
+    src.mkdir(parents=True)
+    (src.parent / "pyproject.toml").touch()
+    (src / "marker.py").write_text("TREE = 'selected'")
+    stale = tmp_path / "previous/packages/agent/src"
+    stale.mkdir(parents=True)
+    (stale / "marker.py").write_text("TREE = 'wrong'")
+    (stale / "only_previous.py").touch()
+    alias = tmp_path / "link"
+    alias.symlink_to(stale, target_is_directory=True)
+    monkeypatch.setenv("AIASK_PROJECT_ROOT", str(chosen))
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(map(str, (alias, stale, src))))
+    env = runner_environment()
+    assert env["PYTHONPATH"] == str(src)
+    child = subprocess.run([sys.executable, "-BS", "-c",
+                            "import marker,importlib.util;print(marker.TREE,importlib.util.find_spec('only_previous'))"],
+                           cwd=tmp_path, env=env, text=True, capture_output=True, timeout=15, check=True)
+    assert child.stdout.strip() == "selected None"
+    injected = chosen / "packages/agent"
+    injected.mkdir()
+    (injected / "pyproject.toml").touch()
+    (injected / "src").symlink_to(stale, target_is_directory=True)
+    with pytest.raises(ValueError, match="checkout"):
+        runner_environment()
+
+
 def test_agent_and_reference_storage_stay_inside_selected_project(tmp_path, monkeypatch):
     from aiask_agent import paths
     from aiask_agent.mcp_client import default_mcp_config_path, default_mcp_token_dir

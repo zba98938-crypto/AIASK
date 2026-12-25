@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
+import importlib.util
 import threading
 import contextlib
 import io
@@ -77,13 +77,18 @@ def get_tq():
         if _tq_initialized:
             return _tq
         pyplugins = _resolve_pyplugins_path()
-        if pyplugins not in sys.path:
-            sys.path.insert(0, pyplugins)
         try:
+            sdk_dir = Path(pyplugins).expanduser().resolve()
+            source = (sdk_dir / "tqcenter.py").resolve(strict=True)
+            source.relative_to(sdk_dir)
+            spec = importlib.util.spec_from_file_location("_aiask_tqcenter", source)
+            if spec is None or spec.loader is None:
+                raise ImportError(f"Cannot load tqcenter SDK: {source}")
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                from tqcenter import tq  # type: ignore
-                tq_file = str(Path(pyplugins) / "tqcenter.py")
-                tq.initialize(tq_file)
+                sdk = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(sdk)
+                tq = sdk.tq
+                tq.initialize(str(source))
             _tq = tq
             _tq_initialized = True
             logger.info("[TdxTQ] tqcenter SDK initialized: %s", pyplugins)

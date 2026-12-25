@@ -32,6 +32,9 @@ def main(argv: list[str] | None = None) -> int:
     args = _build_arg_parser().parse_args(argv)
     from aiask_quant_core.storage import run_with_db_cleanup
     from ..services.market_data_sync import factor_context
+    from ..runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     configure_logging()
     return run_with_db_cleanup(factor_context.run(factor_context.Options(**vars(args))))
 

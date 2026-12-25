@@ -1,4 +1,4 @@
-"""Compatibility shim for the canonical Strategy Factory runtime bootstrap."""
+"""Explicit AKShare host bootstrap; importing storage never chooses a host."""
 
 from __future__ import annotations
 

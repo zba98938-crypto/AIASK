@@ -82,8 +82,6 @@ if ([string]::IsNullOrWhiteSpace($Python)) {
 
 # Query the same stdlib-only project boundary as the Python and shell launchers.
 $env:AIASK_PROJECT_ROOT = $Root
-$env:PYTHONPATH = (Get-ChildItem -Path (Join-Path $Root "packages/*/src") -Directory |
-    ForEach-Object { $_.FullName }) -join [IO.Path]::PathSeparator
 $RunId = "supervisor_24h_{0}_{1}" -f (Get-Date -Format "yyyyMMdd_HHmmss_fff"), $PID
 if ([string]::IsNullOrWhiteSpace($LogRoot)) {
     $LogRoot = "-"
@@ -91,8 +89,11 @@ if ([string]::IsNullOrWhiteSpace($LogRoot)) {
 $PathProbe = @'
 import json, sys
 sys.path.insert(0, sys.argv[1])
-from _integration_paths import managed_runtime_environment, project_path, runtime_path
+import os
+from pathlib import Path
+from _integration_paths import checkout_sources, managed_runtime_environment, project_path, runtime_path
 env = managed_runtime_environment()
+env["PYTHONPATH"] = os.pathsep.join(checkout_sources(Path(sys.argv[1]).parent))
 root = runtime_path('logs', 'supervisor_24h') if sys.argv[2] == '-' else project_path(sys.argv[2], name='LogRoot')
 run_dir = project_path(root / sys.argv[3], name='run directory')
 if run_dir.exists():

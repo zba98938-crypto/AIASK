@@ -100,6 +100,9 @@ def main(argv: list[str] | None = None) -> int:
     from ..services.market_data_sync import daily
 
     db_path = _configure_env()
+    from ..runtime import configure_local_strategy_factory_runtime
+
+    configure_local_strategy_factory_runtime()
     report = run_with_db_cleanup(daily.run(args, db_path=db_path))
     codes = report["codes"]
     if args.json:

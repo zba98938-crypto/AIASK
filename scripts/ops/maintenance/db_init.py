@@ -20,7 +20,7 @@ async def main() -> None:
     inject_source_paths(Path(__file__).resolve().parents[3])
     from aiask_quant_core.storage import SQLiteAdapter
     from strategy_factory.api.maintenance import FactoryTaskBoard
-    from strategy_factory.api.runtime import register_factory_schema
+    from strategy_factory.api.runtime import audit_full_schema, register_factory_schema
 
     if not register_factory_schema()["registered"]:
         raise RuntimeError("factory schema provider unavailable")
@@ -33,6 +33,9 @@ async def main() -> None:
     finally:
         await db.close()
 
+    audit = audit_full_schema(path)
+    if not audit["ok"]:
+        raise RuntimeError(f"schema audit failed: {audit['blocking_reasons']}")
     board = FactoryTaskBoard(default_task_board_path())
     board.initialize()
     print(f"主数据库初始化完成 {path}，共 {table_count} 张表，{path.stat().st_size / 1048576:.1f} MB")

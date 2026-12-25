@@ -30,6 +30,10 @@
 3. 因子、孵化、市场事件与 SignalTracker 的构造器可显式接收 `providers`。只登记本实例拥有的清理回调，退出时等待调度器关闭或依赖对象的 `aclose()`。旧宿主可通过兼容注册入口提供默认值，装配时读取快照。行为示例见[双宿主隔离测试](../../packages/strategy-factory/tests/test_runtime_dependency_isolation.py)。
 4. [默认引导](../../packages/strategy-factory/src/strategy_factory/runtime/default_bootstrap.py)支持环境变量 `AIASK_STRATEGY_FACTORY_RUNTIME_CONFIGURATOR`，格式为 `模块:函数`。显式指定无法加载的提供方应报错。独立模式可使用本地 SQLite，缺少行情、研究或执行能力时应保留失败、跳过或降级原因。看到 `standalone_no_data_provider` 时不能推断真实数据任务已完成，也不能据此认定数据库只读。
 
+导入 `akshare_mcp.storage` 只提供存储接口，不再选择工厂宿主。Agent HTTP 生命周期、AKShare 服务启动和数据任务在第一次使用数据库前显式装配。直接嵌入服务时先调用 `akshare_mcp.runtime.configure_local_strategy_factory_runtime()`；只初始化数据库则使用[结构注册与完整审计](../ops/schema-audit.md)。显式配置按参数、环境变量顺序选择。新提供方在独立上下文中登记，必需项齐备才切换默认绑定；已建立的运行实例继续使用原依赖。
+
+源码启动使用当前检出的 `scripts/project_runtime.sh`，禁止从一个工作树加载另一个工作树的路径。安装态不设置源码根和源码 `PYTHONPATH`。插件的同目录模块使用相对导入（如 `from .helper import run`）；SDK 从配置目录加载，不向业务进程长期插入搜索路径。
+
 ## 实现入口和职责
 
 | 调用入口 | 内部实现与保留边界 |
