@@ -500,7 +500,7 @@ def _build_multiple_testing_report(
                 basis_series = evaluate_compiled_factor(basis_compiled, frame)
                 basis_series_map[code] = pd.Series(basis_series.values, index=frame["date"].astype(str), dtype=float)
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/_factor_validation_pipeline_support.py:516: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
 
         basis_df = _build_panel(basis_series_map)
@@ -810,7 +810,7 @@ def _build_similarity_report(
                 basis_series = evaluate_compiled_factor(basis_compiled, frame)
                 basis_series_map[code] = pd.Series(basis_series.values, index=frame["date"].astype(str), dtype=float)
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/_factor_validation_pipeline_support.py:787: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
 
         basis_df = _build_panel(basis_series_map)

@@ -45,7 +45,7 @@ def _to_float(value: Any) -> Optional[float]:
             return None
         result = float(value)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/fundamental_runtime_contract.py:45: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if math.isnan(result) or math.isinf(result):
         return None
@@ -114,6 +114,6 @@ async def build_fundamental_runtime_contract_from_db(
     try:
         rows = await getter(code, limit=int(limit))
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/fundamental_runtime_contract.py:113: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     return build_fundamental_runtime_contract(strategy_type, rows or [], code=code)

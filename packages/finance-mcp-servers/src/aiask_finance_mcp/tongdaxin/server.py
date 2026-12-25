@@ -120,7 +120,7 @@ class TdxClient:
             try:
                 self._api.disconnect()
             except Exception as _swallowed:
-                logger.warning("packages/finance-mcp-servers/src/aiask_finance_mcp/tongdaxin/server.py:120: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
             self._connected = False
 
@@ -561,7 +561,7 @@ def main() -> None:
         try:
             request = json.loads(line)
         except json.JSONDecodeError as _swallowed:
-            logger.warning("packages/finance-mcp-servers/src/aiask_finance_mcp/tongdaxin/server.py:545: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
 
         response = _handle_jsonrpc(request)

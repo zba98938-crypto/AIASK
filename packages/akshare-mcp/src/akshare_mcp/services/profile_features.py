@@ -136,7 +136,7 @@ def _normalize_ratio(value: Any) -> float:
     try:
         resolved = float(value or 0.0)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/profile_features.py:136: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return 0.0
     if abs(resolved) > 1.5:
         return resolved / 100.0
@@ -150,7 +150,7 @@ def _coerce_optional_float(value: Any) -> Optional[float]:
     try:
         resolved = float(value)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/profile_features.py:149: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if math.isnan(resolved) or math.isinf(resolved):
         return None

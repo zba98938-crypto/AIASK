@@ -46,7 +46,7 @@ def _safe_float(value: Any) -> Optional[float]:
     try:
         return float(value)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/market_temperature.py:46: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

@@ -614,7 +614,7 @@ def safe_metric_value(payload: Optional[dict], *keys: str) -> float:
             try:
                 return float(data.get(key) or 0.0)
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_helpers.py:1230: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return 0.0
     return 0.0
 

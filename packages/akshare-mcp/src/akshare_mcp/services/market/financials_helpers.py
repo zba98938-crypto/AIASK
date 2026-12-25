@@ -200,7 +200,7 @@ def _pick_best_statement_row(df: Any, fields: tuple[str, ...], date_field: str =
         try:
             return df.iloc[0]
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/financials_helpers.py:204: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
 
 

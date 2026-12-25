@@ -269,7 +269,7 @@ class OptionsPricing:
             seconds_to_maturity = (expiry - now).total_seconds()
             return max(seconds_to_maturity / (365.0 * 24 * 3600), 0.0)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/options_pricing.py:269: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return 0.0
 
 

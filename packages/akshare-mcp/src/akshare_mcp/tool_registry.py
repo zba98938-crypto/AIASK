@@ -19,7 +19,7 @@ def _safe_source_path(obj: Any) -> str | None:
     try:
         path = inspect.getsourcefile(obj) or inspect.getfile(obj)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tool_registry.py:37: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     return str(Path(path).resolve()) if path else None
 
@@ -28,7 +28,7 @@ def _safe_signature(obj: Any) -> str | None:
     try:
         return str(inspect.signature(obj))
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tool_registry.py:45: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

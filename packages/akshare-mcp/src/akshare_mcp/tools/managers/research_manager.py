@@ -112,7 +112,7 @@ def register_research_manager(mcp):
                             'source': 'real_data'
                         }, source_chain=['research_manager', 'news.get_stock_research'])
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/research_manager.py:112: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
                 
                 # 降级：尝试 Tushare forecast
@@ -141,7 +141,7 @@ def register_research_manager(mcp):
                                     'source': 'tushare'
                                 }, source_chain=['research_manager', 'tushare.report_rc'])
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/research_manager.py:140: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
 
                 # P1-3.4 fix: db.research_reports 回退(诊断报告 §3.4 manager 与 db 脱节)
@@ -180,7 +180,7 @@ def register_research_manager(mcp):
                             'fallback_reason': 'tushare_and_news_failed',
                         }, source_chain=['research_manager', 'tushare.report_rc', 'db.research_reports'])
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/research_manager.py:178: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
 
                 return _ok({
@@ -224,7 +224,7 @@ def register_research_manager(mcp):
                                     'source': 'tushare'
                                 }, source_chain=['research_manager', 'tushare.report_rc'])
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/research_manager.py:221: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
 
                 # P1-3.4 fix: db.research_reports 回退聚合 ratings(同 get_reports 修复)
@@ -264,7 +264,7 @@ def register_research_manager(mcp):
                                 'fallback_reason': 'tushare_failed',
                             }, source_chain=['research_manager', 'tushare.report_rc', 'db.research_reports'])
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/research_manager.py:260: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
 
                 return _ok({

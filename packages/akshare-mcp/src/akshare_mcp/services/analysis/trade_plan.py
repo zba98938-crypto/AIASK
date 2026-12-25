@@ -815,7 +815,7 @@ async def _get_fund_flow_safe(code: str) -> dict | None:
         if isinstance(result, dict) and result.get("success"):
             return result.get("data")
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/trade_plan.py:818: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     return None
 
@@ -1378,7 +1378,7 @@ async def _get_realtime_price(code: str) -> float | None:
             p = float(rt.get("data", {}).get("price", 0))
             return p if p > 0 else None
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/trade_plan.py:1380: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 # --- trade_plan_parts/actions.py ---
@@ -1432,7 +1432,7 @@ async def generate_plan(
     try:
         patterns = pattern_recognition.detect_patterns(klines)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/analysis/trade_plan.py:1433: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
     # ── Step 4: 资金流

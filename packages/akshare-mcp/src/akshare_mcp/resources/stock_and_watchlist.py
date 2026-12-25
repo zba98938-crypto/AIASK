@@ -28,7 +28,7 @@ def _safe_float(value: Any) -> float | None:
             return None
         return parsed
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/resources/stock_and_watchlist.py:28: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

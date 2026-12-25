@@ -75,7 +75,7 @@ def _strategy_autonomy_service_runtime() -> Any:
     try:
         setattr(autonomy_service, "requires_repository_task_persistence", True)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/adapters/strategy_factory_runtime.py:73: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     return autonomy_service
 

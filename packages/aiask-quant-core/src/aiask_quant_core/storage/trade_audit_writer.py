@@ -46,7 +46,7 @@ def _coerce_ts(value: Any) -> Any:
         try:
             return parser(text)
         except Exception as _swallowed:
-            logger.warning("packages/aiask-quant-core/src/aiask_quant_core/storage/trade_audit_writer.py:45: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     return value
 

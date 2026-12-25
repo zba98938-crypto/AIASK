@@ -58,7 +58,7 @@ def _is_db_data_fresh(klines: list[dict], max_stale_days: int = _DB_STALE_DAYS) 
         days = (datetime.now() - last_dt).days
         return days <= max_stale_days
     except (ValueError, TypeError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/kline/kline_rows.py:62: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return False
 
 

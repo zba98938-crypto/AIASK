@@ -35,7 +35,7 @@ class _StrategyCrudQualityMixin:
             try:
                 return len(json.dumps(value or {}, ensure_ascii=False, default=str).encode("utf-8"))
             except Exception as _swallowed:
-                logger.warning("strategy_factory/infrastructure/storage/_strategy_crud_quality.py:37: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return 0
 
         @classmethod

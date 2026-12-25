@@ -562,7 +562,7 @@ def run_self_test(*, timeout: float = 15.0) -> dict[str, Any]:
 
                 asyncio.run(_close_all_db_instances())
             except Exception as _swallowed:
-                logger.warning("scripts/ops/live_readiness_smoke.py:597: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
             return payload
 

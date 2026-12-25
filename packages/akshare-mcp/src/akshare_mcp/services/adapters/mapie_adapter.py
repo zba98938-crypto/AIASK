@@ -205,7 +205,7 @@ class MapieConformalAdapter(ConformalPredictionAdapter):
             self._split_classifier = SplitConformalClassifier
             self._split_regressor = SplitConformalRegressor
         except ImportError as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/adapters/mapie_adapter.py:205: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     @staticmethod

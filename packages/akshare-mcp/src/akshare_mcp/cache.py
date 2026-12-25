@@ -130,7 +130,7 @@ class SimpleCache:
                 try:
                     os.remove(temp_path)
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/cache.py:142: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
 
     def clear(self) -> int:
@@ -146,7 +146,7 @@ class SimpleCache:
                         os.remove(path)
                         count += 1
                     except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/cache.py:156: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         continue
         return count
 
@@ -167,7 +167,7 @@ class SimpleCache:
                     try:
                         total_size += os.path.getsize(os.path.join(self.cache_dir, name))
                     except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/cache.py:176: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         continue
             return {
                 **self._stats,

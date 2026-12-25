@@ -183,7 +183,7 @@ def _coerce_iso_ts(value: Any) -> Optional[str]:
                 dt = parser(normalized)
                 break
             except Exception as _swallowed:
-                logger.warning("packages/strategy-factory/src/strategy_factory/application/trade_prediction_contract.py:183: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
         if dt is None:
             digits = "".join(ch for ch in text if ch.isdigit())
@@ -192,7 +192,7 @@ def _coerce_iso_ts(value: Any) -> Optional[str]:
             try:
                 dt = datetime(int(digits[:4]), int(digits[4:6]), int(digits[6:8]))
             except Exception as _swallowed:
-                logger.warning("packages/strategy-factory/src/strategy_factory/application/trade_prediction_contract.py:191: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return None
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
@@ -212,7 +212,7 @@ def _coerce_iso_date(value: Any) -> Optional[str]:
     try:
         return date.fromisoformat(text[:10]).isoformat()
     except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/trade_prediction_contract.py:210: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     ts = _coerce_iso_ts(text)
     return ts[:10] if ts else None
@@ -255,14 +255,14 @@ def _horizon_business_days(value: Any) -> Optional[int]:
         try:
             return max(1, min(20, int(token)))
         except Exception as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/application/trade_prediction_contract.py:252: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
     digits = "".join(ch for ch in token if ch.isdigit())
     if digits and token.endswith(("d", "day", "days")):
         try:
             return max(1, min(20, int(digits)))
         except Exception as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/application/trade_prediction_contract.py:258: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
     return None
 
@@ -283,7 +283,7 @@ def _safe_int(value: Any) -> Optional[int]:
             return None
         return int(float(value))
     except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/trade_prediction_contract.py:278: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -327,7 +327,7 @@ def _derive_target_date_from_horizon(prediction_as_of: Any, horizon: Any) -> Opt
     try:
         base = datetime.fromisoformat(resolved_as_of.replace("Z", "+00:00")).date()
     except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/trade_prediction_contract.py:321: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     return _add_business_days(base, days).isoformat()
 
@@ -388,7 +388,7 @@ def _direction_from_expected_move(value: Any) -> Optional[str]:
             try:
                 numeric = float(payload.get(key))
             except Exception as _swallowed:
-                logger.warning("packages/strategy-factory/src/strategy_factory/application/trade_prediction_contract.py:381: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
             if numeric > 0:
                 return "up"
@@ -404,7 +404,7 @@ def _direction_from_expected_move(value: Any) -> Optional[str]:
         if "%" in text:
             numeric = numeric / 100.0
     except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/trade_prediction_contract.py:396: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if numeric > 0:
         return "up"
@@ -450,7 +450,7 @@ def _coerce_confidence(value: Any) -> Optional[float]:
             return None
         resolved = float(value)
     except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/trade_prediction_contract.py:441: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if resolved < 0.0 or resolved > 1.0:
         return None

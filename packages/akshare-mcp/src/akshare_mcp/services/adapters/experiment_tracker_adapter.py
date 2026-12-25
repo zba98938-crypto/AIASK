@@ -286,7 +286,7 @@ class MlflowTrackerAdapter(ExperimentTrackerAdapter):
                 "completed_at": str(run.info.end_time),
             }
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/adapters/experiment_tracker_adapter.py:287: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
 
     def list_runs(

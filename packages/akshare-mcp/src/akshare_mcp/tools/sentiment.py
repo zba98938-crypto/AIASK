@@ -21,7 +21,7 @@ def _to_float(value: Any) -> float | None:
             return None
         return float(value)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/sentiment.py:21: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -44,7 +44,7 @@ def _to_utc_datetime(value: Any) -> datetime | None:
         try:
             dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/sentiment.py:43: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
@@ -89,7 +89,7 @@ def _validate_index_close(code: str, close: float | None) -> bool:
     try:
         return lo <= float(close) <= hi
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/sentiment.py:87: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return False
 
 
@@ -216,7 +216,7 @@ def register(mcp):
                         )
                         news_headlines = [r['content'][:200] for r in rows if r.get('content')]
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/sentiment.py:213: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
             if hasattr(db, "list_market_headline_labels"):
                 try:
@@ -235,7 +235,7 @@ def register(mcp):
                     if row:
                         fund_flow_data = dict(row)
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/sentiment.py:231: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
             result = sentiment_analyzer.analyze_sentiment(
@@ -262,7 +262,7 @@ def register(mcp):
                 if limit_up:
                     breadth_data = limit_up
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/sentiment.py:257: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
             result = sentiment_analyzer.calculate_fear_greed_index(
                 index_klines=index_klines or None,
@@ -645,7 +645,7 @@ def register(mcp):
                             f"{type(exc_user).__name__}: {exc_user}"
                         )
                     except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/sentiment.py:639: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         pass
                 await conn.execute(
                     """INSERT INTO user_profile_snapshots

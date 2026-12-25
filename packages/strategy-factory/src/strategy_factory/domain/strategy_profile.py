@@ -103,7 +103,7 @@ def _safe_int(value: Any) -> int:
     try:
         return int(value or 0)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/domain/strategy_profile.py:103: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return 0
 
 

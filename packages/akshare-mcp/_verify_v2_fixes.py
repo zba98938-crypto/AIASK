@@ -24,7 +24,7 @@ if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/_verify_v2_fixes.py:55: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
 # 让 import 找到 src/ 包(本脚本位于 packages/akshare-mcp/_verify_v2_fixes.py)

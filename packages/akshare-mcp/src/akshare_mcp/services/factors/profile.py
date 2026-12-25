@@ -203,7 +203,7 @@ async def _fetch_peer_codes(db, code: str, industry: str) -> tuple[list[str], li
                 if extra_codes:
                     industry_codes_db = (industry_codes_db + extra_codes)[:50]
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factors/profile.py:203: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
         return industry_codes_db, market_codes_db
@@ -224,7 +224,7 @@ async def _collect_peer_factor_values(db, codes: list[str], lookback_days: int, 
             if current is not None and np.isfinite(current):
                 values.append(float(current))
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factors/profile.py:223: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     return values
 

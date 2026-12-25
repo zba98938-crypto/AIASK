@@ -82,7 +82,7 @@ def analyze_new_data(prev: dict) -> dict:
                 if not isinstance(sm, dict):
                     raise ValueError("expected JSON object in quality report")
             except Exception as _swallowed:
-                logger.warning("scripts/legacy/dev_v1_ops/gray/_test_density_cycle.py:98: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
             lane = str(sm.get("submission_lane") or "")
             grade = str(sm.get("validation_grade") or "")
@@ -136,7 +136,7 @@ def analyze_new_data(prev: dict) -> dict:
                     if k in sm:
                         run_summary[k] = sm[k]
             except Exception as _swallowed:
-                logger.warning("scripts/legacy/dev_v1_ops/gray/_test_density_cycle.py:149: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
     return {"qr": qr_stats, "exp": exp_stats, "run": run_summary}
 

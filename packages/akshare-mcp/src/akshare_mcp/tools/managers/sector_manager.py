@@ -317,7 +317,7 @@ def register_sector_manager(mcp):
                             source_chain.append('db.block_stocks')
                             return [{'code': str(row['stock_code'])} for row in rows if row.get('stock_code')], 'db_block_stocks'
                     except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/sector_manager.py:317: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         pass
 
                     stocks_res = await get_block_stocks(block_code)
@@ -351,7 +351,7 @@ def register_sector_manager(mcp):
                             if raw_change is not None:
                                 realtime_returns.append(float(raw_change) / 100.0)
                         except Exception as _swallowed:
-                            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/sector_manager.py:350: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                             pass
 
                     avg_return = None
@@ -461,7 +461,7 @@ def register_sector_manager(mcp):
                                 })
                             sectors.sort(key=lambda x: x['return'], reverse=True)
                     except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/sector_manager.py:459: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         pass
                 
                 if not sectors:

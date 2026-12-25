@@ -109,7 +109,7 @@ def _parse_time(value: Any) -> Optional[datetime]:
             try:
                 dt = datetime.fromisoformat(f"{text}T00:00:00+00:00")
             except ValueError as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/strategy_lifecycle_shared/incubation.py:109: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return None
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)

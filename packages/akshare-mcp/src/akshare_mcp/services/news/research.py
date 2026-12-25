@@ -200,7 +200,7 @@ def get_stock_research(
                             alias_hits=alias_hits,
                         )
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/research.py:204: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         # 2. 降级: 东财 datacenter 研报
@@ -215,7 +215,7 @@ def get_stock_research(
                     alias_hits=alias_hits,
                 )
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/research.py:218: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         # 3. 降级: AkShare
@@ -306,10 +306,10 @@ def search_research(keyword: str = "", stock_code: str = "", days: int = 90) -> 
                                     if df_rc is not None and not df_rc.empty:
                                         df_ts = df_rc if df_ts is None or df_ts.empty else df_ts._append(df_rc, ignore_index=True)
                                 except Exception as _swallowed:
-                                    logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/research.py:334: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                                     pass
                     except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/research.py:336: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         pass
 
                 if df_ts is not None and not df_ts.empty:
@@ -335,7 +335,7 @@ def search_research(keyword: str = "", stock_code: str = "", days: int = 90) -> 
                     if reports:
                         return ok({"keyword": keyword, "stockCode": code, "reports": reports, "total": len(reports)})
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/research.py:361: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         # 2. 降级: 东财 datacenter
@@ -348,7 +348,7 @@ def search_research(keyword: str = "", stock_code: str = "", days: int = 90) -> 
                     reports = _filter_recent_reports([{"stockCode": code, **i} for i in items], since)
                     return ok({"keyword": keyword, "stockCode": code, "reports": reports, "total": len(reports)})
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/research.py:373: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
         # 3. 降级: AkShare
@@ -397,7 +397,7 @@ def search_research(keyword: str = "", stock_code: str = "", days: int = 90) -> 
                         "message": "结果来自数据库研报缓存",
                     })
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/research.py:502: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         return ok({"keyword": keyword, "stockCode": code, "reports": [], "total": 0, "message": "未找到匹配的研报"})
@@ -439,7 +439,7 @@ def get_analyst_ranking(year: str = "") -> dict:
                             actual_year = str(try_year)
                             break
                     except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/research.py:543: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         continue
 
                 if df is not None and not df.empty:
@@ -475,7 +475,7 @@ def get_analyst_ranking(year: str = "") -> dict:
                             'note': note,
                         })
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/research.py:578: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         # P3-5.20 fix: empty analysts → degraded=true(诊断报告 §5.20)
@@ -564,7 +564,7 @@ def get_research_reports(
                         alias_hits=alias_hits,
                     )
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/research.py:666: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
         # 1. AkShare 东财研报（支持 per-stock 过滤，字段完整）
@@ -604,7 +604,7 @@ def get_research_reports(
                             alias_hits=alias_hits,
                         )
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/research.py:732: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         # 3. 东财 datacenter（RPT_RATINGCHANGE_DET）
@@ -709,7 +709,7 @@ def get_profit_forecast(
                         alias_hits=alias_hits,
                     )
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/research.py:836: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         # 2. Tushare forecast
@@ -727,7 +727,7 @@ def get_profit_forecast(
                         alias_hits=alias_hits,
                     )
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/research.py:853: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         # 3. AkShare

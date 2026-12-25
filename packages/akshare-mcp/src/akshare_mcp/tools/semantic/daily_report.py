@@ -23,7 +23,7 @@ def _parse_date_like(value: Optional[str]):
         try:
             return datetime.strptime(text[:10], fmt).date()
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/semantic/daily_report.py:23: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     return None
 
@@ -231,7 +231,7 @@ def _fetch_index_quotes() -> dict:
                     'amount': idx_data.get('amount', 0)
                 }
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/semantic/daily_report.py:230: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
     return market_summary
 
@@ -320,7 +320,7 @@ async def _fetch_stats(db, report_date: str) -> dict:
                 'total_count': up_count + down_count
             }
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/semantic/daily_report.py:318: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
     # DB 无数据时，尝试 Tushare
@@ -347,10 +347,10 @@ async def _fetch_stats(db, report_date: str) -> dict:
                             }
                             break
                     except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/semantic/daily_report.py:344: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         continue
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/semantic/daily_report.py:346: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     # 仍无数据时，尝试涨停板接口
@@ -364,7 +364,7 @@ async def _fetch_stats(db, report_date: str) -> dict:
                 if isinstance(zt_data, list):
                     stats['limit_up_count'] = len(zt_data)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/semantic/daily_report.py:359: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     return stats
@@ -389,7 +389,7 @@ async def _fetch_hot_sectors(db) -> list:
                     'stock_count': row['stock_count'] or 0
                 })
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/semantic/daily_report.py:383: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
     if not hot_sectors:
@@ -402,7 +402,7 @@ async def _fetch_hot_sectors(db) -> list:
                     if normalized['name']:
                         hot_sectors.append(normalized)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/semantic/daily_report.py:395: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     return hot_sectors
@@ -457,7 +457,7 @@ async def _fetch_capital_flow(db, report_date: str) -> dict:
                     'source': latest.get('source') or 'north_fund_flow',
                 }
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/semantic/daily_report.py:449: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
     # 尝试 Tushare 获取主力资金
@@ -484,10 +484,10 @@ async def _fetch_capital_flow(db, report_date: str) -> dict:
                             }
                             break
                     except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/semantic/daily_report.py:475: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         continue
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/semantic/daily_report.py:477: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     return capital_flow

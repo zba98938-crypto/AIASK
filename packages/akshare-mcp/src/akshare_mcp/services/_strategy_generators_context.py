@@ -26,7 +26,7 @@ class _LLMProxyStrategyGeneratorContextMixin:
         try:
             return float(value or 0.0)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_context.py:360: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return 0.0
 
     @staticmethod
@@ -171,7 +171,7 @@ class _LLMProxyStrategyGeneratorContextMixin:
             try:
                 rows = await db.get_factor_values(codes, factor_name)
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/_strategy_generators_context.py:504: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
             latest_by_code: dict[str, tuple[str, float]] = {}
             for row in list(rows or []):

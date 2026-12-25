@@ -83,7 +83,7 @@ def _truncate(obj, depth=0, max_list=3, max_keys=20):
                 head = str(obj)[:300]
             return {"__type__": type(obj).__name__, "__shape__": shape, "__head__": head}
     except Exception as _swallowed:
-        logger.warning("scripts/data/probes/tdx/probe_tdx_all.py:79: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     return f"<{type(obj).__name__}> {str(obj)[:200]}"
 

@@ -115,7 +115,7 @@ def _safe_series_value(series: list[float], idx: int) -> float | None:
     try:
         value = float(value)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/conditional_returns.py:115: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if not np.isfinite(value):
         return None
@@ -128,7 +128,7 @@ def _compare(left: float | None, op: str, right: Any) -> bool:
     try:
         right_value = float(right)
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/conditional_returns.py:127: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return False
 
     operator = str(op or "==").strip().lower()
@@ -159,7 +159,7 @@ def _declared_condition_value(window: list[dict[str, Any]], field: str) -> float
         try:
             value = float(raw)
         except (TypeError, ValueError) as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/conditional_returns.py:157: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
         return float(value) if np.isfinite(value) else None
 
@@ -192,7 +192,7 @@ def _declared_condition_value(window: list[dict[str, Any]], field: str) -> float
         try:
             period = int(field_key.split("_", 1)[1])
         except (IndexError, ValueError) as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/conditional_returns.py:189: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
         return _safe_series_value(TechnicalAnalysis.calculate_sma(closes, period), idx)
 
@@ -200,7 +200,7 @@ def _declared_condition_value(window: list[dict[str, Any]], field: str) -> float
         try:
             period = int(field_key.split("_", 1)[1])
         except (IndexError, ValueError) as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/conditional_returns.py:196: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
         return _safe_series_value(TechnicalAnalysis.calculate_ema(closes, period), idx)
 
@@ -208,7 +208,7 @@ def _declared_condition_value(window: list[dict[str, Any]], field: str) -> float
         try:
             period = int(field_key.split("_", 1)[1])
         except (IndexError, ValueError) as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/conditional_returns.py:203: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
         series = factor_calculator.calculate_rsi(closes, period=period, as_series=True)
         arr = np.asarray(series, dtype=np.float64)
@@ -225,13 +225,13 @@ def _declared_condition_value(window: list[dict[str, Any]], field: str) -> float
         try:
             period = int(field_key.split("_", 1)[1])
         except (IndexError, ValueError) as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/conditional_returns.py:219: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
         value = factor_calculator.calculate_roc(closes, period=period)
         try:
             value = float(value)
         except (TypeError, ValueError) as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/conditional_returns.py:224: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
         return float(value) if np.isfinite(value) else None
 

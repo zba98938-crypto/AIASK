@@ -115,7 +115,7 @@ class RunEnvelope:
         try:
             self.counts[key] = int(value)
         except (TypeError, ValueError) as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/contracts/run_envelope.py:115: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return
 
     def degrade(self, reason: str) -> None:

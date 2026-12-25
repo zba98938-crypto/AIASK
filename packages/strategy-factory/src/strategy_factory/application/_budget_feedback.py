@@ -774,7 +774,7 @@ def _uses_bulk_matrix_plan(payload: dict[str, Any] | None) -> bool:
             if int(item.get(key) or 0) > 0:
                 return True
         except Exception as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/application/_budget_feedback.py:2143: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     if safe_float(item.get("stock_family_priority"), 0.0) > 0.0:
         return True

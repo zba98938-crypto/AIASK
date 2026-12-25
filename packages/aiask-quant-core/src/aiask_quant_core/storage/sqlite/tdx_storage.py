@@ -28,7 +28,7 @@ def _safe_float(val: Any) -> Optional[float]:
         v = float(val)
         return v if v == v else None
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/tdx_storage.py:31: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

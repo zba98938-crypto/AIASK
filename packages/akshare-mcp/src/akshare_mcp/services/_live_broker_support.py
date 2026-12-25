@@ -34,7 +34,7 @@ def _safe_float(value: Any) -> float | None:
             return None
         return float(value)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/_live_broker_support.py:34: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 def _safe_int(value: Any) -> int | None:
@@ -43,7 +43,7 @@ def _safe_int(value: Any) -> int | None:
             return None
         return int(float(value))
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/_live_broker_support.py:42: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 def _safe_text(*values: Any) -> str | None:

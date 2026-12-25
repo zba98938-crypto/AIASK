@@ -184,7 +184,7 @@ async def main():
                         for k, v in pl.items():
                             print(f"         payload.{k}: {v}")
                     except Exception as _swallowed:
-                        logger.warning("scripts/legacy/dev_v1_ops/gray/_run_incubation_factory.py:201: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         pass
 
     # === 总判定 ===

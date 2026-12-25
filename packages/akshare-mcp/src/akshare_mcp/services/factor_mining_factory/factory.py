@@ -246,7 +246,7 @@ class FactorMiningFactory:
                 successful_pattern_memory=context.successful_pattern_memory,
             )
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/factory.py:238: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         return context
 
@@ -294,7 +294,7 @@ class FactorMiningFactory:
             try:
                 report = json.loads(str(row.get("report") or "{}"))
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/factory.py:284: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
             quality_summary = dict(report.get("quality_summary") or {})
             if isinstance(quality_summary.get("by_engine"), dict):
@@ -591,7 +591,7 @@ class FactorMiningFactory:
             try:
                 return float(value or 0.0)
             except (TypeError, ValueError) as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/factory.py:573: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return 0.0
 
         def _score(candidate: Any) -> tuple[float, float, float, float, float, float]:
@@ -645,7 +645,7 @@ class FactorMiningFactory:
         try:
             return int(value or 0)
         except (TypeError, ValueError) as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/factory.py:626: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return 0
 
     def _build_ic_evaluator(self, db, context):

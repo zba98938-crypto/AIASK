@@ -65,7 +65,7 @@ def _normalize_count_map(value: Any) -> dict[str, int]:
         try:
             count = int(raw_value or 0)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/strategy_mgr_helpers.py:2000: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
         if count <= 0:
             continue

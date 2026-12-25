@@ -243,7 +243,7 @@ class DecayMonitor:
                 return None
             return float(value)
         except (TypeError, ValueError) as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/feedback/decay_monitor.py:246: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
 
     @staticmethod
@@ -292,5 +292,5 @@ class DecayMonitor:
             try:
                 return datetime.strptime(text[:10], "%Y-%m-%d").date()
             except ValueError as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/feedback/decay_monitor.py:294: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return None

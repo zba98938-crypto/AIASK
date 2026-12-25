@@ -112,7 +112,7 @@ def _normalize_validation_params(payload: dict[str, Any]) -> dict[str, int]:
         try:
             parsed = int(value)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_registry.py:110: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
         if parsed > 0:
             normalized[key] = parsed

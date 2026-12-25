@@ -52,7 +52,7 @@ def _safe_float(value: Any) -> float | None:
     try:
         result = float(value)
     except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/trade_prediction_promotion_gate.py:52: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     if result != result:
         return None

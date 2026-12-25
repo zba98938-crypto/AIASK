@@ -86,7 +86,7 @@ async def main():
                     )
                     inserted += 1
                 except Exception as _swallowed:
-                    logger.warning("scripts/data/backfill/backfill_classic_factor_ic.py:85: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass  # Duplicate, skip
 
             total_inserted += inserted

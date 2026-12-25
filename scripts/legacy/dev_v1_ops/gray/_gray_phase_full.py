@@ -111,7 +111,7 @@ def analyze_new_reports(prev_max_id: int) -> dict:
                 if not isinstance(sm, dict):
                     raise ValueError("expected JSON object in quality report")
             except Exception as _swallowed:
-                logger.warning("scripts/legacy/dev_v1_ops/gray/_gray_phase_full.py:125: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
             lane = str(sm.get("submission_lane") or "")
             grade = str(sm.get("validation_grade") or "")

@@ -113,7 +113,7 @@ def json_size_bytes(value: Any) -> int:
     try:
         return len(json.dumps(value or {}, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8"))
     except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/compact_contracts.py:111: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return 0
 
 

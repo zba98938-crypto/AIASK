@@ -378,7 +378,7 @@ def _get_quote_sina(code: str) -> Optional[dict]:
             "source": f"sina_{transport}",
         }
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/market/_quote_support.py:463: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 def _get_quote_tencent(code: str) -> Optional[dict]:
@@ -445,7 +445,7 @@ def _get_quote_tencent(code: str) -> Optional[dict]:
             "source": f"tencent_{transport}",
         }
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/market/_quote_support.py:529: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 def _get_realtime_quote_akshare(code: str) -> Optional[dict]:

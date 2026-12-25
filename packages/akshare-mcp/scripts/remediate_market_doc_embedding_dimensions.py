@@ -53,7 +53,7 @@ def _affected_rows(tag: str) -> int:
     try:
         return int(text.split()[-1])
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/scripts/remediate_market_doc_embedding_dimensions.py:53: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return 0
 
 

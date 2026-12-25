@@ -34,7 +34,7 @@ def _normalize_kwargs(kwargs: dict) -> dict:
             if isinstance(extra, dict):
                 kwargs = {**kwargs, **extra}
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/risk_mgr_helpers.py:34: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
     if "code" not in kwargs or not kwargs.get("code"):
         kwargs["code"] = kwargs.get("stock_code") or kwargs.get("symbol") or kwargs.get("ticker")
@@ -72,7 +72,7 @@ def _parse_list_param(value: Any) -> list:
             if isinstance(parsed, list):
                 return parsed
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/risk_mgr_helpers.py:71: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         return [item.strip() for item in text.split(",") if item.strip()]
     return [value]

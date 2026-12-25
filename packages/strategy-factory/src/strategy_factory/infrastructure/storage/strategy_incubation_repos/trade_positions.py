@@ -93,7 +93,7 @@ class _TradePositionsMixin:
             try:
                 return int(str(value or "").strip().split()[-1])
             except Exception as _swallowed:
-                logger.warning("strategy_factory/infrastructure/storage/strategy_incubation_repos/trade_positions.py:95: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return 0
 
         async with self.acquire() as conn:

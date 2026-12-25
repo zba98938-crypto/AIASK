@@ -59,7 +59,7 @@ def _truncate(obj, depth=0, max_list=3, max_keys=20):
                 head_repr = str(obj)[:300]
             return {"__df_shape__": str(shape), "__head_repr__": head_repr}
     except Exception as _swallowed:
-        logger.warning("scripts/data/probes/tdx/probe_tdx_deep.py:55: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     return f"<{type(obj).__name__}> {str(obj)[:200]}"
 

@@ -73,7 +73,7 @@ if _FACTOR_MAPPING_OVERRIDES_RAW:
             str(k): tuple(str(v) for v in vs) for k, vs in _parsed.items()
         }
     except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/domain/constants.py:72: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
 FACTOR_STRATEGY_MAPPING: Dict[str, tuple[str, ...]] = {
@@ -946,14 +946,14 @@ def _resolve_pipeline_stage_max_tokens(stage: str, legacy_default: int) -> int:
         try:
             return max(128, int(str(specific).strip()))
         except (TypeError, ValueError) as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/domain/constants.py:937: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
     global_override = os.getenv("STRATEGY_PIPELINE_STAGE_MAX_TOKENS")
     if global_override is not None:
         try:
             return max(128, int(str(global_override).strip()))
         except (TypeError, ValueError) as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/domain/constants.py:943: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
     return legacy_default
 

@@ -110,7 +110,7 @@ def _normalize_column(row: Any) -> dict[str, Any]:
             try:
                 return row[index]
             except (IndexError, TypeError, KeyError) as _swallowed:
-                logger.warning("packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/factory_schema_fingerprint.py:109: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return None
 
     return {
@@ -135,7 +135,7 @@ async def collect_factory_schema(conn) -> dict[str, list[dict[str, Any]]]:
         try:
             name = str(row["name"])
         except (KeyError, IndexError, TypeError) as _swallowed:
-            logger.warning("packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/factory_schema_fingerprint.py:133: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
         if not is_factory_table(name):
             continue

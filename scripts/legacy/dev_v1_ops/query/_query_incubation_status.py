@@ -95,7 +95,7 @@ with open_readonly(DB) as con:
                 if not isinstance(sm, dict):
                     raise ValueError("expected JSON object in quality report")
             except Exception as _swallowed:
-                logger.warning("scripts/legacy/dev_v1_ops/query/_query_incubation_status.py:107: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
             lane = str(sm.get("submission_lane") or "")
             lanes[lane] += 1

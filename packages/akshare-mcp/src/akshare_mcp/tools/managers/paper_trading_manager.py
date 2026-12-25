@@ -25,7 +25,7 @@ def _normalize_kwargs(kwargs: dict) -> dict:
             if isinstance(extra, dict):
                 kwargs = {**kwargs, **extra}
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/paper_trading_manager.py:40: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
     if "code" not in kwargs:
         kwargs["code"] = kwargs.get("stock_code") or kwargs.get("symbol")
@@ -296,13 +296,13 @@ def register_paper_trading_manager(mcp):
                     from ...services.matching_engine import get_matching_engine
                     _matching_running = bool(get_matching_engine().status().get('running'))
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/paper_trading_manager.py:310: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
                 try:
                     from ...services.nav_engine import get_nav_engine
                     _nav_running = bool(get_nav_engine().status().get('running'))
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/paper_trading_manager.py:315: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
                 _bypass_warnings: list[str] = []
                 if not _matching_running:

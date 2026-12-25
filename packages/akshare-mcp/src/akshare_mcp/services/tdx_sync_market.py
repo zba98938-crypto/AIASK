@@ -128,7 +128,7 @@ def _to_float(val: Any) -> Optional[float]:
         v = float(val)
         return v if v == v else None
     except (TypeError, ValueError) as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/tdx_sync_market.py:131: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -414,7 +414,7 @@ class _MarketSyncMixin:
                         await db.save_tdx_gpjy_daily(code, rows)
                         ok_codes += 1
                     except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/tdx_sync_market.py:416: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         continue
         return {"updated": ok_codes}
 
@@ -472,7 +472,7 @@ class _MarketSyncMixin:
                         await db.save_tdx_bkjy_daily(bcode, rows)
                         ok_blocks += 1
                     except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/tdx_sync_market.py:473: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         continue
         return {"updated": ok_blocks, "tried": len(block_codes)}
 

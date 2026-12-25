@@ -160,7 +160,7 @@ def _safe_count(value: Any) -> int:
     try:
         return int(value or 0)
     except Exception as _swallowed:
-        logger.warning("packages/strategy-factory/src/strategy_factory/application/run_models.py:279: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return 0
 
 

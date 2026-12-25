@@ -291,7 +291,7 @@ def _run_dcf_distribution(
             if math.isfinite(intrinsic):
                 values.append(intrinsic)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/valuation_engine.py:291: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
 
     payload = {

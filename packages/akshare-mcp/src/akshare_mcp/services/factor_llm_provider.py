@@ -384,7 +384,7 @@ class FactorLLMProvider(LLMProtocol):
         try:
             return bool(getattr(self._client, "is_closed"))
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_llm_provider.py:375: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return False
 
     def _client_state(self) -> str:
@@ -421,7 +421,7 @@ class FactorLLMProvider(LLMProtocol):
             if asyncio.iscoroutine(result):
                 await result
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_llm_provider.py:411: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     def is_enabled(self) -> bool:

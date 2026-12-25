@@ -53,7 +53,7 @@ def _parse_timestamp(value: Any) -> datetime | None:
                 parsed = parsed.replace(tzinfo=timezone.utc)
             return parsed
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/provider_contracts/quality.py:53: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     try:
         parsed = datetime.fromisoformat(text)
@@ -61,7 +61,7 @@ def _parse_timestamp(value: Any) -> datetime | None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/provider_contracts/quality.py:60: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

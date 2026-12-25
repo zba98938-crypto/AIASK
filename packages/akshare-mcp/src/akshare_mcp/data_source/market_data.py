@@ -154,7 +154,7 @@ class MarketDataMixin:
                 datetime.datetime.strptime(value, "%Y%m%d")
                 return True
             except ValueError as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/data_source/market_data.py:161: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return False
 
         # 参数校验
@@ -617,7 +617,7 @@ class MarketDataMixin:
             try:
                 return len(frame) == 0
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/data_source/market_data.py:762: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return False
 
         def _frame_columns(frame) -> set[str]:
@@ -626,14 +626,14 @@ class MarketDataMixin:
                 try:
                     return {str(col) for col in raw}
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/data_source/market_data.py:770: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
             keys = getattr(frame, "keys", None)
             if callable(keys):
                 try:
                     return {str(col) for col in keys()}
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/data_source/market_data.py:776: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
             discovered: set[str] = set()
             for candidate in ("item", "项目", "value", "值"):
@@ -641,7 +641,7 @@ class MarketDataMixin:
                     frame[candidate]
                     discovered.add(candidate)
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/data_source/market_data.py:783: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     continue
             return discovered
 

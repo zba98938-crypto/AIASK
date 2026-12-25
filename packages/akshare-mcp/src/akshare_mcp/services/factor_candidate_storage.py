@@ -157,14 +157,14 @@ async def list_factor_candidate_records_async(
         if isinstance(async_rows, list):
             summary_rows.extend([row for row in async_rows if isinstance(row, dict)])
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_candidate_storage.py:157: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     try:
         sync_rows = list_artifacts(limit=fetch_limit, strategy=FACTOR_MEMORY_STRATEGY)
         if isinstance(sync_rows, list):
             summary_rows.extend([row for row in sync_rows if isinstance(row, dict)])
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_candidate_storage.py:163: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
     ordered_ids = []

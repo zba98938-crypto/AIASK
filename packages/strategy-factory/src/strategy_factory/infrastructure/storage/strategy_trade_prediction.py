@@ -36,7 +36,7 @@ def _coerce_float(value: Any) -> Optional[float]:
             return None
         return float(value)
     except Exception as _swallowed:
-        logger.warning("strategy_factory/infrastructure/storage/strategy_trade_prediction.py:33: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

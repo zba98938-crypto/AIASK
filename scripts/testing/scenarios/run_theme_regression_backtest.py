@@ -86,7 +86,7 @@ async def main():
                 try:
                     industry_tags = json.loads(raw_tags)
                 except Exception as _swallowed:
-                    logger.warning("scripts/testing/scenarios/run_theme_regression_backtest.py:84: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
 
             if not industry_tags:

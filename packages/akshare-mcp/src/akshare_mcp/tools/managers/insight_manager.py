@@ -261,7 +261,7 @@ async def _enrich_daily_kwargs(kwargs: dict) -> dict:
             highlights = d.get("highlights") or []
             hot_sectors = d.get("hot_sectors") or []
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/insight_manager.py:259: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
     # 2) 指数摘要
@@ -286,7 +286,7 @@ async def _enrich_daily_kwargs(kwargs: dict) -> dict:
             first = news_res["data"][0]
             event_text = str(first.get("title") or first.get("summary") or event_text)
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/insight_manager.py:283: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
     north = (capital_flow.get("north_fund") or {}) if isinstance(capital_flow, dict) else {}
@@ -341,7 +341,7 @@ async def _enrich_daily_kwargs(kwargs: dict) -> dict:
             contrib_payload["top_contributors"] = rows_sorted[:3]
             contrib_payload["top_detractors"] = list(reversed(rows_sorted[-3:]))
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/insight_manager.py:337: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     if not contrib_payload["top_contributors"] and market_summary:
         proxy_rows = []

@@ -612,7 +612,7 @@ async def build_user_context(user_id: str | None) -> dict[str, Any]:
                                 )
                             except (TypeError, ValueError) as _swallowed:
                                 # 解析失败 → 跳过此条 snapshot
-                                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/decision_context_builder.py:612: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                                 continue
                         if created_at is None:
                             continue

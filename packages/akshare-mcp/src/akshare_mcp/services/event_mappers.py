@@ -65,7 +65,7 @@ def _millis_to_date_text(value: Any) -> str:
     try:
         return datetime.fromtimestamp(number / 1000, timezone.utc).date().isoformat()
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/event_mappers.py:65: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return ""
 
 

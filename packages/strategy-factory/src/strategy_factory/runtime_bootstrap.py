@@ -40,7 +40,7 @@ def _is_direct_script_invocation(script_path: Path, argv: Sequence[str] | None =
             try:
                 return Path(first).resolve() == target
             except Exception as _swallowed:
-                logger.warning("packages/strategy-factory/src/strategy_factory/runtime_bootstrap.py:50: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 return False
     return False
 

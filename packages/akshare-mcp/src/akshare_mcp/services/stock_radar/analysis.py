@@ -264,7 +264,7 @@ def _numeric_from_keys(item: dict[str, Any], keys: tuple[str, ...]) -> float | N
         try:
             return float(value)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/stock_radar/analysis.py:264: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     return None
 

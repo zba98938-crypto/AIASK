@@ -271,14 +271,14 @@ def merge_autonomy_tasks_with_budget(
         try:
             return int(value or 0)
         except Exception as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/application/_autonomy_task_selection.py:262: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return 0
 
     def _safe_float(value: Any) -> float:
         try:
             return float(value or 0.0)
         except Exception as _swallowed:
-            logger.warning("packages/strategy-factory/src/strategy_factory/application/_autonomy_task_selection.py:268: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return 0.0
 
     def _feedback_blocked(task: dict[str, Any]) -> bool:

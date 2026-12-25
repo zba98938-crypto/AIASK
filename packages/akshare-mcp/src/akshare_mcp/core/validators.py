@@ -50,7 +50,7 @@ class StockQuote(BaseModel):
             # 如果是浮点数，转换为整数
             return int(float(v))
         except (ValueError, TypeError) as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/core/validators.py:51: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
 
     @field_validator('volume')
@@ -104,7 +104,7 @@ class KlineData(BaseModel):
             # 如果是浮点数，转换为整数
             return int(float(v))
         except (ValueError, TypeError) as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/core/validators.py:104: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return None
 
     @field_validator('volume')

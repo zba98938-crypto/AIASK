@@ -101,7 +101,7 @@ def _float_or_none(value: Any) -> Optional[float]:
             return None
         return float(value)
     except Exception as _swallowed:
-        logger.warning("packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/kline.py:104: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -294,7 +294,7 @@ class KlineMixin:
                     try:
                         return _dt.strptime(val, fmt)
                     except ValueError as _swallowed:
-                        logger.warning("packages/aiask-quant-core/src/aiask_quant_core/storage/sqlite/kline.py:278: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                         continue
             return None
 

@@ -129,7 +129,7 @@ def get_dragon_tiger(date: str = "", stock_code: str = "") -> dict:
                 for offset in range(1, 6):
                     candidate_dates.append((anchor - timedelta(days=offset)).strftime("%Y%m%d"))
             except ValueError as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/fund_flow_market.py:125: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
         resolved_date = requested_date
@@ -282,7 +282,7 @@ def get_dragon_tiger(date: str = "", stock_code: str = "") -> dict:
                     }
                 )
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/fund_flow_market.py:298: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
 
         response = ok(results)
@@ -655,7 +655,7 @@ def _get_security_meta_map(codes: set[str]) -> dict[str, dict[str, str]]:
         try:
             df = pro.stock_basic(ts_code=ts_code, list_status="L", fields="ts_code,name,industry")
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/fund_flow_market.py:719: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
         if df is None or df.empty:
             continue

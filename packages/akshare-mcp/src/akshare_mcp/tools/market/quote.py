@@ -119,7 +119,7 @@ def _ok_quote_response(
         from ...services.name_sanitize import wrap_response_with_clean_names
         response = wrap_response_with_clean_names(response, fallback="")
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/market/quote.py:123: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     return response
 

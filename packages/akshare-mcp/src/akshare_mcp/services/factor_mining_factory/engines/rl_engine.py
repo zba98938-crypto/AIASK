@@ -209,7 +209,7 @@ class RLAlphaGenEngine:
                         candidates.append(candidate)
                         remember_search_candidates([candidate])
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/engines/rl_engine.py:205: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
         return candidates
 
@@ -323,7 +323,7 @@ class RLAlphaGenEngine:
             })
             return bool(compiled.get("valid"))
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/engines/rl_engine.py:318: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return False
 
     async def _compute_reward(self, expression: str, context: Any) -> float:
@@ -354,7 +354,7 @@ class RLAlphaGenEngine:
                 if expression not in seed_exprs:
                     reward += 0.05
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/engines/rl_engine.py:348: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         evaluator = getattr(context, "quick_ic_evaluator", None)

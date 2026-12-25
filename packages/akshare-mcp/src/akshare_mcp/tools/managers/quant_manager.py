@@ -88,7 +88,7 @@ def register_quant_manager(mcp):
                     if isinstance(extra, dict):
                         tool_kwargs = {**tool_kwargs, **extra}
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_manager.py:143: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
 
             if tool_kwargs.get("kwargs") and isinstance(tool_kwargs.get("kwargs"), str):
@@ -97,7 +97,7 @@ def register_quant_manager(mcp):
                     if isinstance(extra, dict):
                         tool_kwargs = {**tool_kwargs, **extra}
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_manager.py:151: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
 
             if isinstance(tool_kwargs.get("kwargs"), dict):

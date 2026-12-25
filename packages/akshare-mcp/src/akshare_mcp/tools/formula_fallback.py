@@ -99,7 +99,7 @@ def get_default_formula_stock_pool() -> list[str]:
         if codes:
             return codes
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/formula_fallback.py:127: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
     # The akshare index-constituent lookup was removed with the dependency; the

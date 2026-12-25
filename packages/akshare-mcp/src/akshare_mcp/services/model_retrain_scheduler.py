@@ -57,7 +57,7 @@ def _parse_datetime_like(value: Any) -> datetime | None:
             parsed = parser(raw)
             return parsed.astimezone() if parsed.tzinfo is not None else parsed.astimezone()
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/model_retrain_scheduler.py:61: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
     return None
 
@@ -199,7 +199,7 @@ class ModelRetrainScheduler:
             try:
                 return timedelta(hours=max(1, int(interval_hours)))
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/model_retrain_scheduler.py:233: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
         if hint in {"hourly", "intraday_hourly"}:
             return timedelta(hours=1)

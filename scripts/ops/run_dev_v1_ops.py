@@ -66,7 +66,7 @@ def _configure_stdio_utf8() -> None:
             kernel32.SetConsoleCP(65001)
             kernel32.SetConsoleOutputCP(65001)
         except Exception as _swallowed:
-            logger.warning("scripts/ops/run_dev_v1_ops.py:67: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
     for name in ("stdout", "stderr"):
         s = getattr(sys, name, None)
@@ -76,14 +76,14 @@ def _configure_stdio_utf8() -> None:
             s.reconfigure(encoding="utf-8", errors="replace")
             continue
         except Exception as _swallowed:
-            logger.warning("scripts/ops/run_dev_v1_ops.py:76: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
         buf = getattr(s, "buffer", None)
         if buf is not None:
             try:
                 setattr(sys, name, io.TextIOWrapper(buf, encoding="utf-8", errors="replace", line_buffering=True))
             except Exception as _swallowed:
-                logger.warning("scripts/ops/run_dev_v1_ops.py:82: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
 
 
@@ -210,7 +210,7 @@ def cmd_status(args: argparse.Namespace) -> int:
                 if not isinstance(sm, dict):
                     raise ValueError("expected JSON object in quality report")
             except Exception as _swallowed:
-                logger.warning("scripts/ops/run_dev_v1_ops.py:212: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
             lane = str(sm.get("submission_lane") or "")
             lanes[lane] += 1
@@ -559,7 +559,7 @@ async def _intake_async(timeout: int) -> int:
                     for k, v in pl.items():
                         print(f"           {k}: {v}")
                 except Exception as _swallowed:
-                    logger.warning("scripts/ops/run_dev_v1_ops.py:538: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
 
     delta = post_event - pre_event

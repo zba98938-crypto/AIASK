@@ -447,7 +447,7 @@ async def list_market_temperature_industry_constituents(
             try:
                 candidates.append(dict(raw_row or {}))
             except (TypeError, ValueError) as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/market_temperature/__init__.py:471: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
         matches = [
             row

@@ -155,7 +155,7 @@ def _bypass_proxy_for_url(url: str) -> None:
             os.environ["NO_PROXY"] = updated
             os.environ["no_proxy"] = updated
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/data_source/__init__.py:164: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
 
@@ -182,7 +182,7 @@ class DataSourceManager(QuotesMixin, MarketDataMixin, TdxQCenterMixin):
         try:
             load_mcp_env(override=False, only_prefixes=("TDX_", "TUSHARE_", "AKSHARE_"))
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/data_source/__init__.py:190: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         # 本地通达信单例（优先链路）
@@ -207,7 +207,7 @@ class DataSourceManager(QuotesMixin, MarketDataMixin, TdxQCenterMixin):
             try:
                 load_mcp_env(override=False, only_prefixes=("TUSHARE_",))
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/data_source/__init__.py:214: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
             self.tushare_token = os.getenv("TUSHARE_TOKEN", "").strip()
             self.tushare_http_url = os.getenv("TUSHARE_HTTP_URL", "").strip()
@@ -224,7 +224,7 @@ class DataSourceManager(QuotesMixin, MarketDataMixin, TdxQCenterMixin):
                     self.ts_pro._DataApi__http_url = self.tushare_http_url.rstrip("/")
                     _bypass_proxy_for_url(self.tushare_http_url)
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/data_source/__init__.py:231: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     pass
         except Exception as e:
             safe_stderr_print(f"[DataSource] Tushare init failed: {e}")

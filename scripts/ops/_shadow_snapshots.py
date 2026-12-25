@@ -65,7 +65,7 @@ def _safe_float(value: Any) -> float | None:
             return None
         return float(value)
     except Exception as _swallowed:
-        logger.warning("scripts/ops/_shadow_snapshots.py:88: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 

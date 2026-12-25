@@ -47,7 +47,7 @@ class FactorAnalyzer:
             try:
                 close_val = float(close_raw)
             except (TypeError, ValueError) as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_analysis.py:46: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
             if not np.isfinite(close_val):
                 continue

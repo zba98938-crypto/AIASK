@@ -61,7 +61,7 @@ def _parse_date(value: Any) -> Optional[date]:
         if len(s) >= 8:
             return datetime.strptime(s[:8], "%Y%m%d").date()
     except ValueError as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/fund_flow_north.py:62: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
     return None
 
@@ -205,7 +205,7 @@ def _get_anchor_date() -> date:
         s = get_latest_trading_date()
         return datetime.strptime(s, "%Y%m%d").date()
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/fund_flow_north.py:205: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
     return date.today()
 
@@ -327,7 +327,7 @@ def _hkex_extract_table_value(table: dict, idx: Optional[int]) -> Any:
     try:
         return tr[idx].get("td", [[None]])[0][0]
     except Exception as _swallowed:
-        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/fund_flow_north.py:326: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         return None
 
 
@@ -375,7 +375,7 @@ def _north_fund_from_hkex(days: int) -> list[dict]:
                 payload = payload[:-1]
             data = json.loads(payload)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/fund_flow_north.py:373: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             continue
 
         sh_dqb = None
@@ -764,7 +764,7 @@ def get_north_fund_holding(stock_code: str) -> dict:
                     data_timestamp=str(tdx_payload.get("trade_date") or "") or None,
                 )
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/market/fund_flow_north.py:761: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         items = _fetch_eastmoney_datacenter(

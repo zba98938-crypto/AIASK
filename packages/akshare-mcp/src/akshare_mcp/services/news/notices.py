@@ -303,7 +303,7 @@ def get_stock_notices(
                         }
                     ))
             except Exception as _swallowed:
-                logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/notices.py:307: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 pass
 
         # 0. Try Tushare Pro announcements first
@@ -321,7 +321,7 @@ def get_stock_notices(
                     }
                 ))
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/notices.py:324: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
         # 1. 单股票优先用东财区间接口，避免全市场逐日扫描导致 partial/超时。
@@ -390,7 +390,7 @@ def get_stock_notices(
                             if _RETRY_SLEEP_SECONDS > 0:
                                 time.sleep(_RETRY_SLEEP_SECONDS)
                 except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/services/news/notices.py:390: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                    logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                     continue
                 if df is None or df.empty or "代码" not in df.columns:
                     continue

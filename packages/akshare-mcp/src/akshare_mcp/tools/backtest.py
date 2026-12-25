@@ -135,7 +135,7 @@ async def _fetch_klines_batch_global(
                     klines_dict[code] = normalized
                     source_counter["sqlite_batch"] += 1
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/backtest.py:128: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
 
     missing_codes = [c for c in normalized_codes if c not in klines_dict]

@@ -504,7 +504,7 @@ def run_probe(doc_scan: dict[str, Any]) -> dict[str, Any]:
     try:
         tq.close()
     except Exception as _swallowed:
-        logger.warning("scripts/data/probes/tdx/probe_tdx_docs_full.py:500: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+        logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
         pass
 
     derived = {

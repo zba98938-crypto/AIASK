@@ -61,7 +61,7 @@ class CommitteeReviewService:
         try:
             return float(value)
         except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/services/_strategy_autonomy_services.py:61: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+            logger.warning("swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             return 0.0
 
     def review_candidates(
