@@ -11,6 +11,7 @@ from aiask_quant_core.storage.sqlite.strategy_factory_json_budget import (
     bounded_json_text,
     strategy_json_field_max_bytes,
 )
+from strategy_factory.contracts.dispatch_receipt import RUN_RECEIPT_FIELDS
 
 logger = logging.getLogger(__name__)
 
@@ -141,10 +142,17 @@ class _WritesMixin:
 
     @classmethod
     def _encode_factory_run_json(cls, field_name: str, value: Any) -> str:
+        receipt = {}
+        limit = cls._factory_run_field_max_bytes(field_name)
+        if field_name == "summary" and isinstance(value, dict):
+            limit = min(limit, strategy_json_field_max_bytes())
+            receipt = {key: value[key] for key in RUN_RECEIPT_FIELDS if key in value}
         value = cls._scrub_storage_json(value or {})
+        if receipt:
+            # Null counts and complete target lists are evidence, even when empty.
+            value.update(receipt)
         encoded = json.dumps(value or {}, ensure_ascii=False, default=str)
         size_bytes = len(encoded.encode("utf-8"))
-        limit = cls._factory_run_field_max_bytes(field_name)
         if size_bytes <= limit:
             return encoded
         if str(field_name or "").strip().lower() == "stages":
@@ -175,6 +183,7 @@ class _WritesMixin:
             value,
             size_bytes=size_bytes,
         )
+        fallback.update(receipt)
         fallback_json = json.dumps(fallback, ensure_ascii=False, default=str)
         if len(fallback_json.encode("utf-8")) <= limit:
             return fallback_json
@@ -185,8 +194,15 @@ class _WritesMixin:
             "original_size_bytes": int(size_bytes),
             "fallback_truncated": True,
             "top_level_keys": sorted(str(key) for key in list((value or {}).keys())[:80]),
+            **receipt,
         }
-        return json.dumps(minimal, ensure_ascii=False, default=str)
+        encoded = json.dumps(minimal, ensure_ascii=False, default=str)
+        if len(encoded.encode("utf-8")) > limit:
+            minimal.pop("top_level_keys")
+            encoded = json.dumps(minimal, ensure_ascii=False, default=str)
+            if len(encoded.encode("utf-8")) > limit:
+                raise ValueError("factory_receipt_over_budget")
+        return encoded
 
     @classmethod
     def _summarize_large_generation_experiment_field(

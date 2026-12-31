@@ -211,7 +211,7 @@ def _apply_quality_session_runtime_defaults() -> None:
     os.environ["STRATEGY_QUALITY_FACTOR_MAINTENANCE_AFTER_MINING"] = "1"
     os.environ.setdefault("STRATEGY_QUALITY_FACTOR_MAINTENANCE_TIMEOUT_SEC", "60")
     os.environ.setdefault("STRATEGY_QUALITY_SIGNAL_TRACKER_TIMEOUT_SEC", "90")
-    # P0 FIX: 补偿逻辑默认禁用 - 只有通过 --enable-compensation 显式启用
+    # Verification runs disable compensation after provider configuration.
     # os.environ.setdefault("INCUBATION_FACTORY_PAPER_EXECUTION_BACKLOG_ENABLED", "1")
     # os.environ.setdefault("INCUBATION_FACTORY_PAPER_EXECUTION_BACKLOG_BATCH_LIMIT", "200")
     # os.environ.setdefault("INCUBATION_FACTORY_EXECUTION_AUDIT_NATIVE_EVIDENCE_BACKFILL_ENABLED", "1")
@@ -221,33 +221,15 @@ def _apply_quality_session_runtime_defaults() -> None:
 
 
 def _apply_compensation_logic_if_enabled(args: argparse.Namespace) -> None:
-    """Apply compensation logic ONLY if explicitly requested via --enable-compensation.
-
-    P0 FIX: 补偿逻辑默认禁用,只能通过显式参数启用。
-    这不是生产观察模式,仅用于补证据验证场景。
-    """
-    if not getattr(args, "enable_compensation", False):
-        return
-
-    # 打印警告
-    LOGGER.warning("=" * 80)
-    LOGGER.warning("⚠️  补偿逻辑已启用 - 这不是生产观察模式")
-    LOGGER.warning("⚠️  Compensation logic enabled - NOT production observation mode")
-    LOGGER.warning("=" * 80)
-
-    # 启用补偿逻辑
-    os.environ["INCUBATION_FACTORY_PAPER_EXECUTION_BACKLOG_ENABLED"] = "1"
-    os.environ["INCUBATION_FACTORY_PAPER_EXECUTION_BACKLOG_BATCH_LIMIT"] = "200"
-    os.environ["INCUBATION_FACTORY_EXECUTION_AUDIT_NATIVE_EVIDENCE_BACKFILL_ENABLED"] = "1"
-    os.environ["INCUBATION_FACTORY_EXECUTION_AUDIT_NATIVE_EVIDENCE_BACKFILL_BATCH_LIMIT"] = "200"
-    os.environ["INCUBATION_FACTORY_STALE_PAPER_POSITION_CLOSURE_ENABLED"] = "1"
-    os.environ["INCUBATION_FACTORY_STALE_PAPER_POSITION_CLOSURE_BATCH_LIMIT"] = "200"
-
-    LOGGER.info("Compensation settings applied:")
-    LOGGER.info("  - Paper Execution Backlog: ENABLED")
-    LOGGER.info("  - Native Evidence Backfill: ENABLED")
-    LOGGER.info("  - Stale Position Closure: ENABLED")
-    LOGGER.warning("=" * 80)
+    """Keep verification isolated from repair, including inherited worker flags."""
+    if getattr(args, "enable_compensation", False):
+        raise ValueError("quality_session_compensation_forbidden")
+    for feature in (
+        "PAPER_EXECUTION_BACKLOG",
+        "EXECUTION_AUDIT_NATIVE_EVIDENCE_BACKFILL",
+        "STALE_PAPER_POSITION_CLOSURE",
+    ):
+        os.environ[f"INCUBATION_FACTORY_{feature}_ENABLED"] = "0"
 
 
 from ._quality_session_collectors import (
@@ -868,11 +850,6 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--resume", action="store_true", help="resume an existing session_id/state.json if present")
     parser.add_argument("--render-only", action="store_true", help="only reload state.json and rewrite the markdown report")
     parser.add_argument("--verbose", action="store_true", help="enable debug logging")
-    parser.add_argument(
-        "--enable-compensation",
-        action="store_true",
-        help="⚠️ 启用补偿逻辑(backlog/backfill/stale close) - 这不是生产观察模式,仅用于补证据验证",
-    )
     return parser.parse_args(argv)
 
 
@@ -1020,8 +997,8 @@ def main(argv: list[str] | None = None) -> int:
     sqlite_path = default_sqlite_path()
     _apply_base_session_env(sqlite_path)
     _apply_quality_session_runtime_defaults()
-    _apply_compensation_logic_if_enabled(args)  # P0 FIX: 补偿逻辑条件启用
     load_provider_env(override=False)
+    _apply_compensation_logic_if_enabled(args)
     try:
         args.quality_mode_configs = resolve_quality_session_modes(
             args.quality_modes,

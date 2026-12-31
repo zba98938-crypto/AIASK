@@ -59,7 +59,8 @@ def test_maintained_runner_passes_codes_and_claims_before_cycle(monkeypatch):
 
     monkeypatch.setattr(module, "_build_scheduler", build)
     result = asyncio.run(runner.run_once())
-    assert result["success"]
+    assert result["technical_success"] and not result["product_success"]
+    assert not result["success"]
     assert events == [
         {"db_provider": "fake"},
         {"execution_mode": "shadow_readonly", "target_codes": ["600519"]},
@@ -78,7 +79,8 @@ def test_root_runner_accepts_scheduler_native_result() -> None:
         elapsed_seconds=1.25,
     )
 
-    assert result["success"] is True
+    assert result["technical_success"] is True
+    assert result["success"] is result["product_success"] is False
     assert result["data"]["status"] == "success"
     assert result["data"]["elapsed_seconds"] == 1.25
 

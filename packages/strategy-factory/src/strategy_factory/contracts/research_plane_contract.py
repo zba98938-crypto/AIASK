@@ -529,6 +529,15 @@ def build_candidate_artifact(candidates: list[dict[str, Any]] | None = None) -> 
         for item in list(candidates or [])
         if isinstance(item, dict)
     ]
+    from .evidence import digest
+
+    manifest = [
+        {
+            "candidate_id": item.get("candidate_id") or item.get("id"),
+            "content_hash": digest(item),
+        }
+        for item in items
+    ]
     briefs = [_compact_candidate_brief(item) for item in items[:12]]
     candidate_origin_counts = count_candidate_origins(items)
     targeted_candidate_count = sum(1 for item in items if list(item.get("target_symbols") or []))
@@ -555,6 +564,7 @@ def build_candidate_artifact(candidates: list[dict[str, Any]] | None = None) -> 
         "task_source_counts": _count_by(items, _candidate_task_source),
         "family_counts": _count_by(items, _candidate_family),
         "candidate_briefs": briefs,
+        "candidate_manifest": manifest,
     }
 
 

@@ -311,6 +311,11 @@ class EventDb:
         self.events.append(row)
         return row
 
+    async def get_market_event_evidence(self, event_id):
+        event = next(row for row in self.events if row["event_id"] == event_id)
+        return {"documents": {uid: {"stock_code": "600519", "provider": "cninfo"}
+                              for uid in event["source_doc_uids"]}}
+
     async def save_factory_event_cluster(self, row):
         return row
 

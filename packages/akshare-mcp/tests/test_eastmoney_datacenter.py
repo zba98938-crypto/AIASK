@@ -369,3 +369,194 @@ def test_category_selection(raw: str, expected: list[str]) -> None:
 def test_an_unknown_category_is_refused() -> None:
     with pytest.raises(SystemExit, match="unknown category"):
         _load_sync()._selected("calendar,stocks")
+
+
+def test_incomplete_financial_and_industry_reports_have_no_side_effects(ledger, monkeypatch):
+    sync = _load_sync()
+    for key, rows, worker, table in (
+        ('financials', _main_finance_rows(), sync.sync_financials, 'financials'),
+        ('blocks', _earnings_rows(), sync.sync_blocks_from_finance, 'market_blocks'),
+    ):
+        for metadata in ({'complete': False}, {'truncated': True}, {'failed_pages': [2]}, {'duplicate_rows': 1}):
+            data = {'rows': rows, 'source': 'eastmoney:test', 'complete': True,
+                    'truncated': False, 'failed_pages': [], **metadata}
+            monkeypatch.setattr(sync, '_report', lambda *a, **kw: data)
+            before = ledger.total_changes
+            reported = worker(ledger, _ARGS)
+            assert reported['category'] == key
+            assert not reported['complete'] and reported['written'] == 0
+            assert ledger.total_changes == before
+            assert ledger.execute('SELECT count(*) FROM ' + table).fetchone()[0] == 0
+
+
+def test_financial_window_rejects_overlap_and_failed_tail(ledger, monkeypatch):
+    from datetime import date
+    from urllib.parse import unquote
+
+    sync = _load_sync()
+    args = SimpleNamespace(apply=True, financial_years=1, financial_window='quarter', max_rows=0)
+    monkeypatch.setattr(sync, '_financial_today', lambda: date(2027, 4, 5))
+    calls = []
+
+    def get_report(name, **kw):
+        calls.append(unquote(kw['filter_expression']))
+        assert name == 'RPT_F10_FINANCE_MAINFINADATA'
+        assert kw['sort_columns'] == 'REPORT_DATE,SECURITY_CODE'
+        assert 'TOTALOPERATEREVE' in kw['columns'] and 'ZCFZL' in kw['columns']
+        row = dict(_main_finance_rows()[0], REPORT_DATE='2026-03-31')
+        return {'source': 'eastmoney:test', 'rows': [row], 'complete': True,
+                'failed_pages': [], 'truncated': False}
+
+    monkeypatch.setattr(sync, '_report', get_report)
+    result = sync.sync_financials(ledger, args)
+    assert calls == ["&filter=(REPORT_DATE>='2026-01-01')(REPORT_DATE<'2026-04-01')",
+                     "&filter=(REPORT_DATE>='2026-04-01')(REPORT_DATE<'2026-07-01')"]
+    assert not result['complete'] and result['written'] == 0
+    assert result['windows'][-1]['reason'] == 'outside_period'
+    assert ledger.execute('SELECT count(*) FROM financials').fetchone()[0] == 0
+    calls.clear()
+
+    def missing_page(name, **kw):
+        report = get_report(name, **kw)
+        if len(calls) == 2:
+            report.update(complete=False, failed_pages=[2], rows=[])
+        return report
+
+    monkeypatch.setattr(sync, '_report', missing_page)
+    result = sync.sync_financials(ledger, args)
+    assert result['written'] == 0 and result['failed_pages'] == [2]
+    assert len(calls) == 2 and not result['complete']
+    assert ledger.execute('SELECT count(*) FROM financials').fetchone()[0] == 0
+
+
+def test_financial_quarters_join_once_and_keep_prior_values(ledger, monkeypatch):
+    from datetime import date
+    from urllib.parse import unquote
+
+    sync = _load_sync()
+    args = SimpleNamespace(apply=True, financial_years=1, financial_window='quarter', max_rows=0)
+    monkeypatch.setattr(sync, '_financial_today', lambda: date(2027, 3, 31))
+    calls = []
+
+    def get_report(name, **kw):
+        calls.append(unquote(kw['filter_expression']))
+        period = ('2026-03-31', '2026-06-30', '2026-09-30', '2026-12-31', '2027-03-31')[(len(calls) - 1) % 5]
+        row = dict(_main_finance_rows()[0], REPORT_DATE=period)
+        if len(calls) > 5:
+            row.update(TOTALOPERATEREVE=None, PARENTNETPROFIT=None)
+        return {'rows': [row], 'source': 'eastmoney:test', 'complete': True,
+                'failed_pages': [], 'truncated': False}
+
+    monkeypatch.setattr(sync, '_report', get_report)
+    for _ in range(2):
+        result = sync.sync_financials(ledger, args)
+        assert result['complete'] and result['written'] == 5
+    assert calls[-1].endswith("(REPORT_DATE<'2027-04-01')")
+    assert ledger.execute('SELECT count(*),count(revenue),count(net_profit) FROM financials').fetchone() == (5, 5, 5)
+
+
+def test_two_variants_of_one_financial_period_are_refused(ledger, monkeypatch):
+    sync = _load_sync()
+    row = _main_finance_rows()[0]
+    monkeypatch.setattr(sync, '_report', lambda *a, **kw: {
+        'rows': [row, dict(row, EPSJB=1)], 'source': 'eastmoney:test', 'complete': True,
+        'failed_pages': [], 'truncated': False,
+    })
+    result = sync.sync_financials(ledger, _ARGS)
+    assert not result['complete'] and result['written'] == 0
+    assert ledger.execute('SELECT count(*) FROM financials').fetchone()[0] == 0
+
+
+def test_financial_date_reads_complete_period_in_small_pages(ledger, monkeypatch):
+    from datetime import date
+    from urllib.parse import unquote
+
+    sync = _load_sync()
+    monkeypatch.setattr(sync, '_financial_today', lambda: date(2026, 12, 30))
+    args = sync.parse_args(['--apply', '--what', 'financials', '--financial-report-date', '2026-09-30'])
+    row = dict(_main_finance_rows()[0], REPORT_DATE='2026-09-30')
+
+    def get_report(name, **kw):
+        assert name == 'RPT_F10_FINANCE_MAINFINADATA'
+        assert kw['page_size'] == 50
+        assert unquote(kw['filter_expression']) == "&filter=(REPORT_DATE='2026-09-30')"
+        return {'rows': [row], 'source': 'eastmoney:test', 'complete': True,
+                'failed_pages': [], 'truncated': False}
+
+    monkeypatch.setattr(sync, '_report', get_report)
+    result = sync.sync_financials(ledger, args)
+    assert result['complete'] and result['written'] == 1
+    assert ledger.execute('SELECT report_date FROM financials').fetchall() == [('2026-09-30',)]
+
+    row['REPORT_DATE'] = '2026-03-31'
+    result = sync.sync_financials(ledger, args)
+    assert not result['complete'] and result['written'] == 0
+    assert result['windows'][0]['reason'] == 'outside_period'
+    assert ledger.execute('SELECT report_date FROM financials').fetchall() == [('2026-09-30',)]
+
+
+def test_financial_sync_keeps_observed_versions_for_session_close(tmp_path, monkeypatch):
+    import asyncio
+    from datetime import date, datetime, timezone
+
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+
+    async def exercise():
+        sync = _load_sync()
+        path = tmp_path / 'versions.sqlite3'
+        db = SQLiteAdapter(path)
+        await db.initialize()
+        try:
+            row = dict(_main_finance_rows()[0], NOTICE_DATE='2026-08-03 00:00:00',
+                       UPDATE_DATE='2026-08-03 00:00:00')
+            observations = iter(datetime(2026, 8, day, hour, tzinfo=timezone.utc)
+                                for day, hour in [(4, 8), (6, 6), (7, 6), (8, 6)])
+            monkeypatch.setattr(sync, '_financial_observed_at', lambda: next(observations))
+            def report(*args, **kwargs):
+                assert {'NOTICE_DATE', 'UPDATE_DATE'} <= set(kwargs['columns'].split(','))
+                return {'rows': [row], 'source': 'eastmoney:test', 'complete': True,
+                        'failed_pages': [], 'truncated': False}
+
+            monkeypatch.setattr(sync, '_report', report)
+            with sqlite3.connect(path) as writer:
+                writer.execute("INSERT INTO stocks(stock_code,stock_name) VALUES ('600519','测试股票')")
+                writer.commit()
+                writer.execute("INSERT INTO financials(stock_code,report_date,eps) VALUES ('600519','2026-03-31',1)")
+                writer.commit()
+
+                assert not await db.get_financial_as_of('600519', date(2026, 7, 1))
+                assert sync.sync_financials(writer, _ARGS)['written'] == 1
+                assert not await db.market.get_financial_as_of('600519', date(2026, 8, 3))
+                assert not await db.get_financial_as_of('600519', date(2026, 8, 4))
+                first = await db.get_financial_as_of('600519', date(2026, 8, 5))
+                assert first['eps'] == 35.6 and first['notice_date'] == '2026-08-03'
+
+                row.update(EPSJB=39.0, UPDATE_DATE='2026-08-06 00:00:00')
+                assert sync.sync_financials(writer, _ARGS)['written'] == 1
+                assert (await db.get_financial_as_of('600519', date(2026, 8, 6)))['eps'] == 35.6
+                assert (await db.get_financial_as_of('600519', date(2026, 8, 7)))['eps'] == 39.0
+                assert await db.get_financial_as_of('600519', date(2026, 8, 5)) == first
+
+                row.update(EPSJB=40.0, NOTICE_DATE=None)
+                assert sync.sync_financials(writer, _ARGS)['written'] == 1
+                assert (await db.get_financials('600519'))[0]['eps'] == 40.0
+                assert (await db.get_financial_as_of('600519', date(2026, 8, 10)))['eps'] == 39.0
+
+                row.update(EPSJB=39.0, NOTICE_DATE='2026-08-03 00:00:00')
+                assert sync.sync_financials(writer, _ARGS)['written'] == 1
+                assert writer.execute('SELECT count(*) FROM financial_report_versions').fetchone() == (2,)
+        finally:
+            await db.close()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize('day', ['2026-08-01', '2026-02-30', '2026-12-31'])
+def test_financial_date_refuses_invalid_or_future_dates(monkeypatch, day):
+    from datetime import date
+
+    sync = _load_sync()
+    monkeypatch.setattr(sync, '_financial_today', lambda: date(2026, 12, 30))
+    with pytest.raises(SystemExit) as caught:
+        sync.parse_args(['--what', 'financials', '--financial-report-date', day])
+    assert caught.value.code == 2

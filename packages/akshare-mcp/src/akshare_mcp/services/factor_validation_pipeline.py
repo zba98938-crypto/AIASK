@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import date
 import re
 from typing import Any, Optional
 
 import numpy as np
 import pandas as pd
+from strategy_factory.api.trading_calendar import is_verified_session, verified_sessions_between
 
+from aiask_quant_core.factor_evidence import RETURN_CONVENTION
 from ..data_source import data_source
 from .cost_model import build_cost_model
 from ._factor_search_budget import search_checkpoint
@@ -307,13 +310,16 @@ async def validate_factor_candidate_pipeline(
     factor_key: str | None = None,
     persist_ic_history: bool = True,
     recorded_trial_count: int | None = None,
-    bind_evidence_identity: bool = False,
+    bind_evidence_identity: bool = True,
 ) -> dict[str, Any]:
     """对候选因子执行编译、验证并输出 P1 级治理报告。"""
 
     stage_name = str(stage or "strict").strip().lower()
     if stage_name not in {"quick", "strict", "validated"}:
         stage_name = "strict"
+    horizon_days = max(1, int(horizon_days))
+    min_cross_section = max(3, int(min_cross_section or 3))
+    codes = list(dict.fromkeys(str(item).strip() for item in (codes or []) if str(item).strip()))
 
     compiled = compile_factor_candidate(candidate)
     source_chain = ["services.factor_candidate_compiler"]
@@ -346,7 +352,7 @@ async def validate_factor_candidate_pipeline(
         or "candidate_factor"
     ).strip()
     evidence_identity = None
-    if bind_evidence_identity:
+    if bind_evidence_identity or persist_outputs:
         from .factor_evidence_identity import build_factor_evidence_identity
 
         evidence_identity = build_factor_evidence_identity(
@@ -356,7 +362,7 @@ async def validate_factor_candidate_pipeline(
         )
         resolved_factor_key = evidence_identity["factor_key"]
 
-    for code in [str(item).strip() for item in list(codes or []) if str(item).strip()]:
+    for code in codes:
         search_checkpoint()
         frame, one_source_chain, reason = await _load_validation_frame(db, code, lookback_bars)
         search_checkpoint()
@@ -367,7 +373,21 @@ async def validate_factor_candidate_pipeline(
                 diagnostic_counts["db_get_klines_no_rows"] += 1
             elif "db.get_klines failed" in str(reason):
                 diagnostic_counts["db_get_klines_failed"] += 1
-        if frame.empty or len(frame) < max(60, int(horizon_days) + 40):
+        # Exclude off-calendar quotes before indicator evaluation. Ambiguous
+        # trade dates cannot be resolved by choosing one close arbitrarily.
+        if not frame.empty:
+            parsed = pd.to_datetime(frame["date"], errors="coerce")
+            canonical = parsed.dt.strftime("%Y-%m-%d")
+            valid_dates = (frame["date"] == canonical) & canonical.map(
+                lambda day: isinstance(day, str) and is_verified_session(date.fromisoformat(day))
+            )
+            diagnostic_counts["invalid_or_unverified_bar_date"] += int((~valid_dates).sum())
+            frame = frame.loc[valid_dates].reset_index(drop=True)
+            if frame["date"].duplicated().any():
+                diagnostic_counts["duplicate_trade_dates"] += 1
+                skipped_codes.append({"code": code, "reason": "duplicate_trade_dates"})
+                continue
+        if len(frame) < max(60, horizon_days + 40):
             diagnostic_counts["insufficient_kline"] += 1
             skipped_codes.append({"code": code, "reason": "insufficient_kline"})
             continue
@@ -379,67 +399,71 @@ async def validate_factor_candidate_pipeline(
             skipped_codes.append({"code": code, "reason": f"evaluation_failed: {exc}"})
             continue
 
-        # Normalize one row per trade date before panel construction.
-        if "date" in frame.columns:
-            frame = frame.copy()
-            frame["date"] = frame["date"].astype(str)
-            frame = frame.drop_duplicates(subset=["date"], keep="last").reset_index(drop=True)
-            # recompute factor on deduped frame to keep alignment
-            try:
-                factor_series = evaluate_compiled_factor(compiled, frame)
-            except Exception as exc:
-                diagnostic_counts["evaluation_failed"] += 1
-                skipped_codes.append({"code": code, "reason": f"evaluation_failed: {exc}"})
-                continue
-
         close = pd.to_numeric(frame["close"], errors="coerce").astype(float)
-        future_returns = (close.shift(-int(horizon_days)) - close) / close.replace(0.0, np.nan)
+        close = close.where(np.isfinite(close) & (close > 0))
         date_index = frame["date"].astype(str)
 
         frame_map[code] = frame
         factor_s = pd.Series(factor_series.values, index=date_index, dtype=float)
         close_s = pd.Series(close.values, index=date_index, dtype=float)
         amount_s = pd.Series(pd.to_numeric(frame["amount"], errors="coerce").astype(float).values, index=date_index, dtype=float)
-        if factor_s.index.has_duplicates:
-            factor_s = factor_s[~factor_s.index.duplicated(keep="last")]
-        if close_s.index.has_duplicates:
-            close_s = close_s[~close_s.index.duplicated(keep="last")]
-        if amount_s.index.has_duplicates:
-            amount_s = amount_s[~amount_s.index.duplicated(keep="last")]
         factor_series_map[code] = factor_s
         close_series_map[code] = close_s
         amount_series_map[code] = amount_s
 
-        valid_rows = 0
-        tail_start = max(20, len(frame) - max(int(max_dates), 20) - int(horizon_days))
-        tail_end = max(0, len(frame) - int(horizon_days))
-        for idx in range(tail_start, tail_end):
-            factor_value = _safe_float(factor_series.iloc[idx], np.nan)
-            future_return = _safe_float(future_returns.iloc[idx], np.nan)
-            if not np.isfinite(factor_value) or not np.isfinite(future_return):
+        per_code_stats.append({
+            "code": code, "rows": int(len(frame)), "valid_points": 0,
+            "latest_factor_value": round(float(_safe_float(factor_series.iloc[-1], 0.0)), 6),
+        })
+
+    factor_df = _build_panel(factor_series_map)
+    close_df = _build_panel(close_series_map)
+    amount_df = _build_panel(amount_series_map)
+    sessions: list[str] = []
+    if not close_df.empty:
+        sessions = [day.isoformat() for day in verified_sessions_between(
+            date.fromisoformat(close_df.index[0]), date.fromisoformat(close_df.index[-1])
+        )]
+        factor_df = factor_df.reindex(sessions)
+        close_df = close_df.reindex(sessions)
+        amount_df = amount_df.reindex(sessions)
+        source_chain.append("strategy_factory.api.trading_calendar.verified_sessions_between")
+    return_df = _build_horizon_return_panel(close_df, horizon_days)
+    maturity_stop = max(0, len(sessions) - horizon_days)
+    first_index = max(0, maturity_stop - max(20, int(max_dates)))
+    stats_by_code = {item["code"]: item for item in per_code_stats}
+    for idx in range(first_index, maturity_stop):
+        search_checkpoint()
+        date_key, end = sessions[idx], sessions[idx + horizon_days]
+        cross_section_rows[date_key] = []
+        start_closes = close_df.loc[date_key].to_numpy(dtype=float)
+        end_closes = close_df.loc[end].to_numpy(dtype=float)
+        factors = factor_df.loc[date_key].to_numpy(dtype=float)
+        returns = return_df.loc[date_key].to_numpy(dtype=float)
+        for code, start_close, end_close, factor_value, future_return in zip(
+            close_df.columns, start_closes, end_closes, factors, returns,
+        ):
+            if not np.isfinite(start_close):
+                diagnostic_counts["missing_signal_close"] += 1
                 continue
-            date_key = str(frame.iloc[idx].get("date") or idx)
+            if not np.isfinite(end_close):
+                diagnostic_counts["missing_label_close"] += 1
+                continue
+            if not np.isfinite(factor_value) or not np.isfinite(future_return):
+                diagnostic_counts["invalid_factor_or_return"] += 1
+                continue
             cross_section_rows[date_key].append(
                 {
                     "code": code,
-                    "factor_value": factor_value,
-                    "future_return": future_return,
+                    "factor_value": float(factor_value),
+                    "future_return": float(future_return),
+                    "end": end,
                 }
             )
             if resolved_factor_key:
                 factor_value_rows.append((code, date_key, resolved_factor_key, float(factor_value)))
-            valid_rows += 1
+            stats_by_code[code]["valid_points"] += 1
 
-        per_code_stats.append(
-            {
-                "code": code,
-                "rows": int(len(frame)),
-                "valid_points": int(valid_rows),
-                "latest_factor_value": round(float(_safe_float(factor_series.iloc[-1], 0.0)), 6) if len(factor_series) else 0.0,
-            }
-        )
-
-    min_cross_section = max(3, int(min_cross_section or 3))
     eligible_cross_section_rows = {
         date_key: rows
         for date_key, rows in cross_section_rows.items()
@@ -480,6 +504,23 @@ async def validate_factor_candidate_pipeline(
     }
     if evidence_identity is not None:
         persisted_outputs["evidence_identity"] = evidence_identity
+    effect_contract = candidate.get("effect_contract")
+    if effect_contract is not None:
+        from aiask_quant_core.factor_effects import build_effects, digest
+
+        try:
+            if effect_contract["formula_hash"] != digest(compiled["expression_ast"]):
+                raise ValueError("formula_mismatch")
+            if effect_contract["candidate_version"] != candidate.get("candidate_version"):
+                raise ValueError("candidate_version_mismatch")
+            if effect_contract["snapshot_id"] != candidate.get("snapshot_id"):
+                raise ValueError("snapshot_mismatch")
+            persisted_outputs["factor_effects"] = build_effects(
+                effect_contract, {day: cross_section_rows.get(day, []) for day in effect_contract["dates"]})
+        except (ValueError, KeyError, TypeError, OverflowError) as exc:
+            persisted_outputs["factor_effects"] = {"status": "invalid", "reason": str(exc), "admission_granted": False}
+    else:
+        persisted_outputs["factor_effects"] = {"status": "not_measured", "reason": "missing_effect_contract"}
     if persist_outputs and resolved_factor_key:
         if factor_value_rows and hasattr(db, "save_factor_values_batch"):
             try:
@@ -523,10 +564,6 @@ async def validate_factor_candidate_pipeline(
                     f"factor_ic_count:{type(exc).__name__}:{exc}"
                 )
 
-    factor_df = _build_panel(factor_series_map)
-    close_df = _build_panel(close_series_map)
-    amount_df = _build_panel(amount_series_map)
-    return_df = _build_horizon_return_panel(close_df, horizon_days) if not close_df.empty else pd.DataFrame()
     search_checkpoint()
     lookahead_audit = _build_lookahead_audit(
         compiled,
@@ -543,6 +580,8 @@ async def validate_factor_candidate_pipeline(
         factor_df,
         return_df,
         factor_name=str((compiled.get("candidate") or {}).get("name") or "candidate_factor"),
+        horizon_days=horizon_days,
+        min_cross_section=min_cross_section,
     )
     if oos_report.get("available"):
         source_chain.append("services.validation.FactorValidationPipeline")
@@ -690,6 +729,14 @@ async def validate_factor_candidate_pipeline(
             "skipped_codes": skipped_codes,
             "per_code_stats": per_code_stats,
             "min_cross_section": min_cross_section,
+            "return_convention": RETURN_CONVENTION,
+            "label_window": {
+                "first_signal_session": sessions[first_index] if first_index < maturity_stop else None,
+                "last_signal_session": sessions[maturity_stop - 1] if maturity_stop else None,
+                "latest_observed_session": sessions[-1] if sessions else None,
+                "attempted_signal_sessions": maturity_stop - first_index,
+                "unmatured_signal_sessions": len(sessions) - maturity_stop,
+            },
             "filtered_cross_section_dates": filtered_cross_section_dates,
             "diagnostic_counts": dict(diagnostic_counts),
         },

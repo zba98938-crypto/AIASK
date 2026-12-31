@@ -133,3 +133,50 @@ def test_duplicate_stored_calendar_day_cannot_be_selected_implicitly(series, tmp
     assert read_history(database, "000001") == before
     assert list((tmp_path / "audit/inputs").glob("*.json.gz"))
     assert not (tmp_path / "audit/receipts").exists()
+
+
+def _backfill_feeds(fetched):
+    bars = [{'date': '2026-10-23', 'code': '000001', 'open': 9, 'high': 12,
+             'low': 8, 'close': 10, 'volume': 1100, 'amount': 12000}, *fetched['rows']]
+    return [dict(fetched, channel=channel, rows=[dict(row) for row in bars])
+            for channel in ('sina', 'tencent')]
+
+
+def test_backfill_preserves_existing_rows_ignores_newer_bar_and_keeps_amount_null(series, tmp_path):
+    from akshare_mcp.services.market_data_sync.daily_kline_ingest import backfill_daily_rows
+
+    database, fetched = series
+    before = read_history(database, '000001')
+    feeds = _backfill_feeds(fetched)
+    kwargs = {'audit_dir': tmp_path / 'backfill', 'cutoff': date(2026, 11, 2)}
+    dry_run = backfill_daily_rows(database, '000001', feeds, **kwargs)
+    assert dry_run['planned_count'] == 1 and dry_run['accepted_count'] == 0
+    assert read_history(database, '000001') == before
+    result = backfill_daily_rows(database, '000001', feeds, apply=True, **kwargs)
+    assert result['accepted_count'] == 1
+    assert Path(result['receipt']['path']).exists()
+    after = read_history(database, '000001')
+    assert after[:-1] == before
+    assert after[-1]['time'] == '2026-10-23T15:00:00+08:00'
+    assert after[-1]['amount'] is None and after[-1]['change_pct'] is None
+    assert backfill_daily_rows(database, '000001', feeds, apply=True, **kwargs)['accepted_count'] == 0
+
+
+@pytest.mark.parametrize('disagreement', ['price', 'missing_bar', 'same_source'])
+def test_backfill_refuses_unconfirmed_history(series, tmp_path, disagreement):
+    from akshare_mcp.services.market_data_sync.daily_kline_ingest import backfill_daily_rows
+
+    database, fetched = series
+    before = read_history(database, '000001')
+    feeds = _backfill_feeds(fetched)
+    if disagreement == 'price':
+        feeds[1]['rows'][0]['close'] = 11
+    elif disagreement == 'missing_bar':
+        feeds[1]['rows'].pop(0)
+    else:
+        feeds[1]['channel'] = feeds[0]['channel']
+    with pytest.raises(ValueError, match='backfill_'):
+        backfill_daily_rows(database, '000001', feeds, audit_dir=tmp_path / 'audit',
+                            cutoff=date(2026, 11, 2), apply=True)
+    assert read_history(database, '000001') == before
+    assert not (tmp_path / 'audit' / 'receipts').exists()

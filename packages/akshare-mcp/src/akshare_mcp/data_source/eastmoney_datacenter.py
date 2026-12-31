@@ -194,6 +194,8 @@ def fetch_report(
     expected_pages: Optional[int] = None
     truncated = False
 
+    consecutive_failures = 0
+    expected_rows = 0
     for page in range(1, max_pages + 1):
         result: Optional[dict[str, Any]] = None
         last_error: Optional[BaseException] = None
@@ -233,11 +235,17 @@ def fetch_report(
                     f"report {report_name} unavailable: page 1 failed "
                     f"({type(last_error).__name__}: {last_error})"
                 )
+            consecutive_failures += 1
+            if consecutive_failures >= 3 or (expected_pages and page >= expected_pages):
+                truncated = True
+                break
             continue
 
+        consecutive_failures = 0
         batch = result.get("data") or []
         if expected_pages is None:
             count = int(result.get("count") or 0)
+            expected_rows = count
             expected_pages = max(1, (count + max(1, len(batch)) - 1) // max(1, len(batch)))
         if not batch:
             break
@@ -265,6 +273,8 @@ def fetch_report(
     # turns the failure mode visible for any report and any sort.
     distinct = len({json.dumps(row, sort_keys=True, default=str) for row in rows})
     duplicate_rows = len(rows) - distinct
+    if expected_rows and distinct < expected_rows:
+        truncated = True
 
     return {
         "rows": rows,

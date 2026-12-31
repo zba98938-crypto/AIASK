@@ -84,49 +84,41 @@ def test_p0_2_quality_session_compensation_disabled() -> bool:
     # behaviour and would keep passing if the guard itself were deleted.
     import argparse
 
-    env_key = "INCUBATION_FACTORY_PAPER_EXECUTION_BACKLOG_ENABLED"
+    from unittest.mock import patch
+
+    keys = [f"INCUBATION_FACTORY_{feature}_ENABLED" for feature in (
+        "PAPER_EXECUTION_BACKLOG",
+        "EXECUTION_AUDIT_NATIVE_EVIDENCE_BACKFILL",
+        "STALE_PAPER_POSITION_CLOSURE",
+    )]
     try:
         from strategy_factory.cli.run_strategy_factory_quality_session import (
             _apply_compensation_logic_if_enabled as apply_gate,
         )
-
-        passed = True
-        original = os.environ.pop(env_key, None)
-        try:
-            # Default: the flag must stay unset.
-            apply_gate(argparse.Namespace())
-            if os.environ.get(env_key) is None:
-                print(f"[OK] 默认未启用补偿：{env_key} 未设置")
+        with patch.dict(os.environ):
+            for inherited in (None, "1"):
+                for args in (argparse.Namespace(), argparse.Namespace(enable_compensation=False)):
+                    for key in keys:
+                        if inherited is None:
+                            os.environ.pop(key, None)
+                        else:
+                            os.environ[key] = inherited
+                    apply_gate(args)
+                    if any(os.environ.get(key) != "0" for key in keys):
+                        print("[FAIL] 质量会话未关闭全部补偿开关")
+                        return False
+            try:
+                apply_gate(argparse.Namespace(enable_compensation=True))
+            except ValueError as exc:
+                if str(exc) != "quality_session_compensation_forbidden":
+                    raise
             else:
-                print(f"[FAIL] 默认已启用补偿：{env_key}={os.environ.get(env_key)}")
-                passed = False
-
-            # Explicit opt-out must also stay unset.
-            os.environ.pop(env_key, None)
-            apply_gate(argparse.Namespace(enable_compensation=False))
-            if os.environ.get(env_key) is None:
-                print(f"[OK] enable_compensation=False 时 {env_key} 未设置")
-            else:
-                print(f"[FAIL] enable_compensation=False 仍设置了 {env_key}")
-                passed = False
-
-            # Explicit opt-in must actually arm it.
-            os.environ.pop(env_key, None)
-            apply_gate(argparse.Namespace(enable_compensation=True))
-            if os.environ.get(env_key) == "1":
-                print(f"[OK] enable_compensation=True 时 {env_key}=1")
-            else:
-                print(f"[FAIL] enable_compensation=True 未设置 {env_key}")
-                passed = False
-        finally:
-            os.environ.pop(env_key, None)
-            if original is not None:
-                os.environ[env_key] = original
-
-        if passed:
-            print("\n[PASS] P0-2 修复验证通过")
-            print("   补偿逻辑默认关闭，只有显式 --enable-compensation 才会开启")
-        return passed
+                print("[FAIL] 质量会话未拒绝补偿请求")
+                return False
+            if any(os.environ.get(key) != "0" for key in keys):
+                return False
+        print("[PASS] 质量会话关闭继承的补偿开关并拒绝显式开启")
+        return True
 
     except Exception as exc:
         print(f"[FAIL] P0-2 修复验证失败: {type(exc).__name__}: {exc}")

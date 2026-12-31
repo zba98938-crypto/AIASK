@@ -43,9 +43,16 @@ class LLMSearchEngine:
         try:
             # Phase 1: Generation Chain — 调用现有 LLM provider
             raw_candidates = await self._generation_chain(context, budget)
+            registry = getattr(context, "trial_registry", None)
+            if registry is not None:
+                for candidate in raw_candidates:
+                    registry.record(candidate, "engine_generated")
 
             # Phase 2: Optimization Chain — 快速验证 + 反馈精炼
             refined = await self._optimization_chain(raw_candidates, context)
+            if registry is not None:
+                for candidate in refined[budget.candidate_count:]:
+                    registry.record(candidate, "engine_output_limit")
 
             self._success_count += 1
             self._last_run_at = datetime.now(timezone.utc).isoformat()
@@ -310,25 +317,33 @@ class LLMSearchEngine:
         so LLM-generated expressions go through both AST whitelisting and
         the static lookahead detector. The sandbox accepts and produces the
         same dict shape, so no other engine layer needs to change. Failed
-        candidates are dropped silently (per existing behavior); the sandbox
-        warnings are stored on candidate.generation_trace for downstream
-        diagnostics.
+        candidates are recorded in the run registry. Sandbox warnings for
+        retained candidates are stored in their generation traces.
         """
         from ..sandbox.evaluator import FactorSandbox
 
         sandbox = FactorSandbox()
+        registry = getattr(context, "trial_registry", None)
+
+        def record(candidate: FactorCandidate, event: str, reason: str | None = None) -> None:
+            if registry is not None:
+                registry.record(candidate, event, reasons=[reason] if reason else [])
+
         valid = []
         for candidate in candidates:
             if not candidate.expression_dsl:
+                record(candidate, "engine_structure_rejected", "missing_expression")
                 continue
             try:
                 compiled = sandbox.compile(candidate.to_validation_dict())
                 if not compiled.get("valid"):
+                    record(candidate, "engine_structure_rejected", "compile_invalid")
                     continue
                 lookahead = sandbox.validate_no_lookahead(compiled)
                 if lookahead.get("risk_level") == "high":
                     # high-risk lookahead patterns: drop the candidate to keep
                     # PIT-correctness guarantees and surface why in the trace.
+                    record(candidate, "engine_structure_rejected", "lookahead_high")
                     continue
                 candidate.generation_trace["compiled"] = True
                 candidate.generation_trace["complexity_score"] = compiled.get("complexity", {}).get("score", 0)
@@ -336,7 +351,9 @@ class LLMSearchEngine:
                 if lookahead.get("warnings"):
                     candidate.generation_trace["lookahead_warnings"] = lookahead["warnings"]
                 valid.append(candidate)
+                record(candidate, "engine_structure_passed")
             except Exception as _swallowed:
+                record(candidate, "engine_structure_rejected", type(_swallowed).__name__)
                 logger.warning("packages/akshare-mcp/src/akshare_mcp/services/factor_mining_factory/engines/llm_engine.py:339: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
                 continue
 

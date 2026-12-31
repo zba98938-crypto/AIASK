@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
+from hashlib import sha256
+import json
+import math
 from datetime import date, datetime
 from typing import Any, Optional
 import logging
@@ -58,6 +62,7 @@ class MiningContext:
         universe_rows, health = await cls._load_validation_universe(
             db,
             requested_codes=requested_codes,
+            explicit_scope=bool(codes),
         )
         if not universe_rows:
             warnings.append("healthy_validation_universe_empty")
@@ -76,6 +81,13 @@ class MiningContext:
         if len(validation_codes) < MIN_VALIDATION_UNIVERSE_SIZE:
             warnings.append("validation_universe_insufficient")
         health["selected_validation_count"] = len(validation_codes)
+        selected = set(validation_codes)
+        snapshot = health["selection_snapshot"]
+        snapshot["selected"] = list(validation_codes)
+        snapshot["not_sampled"] = sorted(set(resolved_codes) - selected)
+        health["selection_sha256"] = sha256(json.dumps(
+            snapshot, sort_keys=True, allow_nan=False, separators=(",", ":"),
+        ).encode()).hexdigest()
 
         seed_factors = []
         for name, (expr, inputs) in list(_EXPRESSION_BY_FACTOR.items())[:10]:
@@ -119,39 +131,57 @@ class MiningContext:
         db: Any,
         *,
         requested_codes: list[str],
+        explicit_scope: bool = False,
     ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         rows = await cls._fetch_kline_health_rows(db)
-        if not rows:
-            return [], {
-                "eligible_count": 0,
-                "latest_date": None,
-                "avg_bars": 0.0,
-                "reject_reasons": {"health_query_unavailable": 1},
-            }
-
-        main_date = cls._main_trade_date(rows)
+        source_failed = rows is None
+        indexed = {str(row["code"]).strip(): row for row in rows or [] if row.get("code")}
+        stocks = {code: row for code, row in indexed.items() if cls._in_stock_scope(code)}
         requested = set(requested_codes)
-        seen_codes = {str(row.get("code") or "").strip() for row in rows if row.get("code")}
+        explicit_scope = explicit_scope or bool(requested)
+        universe = sorted(requested if explicit_scope else stocks)
+        main_date = cls._main_trade_date(list(stocks.values()))
+        members: dict[str, dict[str, Any]] = {}
+        rejected: dict[str, str] = {}
         eligible: list[dict[str, Any]] = []
-        reject_reasons: dict[str, int] = {}
-        total_bars = 0
-        total_missing_ratio = 0.0
-        latest_coverage_count = 0
-
-        if requested:
-            missing_requested = len([code for code in requested if code not in seen_codes])
-            if missing_requested:
-                reject_reasons["missing_kline_history"] = missing_requested
-
-        for row in rows:
-            code = str(row.get("code") or "").strip()
-            if requested and code not in requested:
-                continue
+        for code in universe:
+            row = stocks.get(code, {})
             bars = cls._safe_int(row.get("bars"))
+            count = cls._safe_int(row.get("row_count", bars))
             latest = cls._parse_date(row.get("latest_date"))
             missing_ratio = cls._safe_float(row.get("missing_ratio"))
-            reason = ""
-            if bars < MIN_UNIVERSE_BARS:
+            cap = cls._safe_float(row.get("market_cap"))
+            status = str(row.get("list_status") or "").strip().upper()
+            member = {
+                "catalog_present": bool(row.get("stock_code")) if not source_failed else None,
+                "list_status": status or None,
+                "rows": count if not source_failed else None,
+                "bars": bars if not source_failed else None,
+                "first_date": row.get("first_date"),
+                "latest_date": latest.isoformat() if latest else None,
+                "missing_ratio": missing_ratio if count else None,
+                "market_cap": cap if row.get("market_cap") is not None and math.isfinite(cap) else None,
+                "industry": row.get("industry") or None,
+                "market": row.get("market") or None,
+                "last_update": row.get("last_update"),
+                # A database update is not a publication or observation timestamp.
+                "availability": "unknown",
+            }
+            members[code] = member
+            reason = None
+            if not cls._in_stock_scope(code):
+                reason = "outside_stock_scope"
+            elif source_failed:
+                reason = "health_query_unavailable"
+            elif status in {"D", "DELISTED", "退市", "终止上市", "已退市"}:
+                reason = "delisted"
+            elif status in {"P", "暂停上市", "SUSPENDED"}:
+                reason = "listing_suspended"
+            elif not count:
+                reason = "missing_kline_history"
+            elif count != bars:
+                reason = "duplicate_trade_dates"
+            elif bars < MIN_UNIVERSE_BARS:
                 reason = "bars_below_min"
             elif not latest or not main_date:
                 reason = "latest_date_missing"
@@ -159,93 +189,90 @@ class MiningContext:
                 reason = "latest_date_stale"
             elif missing_ratio > MAX_MISSING_ROW_RATIO:
                 reason = "field_missing_ratio_high"
-
             if reason:
-                reject_reasons[reason] = reject_reasons.get(reason, 0) + 1
+                rejected[code] = reason
+                member["reason"] = reason
                 continue
+            eligible.append({**member, "code": code, "market_cap": member["market_cap"] or 0.0})
 
-            total_bars += bars
-            total_missing_ratio += missing_ratio
-            if latest and main_date and latest == main_date:
-                latest_coverage_count += 1
-            eligible.append(
-                {
-                    "code": code,
-                    "industry": row.get("industry") or "",
-                    "market": row.get("market") or "",
-                    "market_cap": cls._safe_float(row.get("market_cap")),
-                    "bars": bars,
-                    "latest_date": latest.isoformat(),
-                    "missing_ratio": missing_ratio,
-                }
-            )
-
-        eligible.sort(
-            key=lambda item: (
-                str(item.get("industry") or ""),
-                str(item.get("market") or ""),
-                -float(item.get("market_cap") or 0.0),
-                str(item.get("code") or ""),
-            )
-        )
-        health = {
-            "eligible_count": len(eligible),
-            "latest_date": main_date.isoformat() if main_date else None,
-            "latest_date_coverage": round(
-                latest_coverage_count / max(1, len(eligible)),
-                4,
-            ) if eligible else 0.0,
-            "avg_bars": round(total_bars / len(eligible), 4) if eligible else 0.0,
-            "avg_field_coverage": round(
-                1.0 - (total_missing_ratio / len(eligible)),
-                4,
-            ) if eligible else 0.0,
-            "reject_reasons": reject_reasons,
-            "total_codes_seen": len(rows),
-            "requested_count": len(requested),
-            "min_required": MIN_VALIDATION_UNIVERSE_SIZE,
-            "target_count": TARGET_VALIDATION_UNIVERSE_SIZE,
-            "min_bars": MIN_UNIVERSE_BARS,
+        eligible.sort(key=lambda item: (
+            item["industry"] or "", item["market"] or "", -item["market_cap"], item["code"],
+        ))
+        latest_date = main_date.isoformat() if main_date else None
+        n = len(eligible)
+        reject_reasons = dict(Counter(rejected.values()))
+        if source_failed and not universe:
+            reject_reasons["health_query_unavailable"] = 1
+        snapshot = {
+            "version": "factor_mining.selection.v1",
+            "source_status": "source_failed" if source_failed else "measured",
+            "scope": "requested" if explicit_scope else "stock_catalog_and_daily_bars",
+            "latest_date": latest_date,
+            "policy": {
+                "min_bars": MIN_UNIVERSE_BARS, "min_required": MIN_VALIDATION_UNIVERSE_SIZE,
+                "max_lag_days": MAX_LATEST_DATE_LAG_DAYS, "max_missing_ratio": MAX_MISSING_ROW_RATIO,
+                "target": TARGET_VALIDATION_UNIVERSE_SIZE,
+                "sampling": "round_robin_industry_market_cap_desc_code_asc",
+            },
+            "members": members,
         }
-        return eligible, health
+        return eligible, {
+            "scope": "conditional_sample", "point_in_time": False,
+            "historical_membership": "unknown", "revision_history": "unknown",
+            "sample_denominator": None if source_failed and not explicit_scope else len(universe),
+            "eligible_count": n, "latest_date": latest_date,
+            "latest_date_coverage": round(sum(r["latest_date"] == latest_date for r in eligible) / n, 4) if n else 0.0,
+            "avg_bars": round(sum(r["bars"] for r in eligible) / n, 4) if n else 0.0,
+            "avg_field_coverage": round(1.0 - sum(r["missing_ratio"] for r in eligible) / n, 4) if n else 0.0,
+            "rejected_codes": rejected, "reject_reasons": reject_reasons,
+            "total_codes_seen": len(stocks), "requested_count": len(requested),
+            "min_required": MIN_VALIDATION_UNIVERSE_SIZE, "target_count": TARGET_VALIDATION_UNIVERSE_SIZE,
+            "min_bars": MIN_UNIVERSE_BARS, "selection_snapshot": snapshot,
+        }
+
+    @staticmethod
+    def _in_stock_scope(code: str) -> bool:
+        return (len(code) == 6 and code.isascii() and code.isdigit()
+                and not code.startswith(("920", "200", "900", "8")))
 
     @classmethod
-    async def _fetch_kline_health_rows(cls, db: Any) -> list[dict[str, Any]]:
-        sql = """
-            SELECT
-                k.code AS code,
-                COUNT(*) AS bars,
-                MIN(substr(k.time, 1, 10)) AS first_date,
-                MAX(substr(k.time, 1, 10)) AS latest_date,
-                AVG(
-                    CASE
-                        WHEN k.open IS NULL OR k.high IS NULL OR k.low IS NULL
-                          OR k.close IS NULL OR k.volume IS NULL OR k.amount IS NULL
-                        THEN 1.0 ELSE 0.0
-                    END
-                ) AS missing_ratio,
-                MAX(s.industry) AS industry,
-                MAX(s.market) AS market,
-                MAX(s.market_cap) AS market_cap
-            FROM kline_1d k
-            LEFT JOIN stocks s ON s.stock_code = k.code
-            WHERE k.code NOT LIKE '920%' AND k.code NOT LIKE '200%'
-              AND k.code NOT LIKE '900%' AND k.code NOT LIKE '8%'
-            GROUP BY k.code
-        """
+    async def _fetch_kline_health_rows(cls, db: Any) -> list[dict[str, Any]] | None:
+        # The market schema has evolved. Old local snapshots may lack updated_at
+        # and list_status. Read catalog and daily bars in a single statement.
+        def query(columns):
+            updated = "MAX(k.updated_at)" if "updated_at" in columns else "NULL"
+            return f"""
+                WITH history AS (
+                    SELECT k.code AS symbol, COUNT(*) AS row_count,
+                        COUNT(DISTINCT substr(k.time, 1, 10)) AS bars,
+                        MIN(substr(k.time, 1, 10)) AS first_date,
+                        MAX(substr(k.time, 1, 10)) AS latest_date,
+                        AVG(CASE WHEN k.open IS NULL OR k.high IS NULL OR k.low IS NULL
+                                OR k.close IS NULL OR k.volume IS NULL OR k.amount IS NULL
+                            THEN 1.0 ELSE 0.0 END) AS missing_ratio,
+                        {updated} AS last_update
+                    FROM kline_1d k GROUP BY k.code
+                )
+                SELECT h.symbol AS code, h.*, s.* FROM history h
+                    LEFT JOIN stocks s ON s.stock_code = h.symbol
+                UNION ALL
+                SELECT s.stock_code AS code, h.*, s.* FROM stocks s
+                    LEFT JOIN history h ON s.stock_code = h.symbol WHERE h.symbol IS NULL
+            """
         try:
             if hasattr(db, "acquire"):
                 async with db.acquire() as conn:
-                    rows = await conn.fetch(sql)
-                return [dict(row) for row in rows or []]
+                    columns = {row["name"] for row in await conn.fetch("PRAGMA table_info(kline_1d)")}
+                    return [dict(row) for row in await conn.fetch(query(columns))]
             raw_conn = getattr(db, "conn", None) or getattr(db, "connection", None)
             if raw_conn is not None:
-                cursor = raw_conn.execute(sql)
-                columns = [desc[0] for desc in cursor.description]
-                return [dict(zip(columns, row)) for row in cursor.fetchall()]
-        except Exception:
-            return []
-        return []
+                columns = {r[1] for r in raw_conn.execute("PRAGMA table_info(kline_1d)")}
+                cursor = raw_conn.execute(query(columns))
+                names = [desc[0] for desc in cursor.description]
+                return [dict(zip(names, row)) for row in cursor.fetchall()]
+        except Exception as exc:
+            logger.warning("Cannot read validation sample metadata: %s", exc)
+        return None
 
     @staticmethod
     def _main_trade_date(rows: list[dict[str, Any]]) -> date | None:

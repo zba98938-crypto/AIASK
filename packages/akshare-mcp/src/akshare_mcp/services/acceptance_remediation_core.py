@@ -244,6 +244,7 @@ class _RemediationCoreMixin:
                             "event_index": int(event.get("index") or 0),
                             "event_date": signal_day.isoformat(),
                             "rebuild_source": "strategy_acceptance_remediation_signal_cache_v1",
+                            "signal_source_kind": "reconstructed",
                             "strategy_type": strategy_type,
                             "action_source": str(event.get("action_source") or "").strip() or None,
                             "event_action": str(event.get("action") or "").strip() or None,

@@ -1,0 +1,53 @@
+case,findings
+test_D01_calendar,D01
+test_D02_O04_certificate[control],D02 O04
+test_D02_O04_certificate[expired],D02 O04
+test_D02_O04_certificate[future_fill],D02 O04
+test_D02_O04_certificate[invalid_fold],D02 O04
+test_D02_O04_certificate[invalid_holdout],D02 O04
+test_D02_O04_certificate[missing_snapshot],D02 O04
+test_D02_O04_certificate[same_day],D02 O04
+test_D02_O04_certificate[short_cost],D02 O04
+test_D03_misaligned_matrix,D03
+test_D05_capacity,D05
+test_D06_factor_admission_is_not_profit,D06
+test_D07_repeat,D07
+test_D08_denominator,D08
+test_D09_event_is_only_research,D09
+test_D10_run_chain,D10
+test_D11_missing_losers,D11
+test_D12_recover_once,D12
+test_D13_version_drift,D13
+test_D14_frequency,D14
+test_O01_mature_replay,O01
+test_O02_readiness[control],O02
+test_O02_readiness[empty],O02
+test_O02_readiness[stale],O02
+test_O02_readiness[zero],O02
+test_O03_renamed_candidate,O03
+test_O05_rank[False],O05
+test_O05_rank[True],O05
+test_O06_signed_formula,O06
+test_O07_search_budget,O07
+test_O08_inverse_pool,O08
+test_O09_atomic_rotation[new],O09
+test_O09_atomic_rotation[old],O09
+test_O09_write_refusal,O09
+test_O10_proxy_after_read_failure,O10
+test_O11_O12_settle[buy],D04 O12
+test_O11_O12_settle[control],D04 O11 O12
+test_O11_O12_settle[interrupted],O11
+test_O11_O12_settle[sell],D04 O12
+test_O13_resume,O13
+test_O14_destination[deprecated],O14
+test_O14_destination[listed],O14
+test_O15_O17_events[late],O15
+test_O15_O17_events[on_time],O15 O17
+test_O15_O17_events[scope],O17
+test_O15_O17_events[tomorrow],O15
+test_O16_publisher,O16
+test_O18_degraded_summary,O18
+test_O19_feedback[missing],O19
+test_O19_feedback[refusal],O19
+test_O19_feedback[zero],O19
+test_O20_observe_shards,O20

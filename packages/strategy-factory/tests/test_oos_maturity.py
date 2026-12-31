@@ -172,3 +172,41 @@ def test_cli_is_read_only_unless_replay_explicitly_selected(experiment, capsys):
     measured = json.loads(capsys.readouterr().out)
     assert measured["status"] == "measured"
     assert measured["quality_admission_granted"] is False
+
+
+@pytest.mark.asyncio
+async def test_durable_review_pending_then_measured_once(experiment, monkeypatch):
+    from strategy_factory.application.oos_review import review_sealed_holdout
+    database, seal, folder, snapshot = experiment
+    with monkeypatch.context() as m:
+        m.setattr(oos_maturity, 'database_utc_now', lambda db: '2026-02-02T15:00:00Z')
+        assert (await review_sealed_holdout(database, seal, folder))['state'] == 'waiting'
+    review = await review_sealed_holdout(database, seal, folder)
+    assert review['state'] == 'reviewed' and not review['quality_admission_granted']
+    assert review['candidate_id'] == snapshot['candidate_id']
+    assert await review_sealed_holdout(database, seal, folder) == review
+    with sqlite3.connect(database) as db:
+        assert db.execute('SELECT state FROM holdout_review_events ORDER BY sequence').fetchall() == [
+            ('replaying',), ('waiting',), ('replaying',), ('reviewed',)]
+    (Path(review['report']['evidence_directory'])/'engine-results.json').write_text('{}')
+    with pytest.raises(ValueError, match='artifact_mismatch'):
+        await review_sealed_holdout(database, seal, folder)
+
+
+@pytest.mark.asyncio
+async def test_service_baseline_reads_review_chain_as_of(experiment, monkeypatch):
+    from strategy_factory.application import oos_review
+    from strategy_factory.cli.service_baseline import measure
+    from strategy_factory.contracts.evidence import digest
+
+    database, seal, folder, _ = experiment
+    plan = dict(session='2026-02-02', frozen_at='2026-02-01T00:00Z', cutoff='2026-02-02T08:00Z',
+                tasks={}, codes=[], sources={}, batches={})
+    monkeypatch.setattr(oos_review, 'database_utc_now', lambda db: '2026-02-03T10:01:00Z')
+    review = await oos_review.review_sealed_holdout(database, seal, folder)
+    assert review['state'] == 'reviewed'
+    before = measure(database, plan, digest(plan), '2026-02-03T10:00Z')['maturity']
+    after = measure(database, plan, digest(plan), '2026-02-03T10:02Z')['maturity']
+    assert before['backlog'] == 1 and before['counts'] == {'unreviewed': 1}
+    assert after['backlog'] == 0 and after['counts'] == {'reviewed': 1}
+    assert after['records'][0]['attempts'] == 1

@@ -6,6 +6,7 @@ import inspect
 import logging
 from typing import Any, Callable, Optional
 
+from ...contracts.run_context import status_metadata
 from ...contracts.submission import SubmissionExecutionOptions
 from ...infrastructure.factory_repository import FactoryRepository
 from .. import utils
@@ -53,6 +54,10 @@ class StrategyUpsertService:
             is_diagnostic_observation = bool(candidate.get("diagnostic_observation"))
             initial_status = diagnostic_observation_final_status() if is_diagnostic_observation else "submitted"
             data = {**dict(data or {}), "status": initial_status}
+            run_id = candidate.get("factory_run_id") or (data.get("params") or {}).get("factory_run_id")
+            provenance = status_metadata({"factory_run_id": run_id} if run_id else {})
+            if provenance:
+                data["_factory_initial_run_id"] = provenance["factory_run_id"]
         await repository.call("save_strategy", data)
         await self._persist_trade_prediction(
             strategy_id=strategy_id,
@@ -78,6 +83,7 @@ class StrategyUpsertService:
                     "factory_submit_diagnostic_observation" if is_diagnostic_observation else "factory_submit"
                 ),
                 metadata={
+                    **provenance,
                     "spawn_reason": candidate.get("spawn_reason"),
                     "strategy_explanation": strategy_explanation,
                     "strategy_explanation_summary": strategy_explanation.get("summary"),

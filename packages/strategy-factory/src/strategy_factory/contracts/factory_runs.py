@@ -7,6 +7,10 @@ MCP clients across all four runtimes.
 
 from __future__ import annotations
 
+from .evidence import identity_view
+from .release_pause import ReleasePaused
+
+
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Mapping
@@ -217,6 +221,7 @@ class FactoryRunContract:
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            "identity": identity_view({"run_id": self.run_id}, self.params, self.summary),
             "contract_version": self.contract_version,
             "run_id": self.run_id,
             "factory": self.factory.value,
@@ -254,6 +259,7 @@ __all__ = [
     "FactoryName",
     "FactoryRunContract",
     "FactoryRunState",
+    "ReleasePaused",
     "normalize_factory_name",
     "normalize_factory_run_state",
     "validate_factory_run_transition",

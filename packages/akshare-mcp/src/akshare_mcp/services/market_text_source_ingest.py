@@ -505,8 +505,9 @@ class MarketEventIngestSupport:
         db,
         *,
         limit: int = 50,
+        stock_codes: list[str] | None = None,
     ) -> dict[str, Any]:
-        return await bridge_normalized_events_to_strategy_factory(db, limit=limit)
+        return await bridge_normalized_events_to_strategy_factory(db, limit=limit, stock_codes=stock_codes)
 
     @staticmethod
     async def _insert_news_cache(
@@ -546,6 +547,34 @@ class MarketEventIngestSupport:
     @staticmethod
     def _map_research_item(item: dict[str, Any]) -> dict[str, Any]:
         return _map_research_item(item)
+
+    @staticmethod
+    async def fetch_required_notices(db, start, end, *, limit, stock_codes):
+        import asyncio
+        from .market_event_recovery import _STATE_KEY, fetch_required_sources_with_recovery
+
+        codes = sorted(set(stock_codes or []))
+        key = _STATE_KEY + (":" + ",".join(codes) if codes else "")
+        providers = ["cninfo"]
+        if not codes or any(c.startswith(("6", "9", "5")) for c in codes):
+            providers.append("sse")
+
+        async def fetch(first, last, provider):
+            return await asyncio.to_thread(
+                fetch_official_market_event_documents, first, last,
+                limit=limit, stock_codes=codes or None, providers=[provider],
+            )
+
+        return await fetch_required_sources_with_recovery(
+            db, fetch, start_iso=start, end_iso=end, required_sources=providers,
+            state_key=key, defer_ack=True,
+        )
+
+    @staticmethod
+    async def acknowledge_notices(db, pending):
+        from .market_event_recovery import _save_state
+        key, receipt = pending
+        await _save_state(db, receipt, key)
 
     @staticmethod
     def _fetch_official_market_event_documents(

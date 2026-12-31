@@ -122,9 +122,10 @@ DSL_SPEC = {
     "operators": ["+", "-", "*", "/"],
     "constants": "numeric only (int, float)",
     "evaluation_semantics": [
-        "expression_dsl is evaluated on a single-stock daily time-series frame",
-        "ts_* operators are time-series operators over one stock history",
-        "cs_* operators are cross-sectional operators (require multi-stock context)",
+        "expression_dsl is evaluated on a date/security panel or a single-stock daily series",
+        "rank is expanding time-series percentile and ts_rank is rolling time-series percentile",
+        "ts_* operators operate independently within each security history",
+        "cs_* operators group by date and require a two-level (date, security) index",
         "if_else(cond, true_val, false_val) for conditional expressions",
     ],
 }

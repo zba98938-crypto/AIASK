@@ -174,7 +174,11 @@ class MCTSSearchEngine:
     ) -> list[FactorCandidate]:
         """MCTS 搜索生成候选因子。"""
         try:
+            registry = getattr(context, "trial_registry", None)
             candidates = self._blueprint_candidates(context, max(1, budget.candidate_count // 2))
+            if registry is not None:
+                for candidate in candidates:
+                    registry.record(candidate, "engine_generated")
             remember_search_candidates(candidates)
             simulations_per_candidate = max(30, self.simulations // max(1, budget.candidate_count))
 
@@ -184,14 +188,20 @@ class MCTSSearchEngine:
                     break
 
                 root = MCTSNode(state=[])
-                best_expr = self._run_mcts(root, simulations_per_candidate)
+                best_expr = self._run_mcts(root, simulations_per_candidate, registry)
 
                 if best_expr and best_expr != "close" and best_expr not in self._visited_expressions:
                     # 验证编译
                     if self._validate_expression(best_expr):
                         self._visited_expressions.add(best_expr)
                         candidates.append(self._build_candidate(best_expr, i))
+                        if registry is not None:
+                            registry.record(candidates[-1], "engine_generated")
                         remember_search_candidates(candidates[-1:])
+                    elif registry is not None:
+                        registry.record_structure(self.engine_id, best_expr, "mcts_selected_invalid")
+                elif best_expr and registry is not None:
+                    registry.record_structure(self.engine_id, best_expr, "mcts_selected_skipped")
 
                 # P1-F: 每次 MCTS 搜索后让出 event loop,使并行 llm_primary httpx 回调有调度窗口。
                 # _run_mcts 是纯 CPU 同步、整循环无 await,会独占 loop 阻塞 LLM 引擎。
@@ -199,7 +209,7 @@ class MCTSSearchEngine:
 
             # 如果 MCTS 产出不足，用随机合法表达式补充
             if len(candidates) < budget.candidate_count:
-                extra = self._generate_random_valid(budget.candidate_count - len(candidates))
+                extra = self._generate_random_valid(budget.candidate_count - len(candidates), registry)
                 candidates.extend(extra)
 
             # 频繁子树回避：限制缓存大小
@@ -280,7 +290,7 @@ class MCTSSearchEngine:
         )
         return unique
 
-    def _generate_random_valid(self, count: int) -> list[FactorCandidate]:
+    def _generate_random_valid(self, count: int, registry: Any = None) -> list[FactorCandidate]:
         """生成随机合法表达式作为补充。"""
         candidates = []
         attempts = 0
@@ -308,14 +318,18 @@ class MCTSSearchEngine:
             else:
                 expr = random.choice(_GRAMMAR["terminal"])
 
+            if registry is not None:
+                registry.record_structure(self.engine_id, expr, "mcts_fallback_proposed")
             if expr not in self._visited_expressions and self._validate_expression(expr):
                 self._visited_expressions.add(expr)
                 candidates.append(self._build_candidate(expr, len(candidates)))
+                if registry is not None:
+                    registry.record(candidates[-1], "engine_generated")
                 remember_search_candidates(candidates[-1:])
 
         return candidates
 
-    def _run_mcts(self, root: MCTSNode, simulations: int) -> str | None:
+    def _run_mcts(self, root: MCTSNode, simulations: int, registry: Any = None) -> str | None:
         """运行 MCTS 搜索。"""
         for _ in range(simulations):
             search_checkpoint()
@@ -327,7 +341,7 @@ class MCTSSearchEngine:
                 node = self._expand(node)
 
             # Simulation
-            reward = self._simulate(node)
+            reward = self._simulate(node, registry)
 
             # Backpropagation
             self._backpropagate(node, reward)
@@ -363,7 +377,7 @@ class MCTSSearchEngine:
         node.children.append(child)
         return child
 
-    def _simulate(self, node: MCTSNode) -> float:
+    def _simulate(self, node: MCTSNode, registry: Any = None) -> float:
         """模拟（随机 rollout + 编译验证）。"""
         state = list(node.state)
 
@@ -392,7 +406,11 @@ class MCTSSearchEngine:
 
         # 奖励：编译有效性 + 新颖性
         reward = 0.0
-        if self._validate_expression(expr):
+        valid = self._validate_expression(expr)
+        if registry is not None:
+            registry.record_structure(self.engine_id, expr, "mcts_rollout")
+            registry.record_structure(self.engine_id, expr, "mcts_rollout_valid" if valid else "mcts_rollout_invalid")
+        if valid:
             reward += 0.6
             # 新颖性奖励
             if expr not in self._visited_expressions:

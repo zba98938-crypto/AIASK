@@ -8,10 +8,7 @@ guard is exercised directly through the installed session entry point.
 from __future__ import annotations
 
 import argparse
-import ast
-import logging
 import os
-from pathlib import Path
 
 import pytest
 
@@ -26,7 +23,7 @@ _COMPENSATION_ENV_KEYS = (
 )
 
 from strategy_factory.cli.run_strategy_factory_quality_session import (
-    LOGGER, _apply_compensation_logic_if_enabled,
+    _apply_compensation_logic_if_enabled,
 )
 
 
@@ -36,47 +33,22 @@ def clean_compensation_env(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(key, raising=False)
 
 
-def test_compensation_is_off_when_no_flag_is_given(clean_compensation_env) -> None:
-    _apply_compensation_logic_if_enabled(argparse.Namespace())
+@pytest.mark.parametrize("flag", [None, False, 0, ""])
+@pytest.mark.parametrize("inherited", [None, "1"])
+def test_verification_disables_repairs(clean_compensation_env, monkeypatch, flag, inherited):
     for key in _COMPENSATION_ENV_KEYS:
-        assert os.environ.get(key) is None, f"{key} was armed without an explicit request"
-
-
-def test_compensation_is_off_when_explicitly_disabled(clean_compensation_env) -> None:
-    _apply_compensation_logic_if_enabled(argparse.Namespace(enable_compensation=False))
+        if inherited:
+            monkeypatch.setenv(key, inherited)
+    _apply_compensation_logic_if_enabled(argparse.Namespace(enable_compensation=flag))
     for key in _COMPENSATION_ENV_KEYS:
-        assert os.environ.get(key) is None, f"{key} was armed despite enable_compensation=False"
-
-
-def test_compensation_is_armed_only_on_explicit_opt_in(clean_compensation_env) -> None:
-    # The guard must not be so tight that the documented opt-in stops working.
-    _apply_compensation_logic_if_enabled(argparse.Namespace(enable_compensation=True))
-    assert os.environ["INCUBATION_FACTORY_PAPER_EXECUTION_BACKLOG_ENABLED"] == "1"
-    assert os.environ["INCUBATION_FACTORY_STALE_PAPER_POSITION_CLOSURE_ENABLED"] == "1"
-    assert (
-        os.environ["INCUBATION_FACTORY_EXECUTION_AUDIT_NATIVE_EVIDENCE_BACKFILL_ENABLED"] == "1"
-    )
-
-
-def test_opt_in_warns_that_this_is_not_an_observation_run(
-    clean_compensation_env, caplog: pytest.LogCaptureFixture
-) -> None:
-    with caplog.at_level(logging.WARNING, logger=LOGGER.name):
-        _apply_compensation_logic_if_enabled(argparse.Namespace(enable_compensation=True))
-    assert any(
-        "NOT production observation mode" in record.getMessage() for record in caplog.records
-    ), "arming compensation must say the run is no longer an observation run"
-
-
-def test_a_falsy_non_bool_flag_does_not_arm_compensation(clean_compensation_env) -> None:
-    for falsy in (0, "", None, [], "false"):
-        for key in _COMPENSATION_ENV_KEYS:
-            os.environ.pop(key, None)
-        _apply_compensation_logic_if_enabled(argparse.Namespace(enable_compensation=falsy))
-        armed = os.environ.get("INCUBATION_FACTORY_PAPER_EXECUTION_BACKLOG_ENABLED")
-        if falsy == "false":
-            # A non-empty string is truthy in Python; record the real behaviour
-            # so a future change to strict parsing is a deliberate decision.
-            assert armed == "1"
+        if key.endswith("_ENABLED"):
+            assert os.environ[key] == "0"
         else:
-            assert armed is None, f"compensation armed by falsy flag {falsy!r}"
+            assert os.environ.get(key) == inherited
+
+
+@pytest.mark.parametrize("flag", [True, "false", "1"])
+def test_quality_session_rejects_repair_requests(clean_compensation_env, flag):
+    with pytest.raises(ValueError, match="quality_session_compensation_forbidden"):
+        _apply_compensation_logic_if_enabled(argparse.Namespace(enable_compensation=flag))
+    assert all(key not in os.environ for key in _COMPENSATION_ENV_KEYS)

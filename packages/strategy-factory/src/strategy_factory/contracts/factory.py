@@ -6,6 +6,13 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional, Protocol, runtime_checkable
 
+from .evidence import (
+    FactoryEvidence,
+    FactoryIdentity,
+    digest as evidence_digest,
+    identity_view,
+    measurement,
+)
 from .storage import (
     MarketDataRepository,
     PublicStrategyFactoryRepository as StrategyFactoryRepository,
@@ -561,7 +568,7 @@ class FactorPoolGateway(Protocol):
         factor_id: str,
         strategy_id: str,
         metrics: JSONDict,
-    ) -> None: ...
+    ) -> dict[str, Any]: ...
 
     async def trigger_mining_cycle(
         self,
@@ -619,6 +626,7 @@ class RiskGateway(Protocol):
 
 
 __all__ = [
+    "FactoryIdentity", "FactoryEvidence", "identity_view", "measurement", "evidence_digest",
     "AutonomyGateway",
     "ExecutableStrategy",
     "ExecutionUniverseContract",

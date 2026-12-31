@@ -122,7 +122,14 @@ async def save_position(db, position: dict, *, get_async_db_method) -> dict:
                     current_price = EXCLUDED.current_price,
                     market_value = EXCLUDED.market_value,
                     profit_rate = EXCLUDED.profit_rate,
-                    updated_at = CURRENT_TIMESTAMP
+                    updated_at = CASE WHEN
+                           paper_positions.stock_name IS NOT EXCLUDED.stock_name
+                        OR paper_positions.quantity IS NOT EXCLUDED.quantity
+                        OR paper_positions.cost_price IS NOT EXCLUDED.cost_price
+                        OR paper_positions.current_price IS NOT EXCLUDED.current_price
+                        OR paper_positions.market_value IS NOT EXCLUDED.market_value
+                        OR paper_positions.profit_rate IS NOT EXCLUDED.profit_rate
+                        THEN CURRENT_TIMESTAMP ELSE paper_positions.updated_at END
                 RETURNING *
                 """,
             position.get('account_id'),
@@ -350,7 +357,18 @@ async def carried_pending_keys(
     }
 
 
-async def settle_orders(
+async def settle_orders(service, db, strategy, signal_date, **options):
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+
+    if isinstance(db, SQLiteAdapter):
+        # Nested acquire() returns the same task-owned handle on this adapter.
+        async with db.acquire() as conn:
+            async with conn.transaction():
+                return await _settle_orders(service, db, strategy, signal_date, **options)
+    return await _settle_orders(service, db, strategy, signal_date, **options)
+
+
+async def _settle_orders(
     service,
     db,
     strategy: dict,
@@ -430,6 +448,16 @@ async def settle_orders(
         execution_day = execution['day']
         execution_ts = service._session_open_timestamp(execution_day)
         exec_price = safe_float(execution['bar'].get('open'), 0.0)
+        if str(order.get('order_type') or '').lower() in {'limit', 'marketable_limit'}:
+            limit = safe_float(order.get('price'), 0.0)
+            if not 0 < limit < float('inf'):
+                rejected.append(await service._update_order(db, order['id'], {
+                    'status': 'rejected', 'reason': 'invalid_limit_price'}))
+                continue
+            if (direction == 'buy' and exec_price > limit) or (direction == 'sell' and exec_price < limit):
+                expired.append(await service._update_order(db, order['id'], {
+                    'status': 'expired', 'reason': 'limit_not_marketable_at_open'}))
+                continue
         day_close = safe_float(execution['bar'].get('close'), 0.0) or exec_price
         commission = round(exec_price * shares * 0.0003, 4)
         position = dict(positions.get(code) or {})

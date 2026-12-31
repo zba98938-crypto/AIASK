@@ -1,5 +1,11 @@
 """Factory runs, artifacts, scheduler state, dispatches and worker ledger."""
 
+RECEIPT_INDEXES = {
+    "idx_strategy_factory_run_artifacts_run_id": "CREATE INDEX IF NOT EXISTS idx_strategy_factory_run_artifacts_run_id ON strategy_factory_run_artifacts(run_id, created_at DESC);",
+    "idx_strategy_factory_run_artifacts_type": "CREATE INDEX IF NOT EXISTS idx_strategy_factory_run_artifacts_type ON strategy_factory_run_artifacts(artifact_type, created_at DESC);",
+    "idx_strategy_factory_scheduler_state_updated_at": "CREATE INDEX IF NOT EXISTS idx_strategy_factory_scheduler_state_updated_at ON strategy_factory_scheduler_state(updated_at DESC);",
+}
+
 
 async def init_runs(conn) -> None:
     # 35. 策略工厂运行历史
@@ -60,12 +66,8 @@ async def init_runs(conn) -> None:
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
     """)
-    await conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_strategy_factory_run_artifacts_run_id ON strategy_factory_run_artifacts(run_id, created_at DESC);"
-    )
-    await conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_strategy_factory_run_artifacts_type ON strategy_factory_run_artifacts(artifact_type, created_at DESC);"
-    )
+    await conn.execute(RECEIPT_INDEXES["idx_strategy_factory_run_artifacts_run_id"])
+    await conn.execute(RECEIPT_INDEXES["idx_strategy_factory_run_artifacts_type"])
 
     await conn.execute("""
         CREATE TABLE IF NOT EXISTS strategy_factory_scheduler_state (
@@ -75,7 +77,7 @@ async def init_runs(conn) -> None:
         );
     """)
     await conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_strategy_factory_scheduler_state_updated_at ON strategy_factory_scheduler_state(updated_at DESC);"
+        RECEIPT_INDEXES["idx_strategy_factory_scheduler_state_updated_at"]
     )
 
     await conn.execute("""

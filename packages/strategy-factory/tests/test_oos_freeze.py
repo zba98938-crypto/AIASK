@@ -50,6 +50,13 @@ def test_archive_to_seal_is_full_future_and_uses_actual_execution(tmp_path, fixt
     seal = status["seals"][0]
     snapshot = seal["snapshot"]
     assert snapshot["final_candidate"] == candidate
+    fields = snapshot["identity"]["fields"]
+    assert fields["run_id"] == "run-1"
+    assert fields["candidate_id"] == candidate["candidate_id"]
+    assert fields["trial_id"] == snapshot["experiment_key"]
+    assert fields["calendar_version"] == snapshot["calendar"]["source_sha256"]
+    assert fields["execution_version"] == snapshot["resolved_candidate"]["execution_contract_hash"]
+    assert snapshot["identity"]["status"] == "unknown"  # no dispatch in legacy archive
     assert json_digest(snapshot) == seal["snapshot_sha256"]
     frozen = datetime.fromisoformat(seal["frozen_at_utc"].replace("Z", "+00:00"))
     assert seal["frozen_at_utc"] == result["observed_at_utc"] == maintained_holdout_clock
@@ -175,7 +182,13 @@ def test_calendar_dates_and_utc_local_midnight_boundary():
     with pytest.raises(ValueError, match="holdout_minimum_twenty_sessions"):
         oos_freeze.plan_future_window("2026-11-04T07:00:00Z", 19)
     with pytest.raises(ValueError, match="holdout_calendar_year_unverified"):
-        oos_freeze.plan_future_window("2026-12-31T07:00:00Z")
+        oos_freeze.plan_future_window("2027-12-31T07:00:00Z")
+    for before, after in [("2026-12-31", "01-04"), ("2027-02-04", "02-15"), ("2027-04-02", "04-06"),
+                          ("2027-04-30", "05-06"), ("2027-06-08", "06-10"), ("2027-09-14", "09-16"),
+                          ("2027-09-30", "10-08")]:
+        window = oos_freeze.plan_future_window(before + "T07:00:00Z")
+        assert window["planned_start"] == "2027-" + after
+        assert window["calendar"]["exchange_notices"]["2027"].endswith("10841920.shtml")
 
 
 def test_status_never_initializes_missing_database_or_schema(tmp_path):

@@ -5,6 +5,7 @@ from ._schema_market_common import (
     _table_columns,
     logger,
 )
+from .financial_report_versions import FINANCIAL_REPORT_VERSIONS_DDL
 
 
 async def init_market_tables_phase_1(conn) -> None:
@@ -107,6 +108,7 @@ async def init_market_tables_phase_1(conn) -> None:
             CREATE UNIQUE INDEX IF NOT EXISTS idx_financials_stock_code_report_date
             ON financials (stock_code, report_date);
         """)
+        await conn.execute(FINANCIAL_REPORT_VERSIONS_DDL)
 
         # 3. 股票信息表
         await conn.execute("""

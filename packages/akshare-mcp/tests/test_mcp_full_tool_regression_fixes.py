@@ -78,6 +78,11 @@ def test_scheduler_run_now_returns_background_job(monkeypatch) -> None:
                 "errors": 0,
                 "elapsed_seconds": 0.01,
                 "quality_status": "fresh",
+                "stages": {"batch_compute": {"historical_ic": {
+                    "ic_history_names": {"momentum": "scoped-momentum"},
+                    "ic_history_source": "scheduler_override",
+                    "ic_universe_hash": "fixture-universe",
+                }}},
             }
 
     monkeypatch.setattr(factor_scheduler, "get_factor_scheduler", lambda: FakeScheduler())
@@ -115,6 +120,9 @@ def test_scheduler_run_now_returns_background_job(monkeypatch) -> None:
         job = status_response["data"]["run_now_job"]
         assert job["status"] == "completed"
         assert job["result_summary"]["run_id"] == "test-run"
+        assert job["result_summary"]["ic_history_names"] == {"momentum": "scoped-momentum"}
+        assert job["result_summary"]["ic_history_source"] == "scheduler_override"
+        assert job["result_summary"]["ic_universe_hash"] == "fixture-universe"
         assert seen["universe"] == ["600519", "000001"]
         assert seen["factors"] == ["momentum"]
         assert seen["batch_size"] == 1

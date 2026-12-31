@@ -235,3 +235,56 @@ def test_factory_control_real_stdio_sqlite_subprocess_e2e(tmp_path, monkeypatch)
             await close_db()
 
     asyncio.run(_run())
+
+
+@pytest.mark.asyncio
+async def test_busy_factory_keeps_confirmed_request_queued_until_drain(tmp_path, monkeypatch):
+    env = _env(tmp_path)
+    for key, value in env.items():
+        if key.startswith("AIASK_") or key in {"HERMES_HOME", "AKSHARE_MCP_SQLITE_PATH", "PYTHONPATH"}:
+            monkeypatch.setenv(key, value)
+    from aiask_agent import factory_dispatcher
+    from strategy_factory.api.runtime import register_factory_schema
+
+    # Stop the launch grace check when the real worker exits. An unusually
+    # slow import must not turn the regression into a race against two seconds.
+    monkeypatch.setattr(factory_dispatcher, "_STARTUP_GRACE_SECONDS", 30)
+    register_factory_schema()
+    db = SQLiteAdapter(path=Path(env["AIASK_SQLITE_PATH"]))
+    await db.initialize()
+    try:
+        first = await db.request_factory_run({"factory": "strategy_factory", "idempotency_key": "active"})
+        assert await db.claim_factory_run(first["run_id"], owner_id="active-worker")
+        store = ActionIntentStore(Path(env["AIASK_AGENT_INTENT_DB"]))
+        intent = store.create(
+            action="factory.run",
+            params={
+                "factory": "strategy_factory",
+                "idempotency_key": "waiting",
+                "params": {"_test_result": {"status": "success", "produced": 1}},
+            },
+        )
+        confirmation = await IntentExecutor(store).confirm(intent["intent_id"])
+        dispatch = confirmation["data"]["execution_result"]
+        run = dispatch["data"]["run"]
+        assert run["status"] == "queued"
+        assert confirmation["success"] and dispatch["success"]
+        assert not dispatch["data"]["worker_started"]
+        assert run["attempt_count"] == 0 and run["failure_kind"] is None
+
+        assert await db.transition_factory_run(
+            first["run_id"], "succeeded", expected_owner_id="active-worker"
+        )
+        for _ in range(2):
+            process = await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "aiask_agent.factory_worker", "--drain",
+                env=env, cwd=ROOT, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            )
+            _, stderr = await asyncio.wait_for(process.communicate(), timeout=30)
+            assert process.returncode == 0, stderr.decode()
+        completed = await db.get_factory_run(run["run_id"])
+        assert completed["status"] == "succeeded" and completed["attempt_count"] == 1
+        assert completed["summary"]["produced"] == 1
+    finally:
+        await db.close()
+        await close_db()

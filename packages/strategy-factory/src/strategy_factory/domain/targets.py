@@ -312,10 +312,23 @@ def _resolve_strategy_sample_selection(
 
 
 async def _update_strategy_status(db, strategy_id: str, status: str, **kwargs) -> None:
-    try:
-        await db.update_strategy_status(strategy_id, status, **kwargs)
-    except TypeError:
-        await db.update_strategy_status(strategy_id, status)
+    from inspect import signature
+
+    update = db.update_strategy_status
+    if kwargs:
+        try:
+            parameters = signature(update)
+        except (ValueError, TypeError):
+            pass
+        else:
+            try:
+                parameters.bind(strategy_id, status, **kwargs)
+            except TypeError:
+                if (kwargs.get("metadata") or {}).get("factory_run_id"):
+                    raise
+                parameters.bind(strategy_id, status)
+                kwargs = {}
+    await update(strategy_id, status, **kwargs)
 
 
 def _normalize_target_codes(values: Any, limit: int = 12) -> List[str]:

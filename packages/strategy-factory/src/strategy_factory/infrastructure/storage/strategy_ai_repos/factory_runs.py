@@ -11,6 +11,14 @@ logger = logging.getLogger(__name__)
 
 
 class _FactoryRunsMixin:
+    async def deliver_factory_evidence(self, evidence, *, sender, receiver, operation, attempt=1, store=None):
+        from ...evidence_store import SQLiteEvidenceStore, deliver
+
+        return await deliver(
+            SQLiteEvidenceStore(self) if store is None else store, evidence,
+            sender=sender, receiver=receiver, operation=operation, attempt=attempt,
+        )
+
     @storage_keywords(results="run")
     async def save_strategy_factory_run(self, run: dict) -> None:
         run_id = str(run.get("run_id") or "").strip()
@@ -142,6 +150,9 @@ class _FactoryRunsMixin:
         state_key = str(data.pop("state_key", "") or "strategy_factory_scheduler").strip()
         if not state_key:
             state_key = "strategy_factory_scheduler"
+        from strategy_factory.contracts.release_pause import PAUSE_KEY
+        if state_key == PAUSE_KEY:
+            raise ValueError('reserved_pause_key')
         # A checkpoint is live state. A compact audit summary cannot restore
         # the daily budget, circuit breaker or bulk offsets after a restart.
         encoded_payload = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":"))

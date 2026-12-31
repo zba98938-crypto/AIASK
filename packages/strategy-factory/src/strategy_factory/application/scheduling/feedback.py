@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from ...contracts.evidence import identity_view
+
+
 from collections import Counter
 from typing import Any
 
@@ -209,42 +212,27 @@ def _scheduler_feedback_family_observations(
             bucket["weak_stat_failure_count"] += 1
         bucket["reasons"].extend(reasons)
 
-    if not observations and family_counts:
-        family_total = sum(max(0, _scheduler_feedback_safe_int(value)) for value in family_counts.values())
-        pass_ratio = (float(total_passed) / float(total_input)) if total_input > 0 else 0.0
-        submitted_ratio = (float(total_submitted) / float(total_input)) if total_input > 0 else 0.0
-        recorded_ratio = (float(total_recorded) / float(total_input)) if total_input > 0 else 0.0
-        audit_ratio = (float(total_audit_only) / float(total_input)) if total_input > 0 else 0.0
-        weak_topn_total = sum(
-            int(item.get("count") or 0)
-            for item in topn
-            if _scheduler_feedback_is_weak_stat_reason(item.get("reason_code"))
-        )
-        weak_ratio = (float(weak_topn_total) / float(total_failed)) if total_failed > 0 else 0.0
-        for family, raw_count in family_counts.items():
-            token = _scheduler_feedback_family(family)
-            input_count = max(0, _scheduler_feedback_safe_int(raw_count))
-            if not token or input_count <= 0:
-                continue
-            passed_count = min(input_count, int(round(input_count * pass_ratio)))
-            submitted_count = min(input_count, int(round(input_count * submitted_ratio)))
-            recorded_count = min(input_count, int(round(input_count * recorded_ratio)))
-            failed_count = max(input_count - passed_count, 0)
-            observations[token] = {
-                "gate_3_input_count": input_count,
-                "gate_3_passed_count": passed_count,
-                "submitted_count": submitted_count,
-                "gate_3_recorded_count": recorded_count,
-                "gate_3_failed_count": failed_count,
-                "created_audit_only_count": min(input_count, int(round(input_count * audit_ratio))),
-                "weak_stat_failure_count": min(failed_count, int(round(failed_count * weak_ratio))),
-                "reasons": [item.get("reason_code") for item in topn if item.get("reason_code")],
-                "fallback_from_family_counts": True,
-                "family_total": family_total,
-            }
+    # Exactly one family and complete totals allow exact attribution without estimating shares.
+    if not observations and len(family_counts) == 1 and total_input > 0:
+        name, size = next(iter(family_counts.items()))
+        family = _scheduler_feedback_family(name)
+        if family and _scheduler_feedback_safe_int(size) == total_input and total_failed == total_input:
+            observations[family] = dict(gate_3_input_count=total_input, gate_3_failed_count=total_failed,
+                gate_3_passed_count=total_passed, submitted_count=total_submitted,
+                gate_3_recorded_count=total_recorded, created_audit_only_count=total_audit_only,
+                weak_stat_failure_count=max((int(r.get('count') or 0) for r in topn
+                    if _scheduler_feedback_is_weak_stat_reason(r.get('reason_code'))), default=0),
+                reasons=[r.get('reason_code') for r in topn], single_family_aggregate=True)
+    observed_count = sum(bucket["gate_3_input_count"] for bucket in observations.values())
+    observed_failures = sum(bucket["gate_3_failed_count"] for bucket in observations.values())
+    incomplete = (observed_count != total_input or observed_failures != total_failed
+                  or total_passed + total_failed != total_input)
 
     aggregate = {
         "gate_3_input": total_input,
+        "incomplete": incomplete,
+        "observed_count": observed_count,
+        "missing_count": max(0, total_input - observed_count),
         "gate_3_passed": total_passed,
         "gate_3_failed": total_failed,
         "submitted": total_submitted,
@@ -275,6 +263,21 @@ def update_scheduler_family_gate_feedback(
         for family, bucket in dict(existing_feedback or {}).items()
         if _scheduler_feedback_family(family)
     }
+    by_candidate = {}
+    for certificate in results.get("tradeability_certificates") or []:
+        if isinstance(certificate, dict) and certificate.get("candidate_id"):
+            by_candidate.setdefault(certificate["candidate_id"], []).append(certificate)
+
+    update_summary = {
+        **aggregate,
+        "source_identities": [
+            identity_view(results, item, item.get("research_task"), *by_candidate.get(item.get("candidate_id"), ()))
+            for item in _scheduler_feedback_submission_payload(results).get("strategies") or []
+            if isinstance(item, dict)
+        ],
+    }
+    if aggregate["incomplete"]:
+        return feedback, {**update_summary, "updated": False, "reason": "incomplete_gate_cohort"}
     active_families = set(observations.keys())
     alpha = min(max(float(alpha), 0.01), 1.0)
     ema_floor = max(0.0, float(ema_floor))
@@ -383,8 +386,7 @@ def update_scheduler_family_gate_feedback(
             if _scheduler_feedback_safe_float(data.get("ema_submit_count")) < ema_floor + 0.05:
                 data["ema_submit_count"] = 0.5
 
-    update_summary = {
-        **aggregate,
+    update_summary.update({
         "updated_family_count": len(active_families),
         "tracked_family_count": len(feedback),
         "active_families": sorted(active_families),
@@ -400,5 +402,5 @@ def update_scheduler_family_gate_feedback(
                 for bucket in feedback.values()
             )
         ),
-    }
+    })
     return feedback, update_summary

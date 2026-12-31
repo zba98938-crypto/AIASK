@@ -375,10 +375,18 @@ def _backfill_change_pct() -> dict[str, Any]:
         return backfill_kline_change_pct(conn, apply=True)
 
 
+def _closed_daily_rows(rows, cutoff: date):
+    # Daily providers can publish a scheduled close during trading.
+    return [row for row in rows if date.fromisoformat(str(row["date"])[:10]) <= cutoff]
+
+
 async def sync_stock_klines(
     codes: list[str], *, datalen: int = 300, concurrency: int = 1, append_only: bool = False,
     order: tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
+    from .daily_kline_ingest import closed_date
+
+    cutoff = closed_date()
     if append_only:
         from .daily_kline_ingest import append_daily_rows
 
@@ -534,8 +542,14 @@ async def sync_stock_klines(
             if append_only:
                 entry["save"] = await asyncio.to_thread(
                     append_daily_rows, default_sqlite_path(), code, fetched,
-                    audit_dir=Path(audit_dir),
+                    audit_dir=Path(audit_dir), cutoff=cutoff,
                 )
+                out[code] = entry
+                return
+            rows = _closed_daily_rows(rows, cutoff)
+            entry["excluded_unclosed"] = entry["fetched"] - len(rows)
+            if not rows:
+                entry["empty"] = True
                 out[code] = entry
                 return
             if fetched["is_fallback"]:
@@ -643,9 +657,12 @@ async def sync_index_klines() -> dict[str, Any]:
     db = get_db()
     await db.initialize()
     out: dict[str, Any] = {}
+    from .daily_kline_ingest import closed_date
+
+    cutoff = closed_date()
     for code in INDEX_CODES:
         try:
-            rows = data_source._get_index_kline(code, period="daily", limit=120)
+            rows = _closed_daily_rows(data_source._get_index_kline(code, period="daily", limit=120) or [], cutoff)
             if not rows:
                 out[code] = {"fetched": 0}
                 continue
@@ -834,7 +851,7 @@ async def compute_factor_ic(codes: list[str], factors: list[str]) -> dict[str, A
         period=20, max_codes=max(50, len(codes)), ic_horizons=(5, 10, 20),
     )
     try:
-        result = await compute_batch_factors(request, db=get_db())
+        result = await compute_batch_factors(request, db=get_db(), ic_history_source="daily_sync")
     except ValueError as exc:
         return {"success": False, "error": str(exc)}
     return {"success": True, "data": result.data, "source_chain": result.source_chain}
@@ -873,7 +890,6 @@ async def run_evidence_pipeline(*, history_days: int = 8) -> dict[str, Any]:
     from strategy_factory.runtime.signal_tracker import build_signal_tracker_runtime
 
     ensure_default_runtime_services()
-    os.environ["FREE_EVIDENCE_FORCE_BUY"] = "1"
     db = get_db()
     await db.initialize()
     tracker = SignalTracker()
@@ -917,75 +933,18 @@ async def run_evidence_pipeline(*, history_days: int = 8) -> dict[str, Any]:
             elif isinstance(candidate, str) and candidate.strip():
                 codes.append(candidate.strip())
         codes = list(dict.fromkeys(codes))
-        if not codes:
-            codes = list(DEFAULT_CODES[:5])
-        params.setdefault("target_symbols", list(codes))
-        params.setdefault("codes", list(codes))
-        # Free-evidence mode: expand universe + raise concurrent paper slots.
-        # Incubation reads max_concurrent_positions from runtime_playbook.position_policy.
-        expanded = list(dict.fromkeys([*codes, *DEFAULT_CODES]))
-        codes = expanded[:10]
-        params["target_symbols"] = list(codes)
-        params["codes"] = list(codes)
-        position_policy = dict(params.get("position_policy") or {})
-        position_policy["max_concurrent_positions"] = max(
-            int(position_policy.get("max_concurrent_positions") or 0),
-            10,
-        )
-        position_policy["max_position_pct"] = max(
-            float(position_policy.get("max_position_pct") or 0.0),
-            0.20,
-        )
-        params["position_policy"] = position_policy
-        runtime_playbook = dict(params.get("runtime_playbook") or payload.get("runtime_playbook") or {})
-        rp_position = dict(runtime_playbook.get("position_policy") or {})
-        rp_position.update(position_policy)
-        runtime_playbook["position_policy"] = rp_position
-        params["runtime_playbook"] = runtime_playbook
-        payload["runtime_playbook"] = runtime_playbook
         payload["params"] = params
         payload["target_symbols"] = list(codes)
         return payload
 
     strategies = [_normalize_strategy_record(item) for item in strategies]
 
-    # Multi-day free signal seeding (including today).
-    past_days: list[date] = []
-    cursor = date.today()
-    while len(past_days) < max(1, int(history_days or 8)):
-        if cursor.weekday() < 5:
-            past_days.append(cursor)
-        cursor -= timedelta(days=1)
-
+    # Historical reconstruction cannot create native paper evidence. Only
+    # the session-aware tracker and incubation runtime may schedule writes.
+    past_days = []
     seeded_writes = 0
-    seed_errors: list[str] = []
-    for strategy in strategies:
-        for day in past_days:
-            try:
-                result = await tracker._generate_signals(db, strategy, as_of=day)
-                seeded_writes += int(result.get("signals_generated") or 0)
-            except Exception as exc:
-                seed_errors.append(f"{strategy.get('id')}:{day}:{exc}")
-
-    # Convert recent multi-day signals into paper orders where buys are available.
-    from akshare_mcp.services.incubation import get_strategy_incubation_service
-    incubation_service = get_strategy_incubation_service()
-    order_sync = {"days": 0, "created": 0, "items": []}
-    for day in past_days[:6]:
-        try:
-            proc = await incubation_service.process_strategies(db, strategies, signal_date=day)
-            order_sync["days"] += 1
-            order_sync["created"] += int(proc.get("orders_created") or 0)
-            order_sync["items"].append(
-                {
-                    "day": str(day),
-                    "orders_created": proc.get("orders_created"),
-                    "orders_filled": proc.get("orders_filled"),
-                    "skip_reason_counts": proc.get("skip_reason_counts"),
-                }
-            )
-        except Exception as exc:
-            order_sync.setdefault("errors", []).append(f"{day}:{exc}")
+    seed_errors = []
+    order_sync = {"days": 0, "created": 0, "items": [], "reason": "historical_seeding_disabled"}
 
     # Full tracker once (snapshots + pending forward backfill path).
     tracker_result = await build_signal_tracker_runtime().run_once()

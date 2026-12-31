@@ -148,12 +148,32 @@ class MarketEventIngestRuntime:
 
         notice_codes: list[str] = []
         if "notice" in requested_doc_types and runtime_args["allow_network"]:
-            official = support._fetch_official_market_event_documents(
-                runtime_args["start_date"].isoformat(),
-                runtime_args["end_date"].isoformat(),
-                limit=runtime_args["official_notice_limit"],
-                stock_codes=requested_codes or None,
-            )
+            recover = getattr(support, "fetch_required_notices", None)
+            pending = None
+            if callable(recover) and not dry_run and runtime_args["official_notice_limit"] > 0:
+                official = await recover(
+                    resolved_db, runtime_args["start_date"].isoformat(), runtime_args["end_date"].isoformat(),
+                    limit=runtime_args["official_notice_limit"], stock_codes=requested_codes or None,
+                )
+                pending = official.pop("pending_ack", None)
+                result["source_coverage"] = official["coverage"]
+                result["source_recovery"] = {k: official.get(k) for k in ("status", "cursor", "recovered_window", "replayed_write")}
+                sources = dict(official["source_status"])
+                for name in official["coverage"]["missing"]:
+                    sources.setdefault(name, {"status": "not_attempted", "degraded": True})
+                result["event_source_status"] = sources
+                result["source_status"].update(sources)
+                if official["status"] == "blocked":
+                    result.update(status="blocked", success=False, totals={"errors": 1})
+                    result["errors"].append("required_source_unavailable")
+                    result["quality_flags"].append("required_source_unavailable")
+                    return result
+            else:
+                official = support._fetch_official_market_event_documents(
+                    runtime_args["start_date"].isoformat(), runtime_args["end_date"].isoformat(),
+                    limit=runtime_args["official_notice_limit"], stock_codes=requested_codes or None,
+                )
+                result["event_source_status"] = dict((official or {}).get("sources") or {})
             official_items = list((official or {}).get("items") or [])
             result["fetched"]["official_notice"] = len(official_items)
             result["source_status"].update(dict((official or {}).get("sources") or {}))
@@ -186,6 +206,9 @@ class MarketEventIngestRuntime:
                     saved_total = {"candidate_docs": len(official_items), "dry_run": True}
                 result["saved"]["official_notice"] = saved_total
                 result["normalized_events"]["official_notice"] = event_total
+
+            if pending:
+                await support.acknowledge_notices(resolved_db, pending)
 
             raw_notices = support._fetch_notice_head(
                 runtime_args["start_date"],
@@ -245,7 +268,7 @@ class MarketEventIngestRuntime:
 
         if not dry_run:
             result["strategy_factory_bridge"] = await support._bridge_normalized_events_to_strategy_factory(
-                resolved_db, limit=50
+                resolved_db, limit=50, stock_codes=requested_codes or None
             )
             if runtime_args["build_snapshot"]:
                 result["snapshots"] = await support._build_market_doc_snapshots(

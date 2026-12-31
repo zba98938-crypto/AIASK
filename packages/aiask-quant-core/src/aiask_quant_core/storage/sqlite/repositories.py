@@ -50,9 +50,11 @@ class MarketReadRepository:
         self.stock_code_column = storage._stocks_code_column
         self.count_factor_ic_history = storage.count_factor_ic_history
         self.count_market_events_normalized = storage.count_market_events_normalized
+        self.get_market_event_evidence = storage.get_market_event_evidence
         self.count_stock_universe = storage.count_stock_universe
         self.get_factor_ic_history = storage.get_factor_ic_history
         self.get_factor_values = storage.get_factor_values
+        self.get_financial_as_of = storage.get_financial_as_of
         self.get_financials = storage.get_financials
         self.get_index_klines = storage.get_index_klines
         self.get_klines = storage.get_klines
@@ -94,8 +96,9 @@ MARKET_METHODS = frozenset({
     "_build_market_doc_uid", "_decode_json_field", "_financials_code_column",
     "_get_margin_detail_suffix_coverage", "_get_market_data_quality_gate", "_stocks_code_column",
     "count_factor_ic_history", "count_market_events_normalized", "count_stock_universe",
-    "get_artifact_by_id", "get_factor_ic_history", "get_factor_values", "get_financials",
+    "get_artifact_by_id", "get_factor_ic_history", "get_factor_values", "get_financial_as_of", "get_financials",
     "get_index_klines", "get_klines", "get_latest_quote", "get_latest_tdx_stock_extra",
+    "get_market_event_evidence",
     "get_limit_up_stats", "get_margin_detail_latest", "get_margin_market_history",
     "get_margin_ranking", "get_market_temperature_snapshot_cache", "get_north_fund_history",
     "get_recent_margin_summary", "get_recent_north_fund_summary", "get_sector_rotation_summary",

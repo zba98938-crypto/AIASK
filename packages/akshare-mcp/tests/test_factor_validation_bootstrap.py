@@ -107,7 +107,12 @@ def test_factor_validation_bootstrap_persists_factor_outputs(tmp_path, monkeypat
             assert result["factor_value_rows"] > 0
             assert result["ic_history_rows"] > 0
 
-            factor_key = f"factor_candidate:{artifact_id}"
+            artifact = await get_artifact_async("factor_validation_bootstrap_factor_validation_candidate_persist_h5")
+            assert artifact is not None
+            payload = artifact["payload"]
+            assert artifact["strategy"] == "quant_factor_candidate_validation"
+            factor_key = payload["persisted_outputs"]["factor_key"]
+            assert factor_key.startswith("factor_evidence:v2:")
             async with db.acquire() as conn:
                 factor_rows = await conn.fetchval(
                     "SELECT COUNT(*) FROM factor_values WHERE factor_name = $1",
@@ -118,18 +123,19 @@ def test_factor_validation_bootstrap_persists_factor_outputs(tmp_path, monkeypat
                     factor_key,
                     "5",
                 )
+                legacy_ic_rows = await conn.fetchval(
+                    "SELECT COUNT(*) FROM factor_ic_history WHERE factor_name = $1",
+                    f"factor_candidate:{artifact_id}",
+                )
             assert factor_rows == result["factor_value_rows"]
             assert ic_rows == result["ic_history_rows"]
 
-            artifact = await get_artifact_async("factor_validation_bootstrap_factor_validation_candidate_persist_h5")
-            assert artifact is not None
-            payload = artifact["payload"]
-            assert artifact["strategy"] == "quant_factor_candidate_validation"
-            assert payload["persisted_outputs"]["factor_key"] == factor_key
+            assert legacy_ic_rows == 0
 
             record = await get_factor_candidate_record_async(artifact_id)
             assert record["status"] == "review"
             assert record["latest_validation"]["artifact_id"] == artifact["artifact_id"]
+            assert record["latest_validation"]["persisted_outputs"]["factor_key"] == factor_key
             assert "local_validation" in record["tags"]
 
             repeat = await run_factor_validation_bootstrap(

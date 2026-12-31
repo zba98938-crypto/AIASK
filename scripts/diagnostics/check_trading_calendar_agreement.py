@@ -51,10 +51,15 @@ def _evidence(conn: sqlite3.Connection, start: str, end: str) -> tuple[set[str],
     """Trading days the data attests to, trading days the exchange attests to, and
     the rows excluded as test pollution."""
 
-    rows = list(conn.execute(
-        "SELECT DISTINCT substr(time, 1, 10), code FROM kline_1d WHERE substr(time, 1, 10) BETWEEN ? AND ?",
-        (start, end),
-    ))
+    # Group by session in SQLite. Only known pollution dates need symbol detail.
+    pollution_days = sorted({day for day, _ in KNOWN_POLLUTION})
+    placeholders = ",".join("?" for _ in pollution_days) or "NULL"
+    rows = conn.execute(
+        f"""SELECT DISTINCT substr(time, 1, 10) AS session_date,
+                   CASE WHEN substr(time, 1, 10) IN ({placeholders}) THEN code END
+            FROM kline_1d WHERE substr(time, 1, 10) BETWEEN ? AND ?""",
+        (*pollution_days, start, end),
+    )
     excluded = []
     bars: set[str] = set()
     for day, code in rows:
@@ -65,18 +70,29 @@ def _evidence(conn: sqlite3.Connection, start: str, end: str) -> tuple[set[str],
     exchange = {d for (d,) in conn.execute(
         "SELECT DISTINCT trade_date FROM margin_market_flow WHERE trade_date BETWEEN ? AND ?", (start, end)
     )}
-    return bars, exchange, excluded
+    return bars, exchange, sorted(excluded)
 
 
-def run(start: str, end: str) -> dict[str, Any]:
+class InvalidDateWindow(ValueError):
+    """The requested date range cannot be evaluated."""
+
+
+class InvalidMarketDate(ValueError):
+    """A selected market record has an invalid date."""
+
+
+def run(start: str, end: str, *, db_path: Optional[Path] = None) -> dict[str, Any]:
     from strategy_factory.api.trading_calendar import get_trading_calendar
 
-    cursor = datetime.date.fromisoformat(start)
-    last = datetime.date.fromisoformat(end)
+    try:
+        cursor = datetime.date.fromisoformat(start)
+        last = datetime.date.fromisoformat(end)
+    except ValueError as exc:
+        raise InvalidDateWindow("Invalid date window") from exc
     if cursor > last:
-        raise ValueError("--from must not be later than --to")
+        raise InvalidDateWindow("--from must not be later than --to")
     calendar = get_trading_calendar()
-    with open_readonly() as conn:
+    with open_readonly(db_path) as conn:
         conn.execute("BEGIN")
         bars, exchange, excluded = _evidence(conn, cursor.isoformat(), last.isoformat())
 
@@ -85,7 +101,13 @@ def run(start: str, end: str) -> dict[str, Any]:
     said_open_but_no_evidence: list[str] = []
 
     for day in sorted(attested):
-        if not calendar.is_trading_day(datetime.date.fromisoformat(day)):
+        try:
+            observed = datetime.date.fromisoformat(day)
+        except (ValueError, TypeError) as exc:
+            raise InvalidMarketDate("Invalid market date") from exc
+        if observed.isoformat() != day:
+            raise InvalidMarketDate("Noncanonical market date")
+        if not calendar.is_trading_day(observed):
             said_closed_but_traded.append(day)
 
     while cursor <= last:
@@ -113,12 +135,31 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--from", dest="start", default="2026-01-01")
     parser.add_argument("--to", dest="end", default=datetime.date.today().isoformat())
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--db", type=Path, help="Read a specific SQLite market snapshot in read-only mode")
+    parser.add_argument("--strict", action="store_true", help="Exit 1 for an unverified calendar even with --json")
     args = parser.parse_args(argv)
 
-    report = run(args.start, args.end)
+    try:
+        report = run(args.start, args.end, db_path=args.db)
+    except (InvalidDateWindow, InvalidMarketDate) as exc:
+        reason = "invalid_date_window" if isinstance(exc, InvalidDateWindow) else "invalid_market_date"
+        if args.json:
+            print(json.dumps({"agree": False, "reason": reason, "window": [args.start, args.end]}))
+        else:
+            print(str(exc), file=sys.stderr)
+        return 1
+    except sqlite3.Error:
+        if args.json:
+            print(json.dumps({"agree": False, "reason": "market_database_unavailable",
+                              "window": [args.start, args.end]}))
+        else:
+            print("Cannot read market evidence. Check --db and the market tables.", file=sys.stderr)
+        return 1
+    if args.strict and not report["agree"] and not report["reason"]:
+        report["reason"] = "calendar_disagreement"
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        return 0
+        return int(args.strict and not report["agree"])
 
     print(f"window {report['window'][0]} .. {report['window'][1]}")
     print(f"  trading days attested: {report['attested_trading_days']} "
@@ -129,7 +170,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     open_no_evidence = report["said_open_but_no_evidence"]
     print(f"\n  calendar says closed, market traded : {len(closed)} {closed[:8]}")
     print(f"  calendar says open, nothing attests : {len(open_no_evidence)} {open_no_evidence[:8]}")
-    if report["reason"]:
+    if report["reason"] == "no_market_evidence":
         print("  No market evidence in the requested window.")
         return 1
     if report["agree"]:

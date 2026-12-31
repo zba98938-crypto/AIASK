@@ -241,7 +241,11 @@ def test_market_events_normalized_round_trips_and_counts(tmp_path) -> None:
             tier_c = await db.list_market_events_normalized(source_tier="tier_c")
             signature_rows = await db.list_market_events_normalized(event_signature="sig-cninfo-contract-1")
             counts = await db.count_market_events_normalized()
+            evidence = await db.get_market_event_evidence("mevt-cninfo-contract-1")
 
+            assert evidence["event"]["event_id"] == "mevt-cninfo-contract-1"
+            assert evidence["event"]["source_doc_uids"] == ["cninfo-notice-1"]
+            assert "cninfo-notice-1" not in evidence["documents"]
             assert saved["event_id"] == "mevt-cninfo-contract-1"
             assert saved["entity_codes"] == ["600000.SH"]
             assert saved["source_doc_uids"] == ["cninfo-notice-1"]

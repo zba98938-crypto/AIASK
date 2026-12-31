@@ -394,3 +394,58 @@ def test_incomplete_raw_result_mapping_fails_archive_audit(archive_dir, monkeypa
     assert outcome.result["status"] == "failed"
     assert outcome.result["error"] == "candidate_recording_result_identity_mismatch"
     assert outcome.result["summary"]["candidate_recording_complete"] is False
+
+
+@pytest.mark.parametrize("mode", ["normal", "late", "conflict", "readonly", "shadow", "failure", "missing", "forged"])
+def test_cycle_receipt_to_feedback(archive_dir, monkeypatch, mode):
+    from strategy_factory.application.scheduling.feedback import update_scheduler_family_gate_feedback
+    from strategy_factory.infrastructure.evidence_store import MemoryEvidenceStore, deliver
+
+    store = MemoryEvidenceStore()
+
+    class DB(RecordingDB):
+        async def deliver_factory_evidence(self, evidence, **route):
+            if mode == "failure":
+                raise TimeoutError()
+            if mode == "forged":
+                return {"reported": True, "evidence_id": "wrong"}
+            return await deliver(store, evidence, **route)
+
+    candidates = _candidates(6)
+    target = candidates[0]
+    target.update(dispatch_id="dispatch", research_task={"task_id": "task"},
+                  trial_id="trial", trial_family="family", column_id="col")
+    target["tradeability_backtest_evidence"] = {
+        "source_at": "2026-11-03T07:00Z", "available_at": "2026-11-03T08:00Z",
+        "observed_at": "2026-11-03T08:01Z" if mode != "late" else "2026-11-05T08:00Z",
+        "evidence_ref": "fixture://report", "candidate_id": "wrong" if mode == "conflict" else "candidate-0",
+    }
+    runner, db = _runner(monkeypatch, candidates, db=DB(), read_only=mode == "readonly",
+                         execution_mode="shadow_readonly" if mode == "shadow" else "stock_first_observe_primary")
+    snapshot = dict(calendar_version="CN1", exchange="XSHG", timezone_name="Asia/Shanghai",
+                    sessions=["2026-11-03"], as_of="2026-11-03T09:00Z", snapshot_hash="a"*64)
+    if mode == "missing":
+        snapshot.pop("calendar_version")
+
+    async def collect(self, db, *, read_only=False):
+        return {"date": "2026-11-03", "fg_level": "neutral", "tradeability_data_snapshot": snapshot}
+
+    monkeypatch.setattr(runner._context.factory_pkg.DataCollector, "collect", collect)
+    outcome = asyncio.run(runner.run())
+    data = outcome.result
+    assert "tradeability_certificates" in data, data.get("error")
+    cert = data["tradeability_certificates"][0]
+    receipt = cert["evidence_handoffs"]["backtest"]
+    assert cert["status"] in ("pending_evidence", "blocked")
+    if mode == "normal":
+        assert receipt["reported"] and len(store.records) == 1
+        assert cert["identity"]["status"] == "bound"
+        _, summary = update_scheduler_family_gate_feedback({}, data, cycle_count=1)
+        assert summary["source_identities"][0] == cert["identity"]
+        assert receipt["identity"] == cert["identity"]["fields"]
+    else:
+        assert not store.records and not receipt["reported"]
+        if mode in ("conflict", "late", "forged"):
+            assert cert["status"] == "blocked"
+        if mode == "failure":
+            assert receipt["retryable"] and outcome.persistence_failures

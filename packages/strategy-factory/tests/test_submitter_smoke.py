@@ -301,6 +301,7 @@ def test_submitter_reports_factor_pool_performance():
 
         async def report_factor_performance(self, factor_id, strategy_id, metrics):
             self.calls.append((factor_id, strategy_id, dict(metrics)))
+            return dict(written=True, read_back=True, factor_id=factor_id, strategy_id=strategy_id, metrics=metrics)
 
     gateway = FactorPoolGateway()
     submitter = StrategySubmitter(factor_pool_gateway=gateway)
@@ -324,7 +325,7 @@ def test_submitter_reports_factor_pool_performance():
             {
                 "realized_ic": 0.07,
                 "realized_turnover": 0.2,
-                "realized_cost": 0.0,
+                "realized_cost": None,
                 "period": "submission",
             },
         )

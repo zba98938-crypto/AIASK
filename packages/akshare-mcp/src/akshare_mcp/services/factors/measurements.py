@@ -8,6 +8,8 @@ from typing import Any, Optional
 
 import numpy as np
 
+from aiask_quant_core.storage.sqlite.financial_report_versions import shanghai_close
+
 logger = logging.getLogger(__name__)
 
 def _safe_float(value: Any, default: float = 0.0) -> float:
@@ -87,6 +89,13 @@ def _select_financial_snapshot(financials: Any, *, as_of_date: Optional[date] = 
     return {}
 
 
+async def _load_financial_snapshot(db, code: str, *, as_of_date: date) -> dict[str, Any]:
+    reader = getattr(db, "get_financial_as_of", None)
+    if reader is None:
+        return {}
+    return await reader(code, as_of_date) or {}
+
+
 async def _load_valuation_snapshot(
     db,
     code: str,
@@ -97,19 +106,32 @@ async def _load_valuation_snapshot(
     if not normalized_code:
         return {}
 
-    if as_of_date is not None and hasattr(db, "acquire"):
+    if as_of_date is not None:
+        if not hasattr(db, "acquire"):
+            return {}
         try:
             async with db.acquire() as conn:
                 row = await conn.fetchrow(
                     """
-                    SELECT time, pe, pb, mkt_cap, price
-                    FROM stock_quotes
-                    WHERE code = $1 AND time <= date($2, '+1 day')
-                    ORDER BY time DESC
+                    WITH candidates AS (
+                        SELECT time, pe, pb, mkt_cap, price, updated_at,
+                               CASE WHEN length(time) = 10 THEN julianday($3)
+                                    WHEN substr(time, -1) = 'Z' OR substr(time, -6, 1) IN ('+', '-')
+                                         THEN julianday(time)
+                                    ELSE julianday(time, '-8 hours') END AS quoted_at
+                        FROM stock_quotes
+                        WHERE code = $1 AND time >= $2 AND time < date($2, '+1 day')
+                    )
+                    SELECT pe, pb, mkt_cap, price
+                    FROM candidates
+                    WHERE quoted_at <= julianday($3) AND julianday(updated_at) <= julianday($3)
+                      AND (pe > 0 OR pb > 0 OR mkt_cap > 0)
+                    ORDER BY quoted_at DESC, julianday(updated_at) DESC, time DESC
                     LIMIT 1
                     """,
                     normalized_code,
                     as_of_date.isoformat(),
+                    shanghai_close(as_of_date).isoformat(),
                 )
             if row:
                 payload = dict(row)
@@ -118,11 +140,11 @@ async def _load_valuation_snapshot(
                     "pb_ratio": _safe_float(payload.get("pb"), default=0.0),
                     "market_cap": _safe_float(payload.get("mkt_cap"), default=0.0),
                     "price": _safe_float(payload.get("price"), default=0.0),
-                    "as_of_date": _parse_date_value(payload.get("time")),
+                    "as_of_date": as_of_date,
                 }
-        except Exception as _swallowed:
-            logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_helpers.py:184: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-            pass
+        except Exception as exc:
+            logger.warning("historical valuation snapshot could not be read: %s", type(exc).__name__)
+        return {}
 
     # Fallback: 从 stocks 表取静态 PE/PB（适用于因子计算场景）
     if hasattr(db, "acquire"):

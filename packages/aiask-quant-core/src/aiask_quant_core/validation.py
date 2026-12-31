@@ -101,6 +101,7 @@ class WalkForwardValidator:
         step: Optional[int] = None,
         n_groups: int = 5,
         min_samples_per_period: int = 10,
+        purge_gap: int = 0,
     ):
         """
         Args:
@@ -115,6 +116,7 @@ class WalkForwardValidator:
         self.step = step or test_window
         self.n_groups = n_groups
         self.min_samples = min_samples_per_period
+        self.purge_gap = max(0, int(purge_gap))
 
     def validate(
         self,
@@ -136,17 +138,18 @@ class WalkForwardValidator:
         results: List[ValidationResult] = []
 
         i = 0
-        while i + self.train_window + self.test_window <= n_periods:
+        while i + self.train_window + self.purge_gap + self.test_window <= n_periods:
             train_start = i
             train_end = i + self.train_window
-            test_start = train_end
+            test_start = train_end + self.purge_gap
             test_end = test_start + self.test_window
 
             # 训练集：汇总多期截面 IC
             train_ics_p, train_ics_r = [], []
             for t in range(train_start, train_end):
-                p_ic, r_ic = _calc_ic_pair(factor_panel[t], return_panel[t])
-                if factor_panel[t][np.isfinite(factor_panel[t])].shape[0] >= self.min_samples:
+                pair = _calc_ic_pair(factor_panel[t], return_panel[t], self.min_samples)
+                if pair is not None:
+                    p_ic, r_ic = pair
                     train_ics_p.append(p_ic)
                     train_ics_r.append(r_ic)
 
@@ -155,9 +158,9 @@ class WalkForwardValidator:
             test_group_rets_all = []
             test_ls_all = []
             for t in range(test_start, test_end):
-                p_ic, r_ic = _calc_ic_pair(factor_panel[t], return_panel[t])
-                valid_n = factor_panel[t][np.isfinite(factor_panel[t])].shape[0]
-                if valid_n >= self.min_samples:
+                pair = _calc_ic_pair(factor_panel[t], return_panel[t], self.min_samples)
+                if pair is not None:
+                    p_ic, r_ic = pair
                     test_ics_p.append(p_ic)
                     test_ics_r.append(r_ic)
                     gr, ls = _group_return(factor_panel[t], return_panel[t], self.n_groups)
@@ -320,9 +323,9 @@ class PurgedKFoldCV:
             # 训练集 IC
             train_ics_p, train_ics_r = [], []
             for t in train_idx:
-                valid_n = np.isfinite(factor_panel[t]).sum()
-                if valid_n >= self.min_samples:
-                    p_ic, r_ic = _calc_ic_pair(factor_panel[t], return_panel[t])
+                pair = _calc_ic_pair(factor_panel[t], return_panel[t], self.min_samples)
+                if pair is not None:
+                    p_ic, r_ic = pair
                     train_ics_p.append(p_ic)
                     train_ics_r.append(r_ic)
 
@@ -331,9 +334,9 @@ class PurgedKFoldCV:
             test_ls_all = []
             test_group_rets_all = []
             for t in test_idx:
-                valid_n = np.isfinite(factor_panel[t]).sum()
-                if valid_n >= self.min_samples:
-                    p_ic, r_ic = _calc_ic_pair(factor_panel[t], return_panel[t])
+                pair = _calc_ic_pair(factor_panel[t], return_panel[t], self.min_samples)
+                if pair is not None:
+                    p_ic, r_ic = pair
                     test_ics_p.append(p_ic)
                     test_ics_r.append(r_ic)
                     gr, ls = _group_return(factor_panel[t], return_panel[t], self.n_groups)
@@ -387,6 +390,7 @@ class FactorValidationPipeline:
         validation_parallel: bool = True,
         max_workers: int = _VALIDATION_MAX_WORKERS_DEFAULT,
         bootstrap_mode: Optional[str] = None,
+        wf_purge_gap: int = 0,
     ):
         self.wf_validator = WalkForwardValidator(
             train_window=wf_train_window,
@@ -394,6 +398,7 @@ class FactorValidationPipeline:
             step=wf_step,
             n_groups=n_groups,
             min_samples_per_period=min_samples,
+            purge_gap=wf_purge_gap,
         )
         self.kfold_validator = PurgedKFoldCV(
             n_folds=kfold_n_folds,
@@ -449,9 +454,9 @@ class FactorValidationPipeline:
         _min_xs = max(3, int(getattr(self.wf_validator, "min_samples", 10) or 10))
         all_ics_r: List[float] = []
         for t in range(factor_panel.shape[0]):
-            _p_ic, r_ic = _calc_ic_pair(factor_panel[t], return_panel[t])
-            if np.isfinite(factor_panel[t]).sum() >= _min_xs:
-                all_ics_r.append(r_ic)
+            pair = _calc_ic_pair(factor_panel[t], return_panel[t], _min_xs)
+            if pair is not None:
+                all_ics_r.append(pair[1])
         ic_array = np.array(all_ics_r, dtype=np.float64)
         selected_bootstrap_mode = _normalize_bootstrap_mode(bootstrap_mode or self.bootstrap_mode)
 
@@ -469,6 +474,7 @@ class FactorValidationPipeline:
                     "step": self.wf_validator.step,
                     "n_groups": self.wf_validator.n_groups,
                     "min_samples": self.wf_validator.min_samples,
+                    "purge_gap": self.wf_validator.purge_gap,
                 }
                 kf_cfg = {
                     "n_folds": self.kfold_validator.n_folds,

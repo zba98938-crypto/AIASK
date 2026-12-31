@@ -238,6 +238,12 @@ class SignalTrackingMixin:
             count = 0
             for s in signals:
                 try:
+                    metadata = dict(s.get("signal_metadata") or {})
+                    source = s.get("signal_source_kind") or metadata.get("signal_source_kind")
+                    if source and metadata.get("signal_source_kind", source) != source:
+                        raise ValueError("conflicting_signal_source")
+                    if source:
+                        metadata["signal_source_kind"] = source
                     await conn.execute(
                         """INSERT INTO strategy_signals (
                                strategy_id,
@@ -267,7 +273,7 @@ class SignalTrackingMixin:
                         str(s.get("action_source") or "").strip() or None,
                         str(s.get("event_action") or "").strip() or None,
                         str(s.get("action_reason") or "").strip() or None,
-                        json.dumps(s.get("signal_metadata") or {}, ensure_ascii=False, default=str),
+                        json.dumps(metadata, ensure_ascii=False, default=str),
                     )
                     count += 1
                 except Exception as e:
@@ -301,6 +307,13 @@ class SignalTrackingMixin:
         for row in rows:
             result = dict(row)
             result["signal_metadata"] = self._decode_json_field(result.get("signal_metadata"), {})
+            meta = result["signal_metadata"]
+            kind = meta.get("signal_source_kind") if isinstance(meta, dict) else None
+            if str(result.get("action_source") or "").startswith("free_data_"):
+                kind = "proxy"
+            elif isinstance(meta, dict) and meta.get("rebuild_source"):
+                kind = "reconstructed"
+            result["signal_source_kind"] = kind or "unknown"
             results.append(result)
         return results
 

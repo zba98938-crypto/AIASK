@@ -37,6 +37,7 @@ SINA_MARKET_CENTER_URL = (
     "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
     "Market_Center.getHQNodeData"
 )
+SINA_MARKET_COUNT_URL = SINA_MARKET_CENTER_URL.replace("getHQNodeData", "getHQNodeStockCount")
 
 #: ``hs_a`` is Sina's "沪深 A 股" node. It also carries 北交所 listings.
 DEFAULT_NODE = "hs_a"
@@ -111,10 +112,25 @@ def _fetch_page(
     with opener.open(request, timeout=timeout) as response:
         # Sina serves this endpoint as GBK even though the payload is JSON.
         raw = response.read().decode("gbk", errors="replace")
-    if not raw.strip():
-        return []
     payload = json.loads(raw)
-    return payload if isinstance(payload, list) else []
+    if not isinstance(payload, list) or any(not isinstance(row, dict) for row in payload):
+        raise ValueError("Sina listing payload is not a list of objects")
+    return payload
+
+
+def _fetch_count(*, node: str, timeout: float, transport: str) -> int:
+    request = urllib.request.Request(
+        f"{SINA_MARKET_COUNT_URL}?node={node}",
+        headers={
+            "Referer": "https://finance.sina.com.cn",
+            "User-Agent": os.getenv("AIASK_HTTP_USER_AGENT", "Mozilla/5.0"),
+        },
+    )
+    with _opener(transport).open(request, timeout=timeout) as response:
+        count = json.loads(response.read().decode("gbk"))
+    if not str(count).isdigit() or int(count) <= 0:
+        raise ValueError("Sina listing count is not a positive integer")
+    return int(count)
 
 
 #: Transports in preference order. Direct first: this host routes through a local
@@ -168,21 +184,41 @@ def fetch_all_a_share_symbols(
     transports_used: set[str] = set()
     pages_read = 0
     consecutive_failures = 0
+    # Market Center caps the request at 100 rows per page.
+    page_size = min(100, int(page_size))
+    if page_size <= 0:
+        raise ValueError("page_size must be positive")
+    reported_count = None
+    count_error: Optional[Exception] = None
+    for transport in TRANSPORTS:
+        try:
+            reported_count = _fetch_count(node=node, timeout=timeout, transport=transport)
+            break
+        except (OSError, ValueError) as exc:
+            count_error = exc
+    if reported_count is None:
+        logger.warning("Sina listing count for %s unavailable: %s", node, count_error)
+    expected_pages = (reported_count + page_size - 1) // page_size if reported_count is not None else None
+    page_limit = min(max_pages, expected_pages) if expected_pages is not None else max_pages
 
-    for page in range(1, max_pages + 1):
+    for page in range(1, page_limit + 1):
+        expected_rows = min(page_size, reported_count - (page - 1) * page_size) if reported_count is not None else None
         rows: Optional[list[dict[str, Any]]] = None
         last_error: Optional[BaseException] = None
         attempts_per_transport = max(1, retries)
         for transport in TRANSPORTS:
             for attempt in range(attempts_per_transport):
                 try:
-                    rows = _fetch_page(
+                    fetched = _fetch_page(
                         page,
                         node=node,
                         page_size=page_size,
                         timeout=timeout,
                         transport=transport,
                     )
+                    if expected_rows is not None and len(fetched) != expected_rows:
+                        raise ValueError(f"expected {expected_rows} rows, received {len(fetched)}")
+                    rows = fetched
                     transports_used.add(transport)
                     break
                 except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
@@ -246,10 +282,14 @@ def fetch_all_a_share_symbols(
             f"failed pages={failed_pages or 'none'})"
         )
 
+    seen_count = len({item["code"] for item in symbols.values()})
     return {
         "symbols": [symbols[key] for key in sorted(symbols)],
         "source": f"sina:Market_Center.getHQNodeData[{node}]",
-        "complete": not failed_pages,
+        "complete": not failed_pages and seen_count == reported_count and pages_read == expected_pages,
+        "reported_count": reported_count,
+        "seen_count": seen_count,
+        "expected_pages": expected_pages,
         "failed_pages": failed_pages,
         "pages": pages_read,
         "transports": sorted(transports_used),

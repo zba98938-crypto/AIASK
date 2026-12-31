@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.13"]
-        package: [root, agent, aiask-quant-core, finance-mcp-servers, strategy-factory, akshare-mcp, aiask-skills, data-mcp, reference-host]
+        package: [root, order, probes, agent, aiask-quant-core, finance-mcp-servers, strategy-factory, akshare-mcp, aiask-skills, data-mcp, reference-host]
     steps:
       - uses: actions/checkout@v4
 
@@ -44,20 +44,28 @@ jobs:
           python -m pip check
           python scripts/dependencies/profiles.py check --installed
 
+      - name: Check four-factory specification snapshot
+        if: matrix.package == 'probes'
+        run: python .github/ci/check_factory_specs.py
+
       - name: Byte-compile every package
         run: |
           python -m compileall -q packages scripts tools
 
-      # Every package gates. strategy-factory and akshare-mcp used to run with
-      # `continue-on-error` on the grounds of a "known-red baseline"; both are
-      # green, so a non-blocking run only meant a regression in the two largest
-      # packages (1900+ tests, including the formula-execution security suite)
-      # could not fail the build.
-      - name: Root collection, import order and full regression
-        if: matrix.package == 'root'
-        run: make test-root PY=python
+      - name: Run suite and record counters
+        id: suite
+        env:
+          TARGET: ${{ matrix.package }}
+        run: python -B .github/ci/run_suite.py "$TARGET" --output "$RUNNER_TEMP/suite-result.json"
 
-      - name: ${{ matrix.package }}
-        if: matrix.package != 'root'
-        run: python -m pytest -q tests
-        working-directory: packages/${{ matrix.package }}
+      - name: Preserve result even on test failure
+        if: always() && steps.suite.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tests-${{ matrix.python-version }}-${{ matrix.package }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/suite-result.json
+          if-no-files-found: error
+
+      - name: Test the evidence collector
+        if: matrix.package == 'root'
+        run: python -B -m pytest -q .github/ci/test_outcome.py

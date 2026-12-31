@@ -497,3 +497,36 @@ async def test_generate_dedupe_key_is_stable_across_runs():
         )
 
         importlib.reload(mod)
+
+
+@pytest.mark.asyncio
+async def test_verified_event_task_preserves_two_symbol_scope_and_as_of_receipt():
+    import importlib
+    import strategy_factory.application.research.event_task_generator as mod
+
+    class TwoSymbolDb(_VerifiedSignalFallbackDb):
+        def list_factory_event_signals(self, event_id: str | None = None, limit: int = 24):
+            return [
+                {"event_id": "mevt_cninfo_001", "symbol": symbol,
+                 "theme_code": "order_contract", "direction": "positive",
+                 "final_score": score, "rationale": "official disclosure"}
+                for symbol, score in (("000001", .92), ("600000.SH", .88))
+            ][:limit]
+
+    with patch.dict(os.environ, {
+        "STRATEGY_FACTORY_MANUAL_EVENT_ENABLED": "1",
+        "STRATEGY_FACTORY_THEME_GRAPH_ENABLED": "1",
+    }):
+        importlib.reload(mod)
+        result = await mod.generate_tasks_from_active_events(
+            TwoSymbolDb(), {"date": "2026-06-06"}, claim_outbox=False,
+        )
+        assert result["task_count"] == 1
+        task = result["tasks"][0]
+        assert task["target_symbols"] == ["000001", "600000"]
+        assert task["as_of"] == "2026-06-06"
+        assert task["exchange_timezone"] == "Asia/Shanghai"
+        assert task["requested_scope"]["symbols"] == task["target_symbols"]
+        assert task["normalized_scope"] == task["requested_scope"]
+        assert task["scope_intersection"] == task["requested_scope"]
+        importlib.reload(mod)

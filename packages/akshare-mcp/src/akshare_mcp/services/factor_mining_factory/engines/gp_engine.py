@@ -184,6 +184,7 @@ class GeneticProgrammingEngine:
     ) -> list[FactorCandidate]:
         """遗传规划搜索。"""
         try:
+            registry = getattr(context, "trial_registry", None)
             # 1. 初始化种群
             population = self._initialize_population(context)
 
@@ -192,7 +193,7 @@ class GeneticProgrammingEngine:
             for gen in range(generations):
                 search_checkpoint()
                 # 适应度评估（基于编译有效性 + 复杂度）
-                fitness = self._evaluate_fitness(population)
+                fitness = self._evaluate_fitness(population, registry)
 
                 # 选择
                 parents = self._tournament_select(population, fitness)
@@ -218,11 +219,17 @@ class GeneticProgrammingEngine:
                 await asyncio.sleep(0)
 
             # 3. 提取 top-K 候选
-            final_fitness = self._evaluate_fitness(population)
+            final_fitness = self._evaluate_fitness(population, registry)
             candidates = self._extract_top_candidates(population, final_fitness, budget.candidate_count)
             candidates = self._blueprint_candidates(context, budget.candidate_count) + candidates
+            if registry is not None:
+                for candidate in candidates:
+                    registry.record(candidate, "engine_generated")
             remember_search_candidates(candidates)
             candidates = await self._rank_with_quick_evidence(candidates, context)
+            if registry is not None:
+                for candidate in candidates[budget.candidate_count:]:
+                    registry.record(candidate, "engine_output_limit")
 
             search_checkpoint()
             self._success_count += 1
@@ -322,7 +329,7 @@ class GeneticProgrammingEngine:
 
         return population[:self.population_size]
 
-    def _evaluate_fitness(self, population: list[ExpressionTree]) -> list[float]:
+    def _evaluate_fitness(self, population: list[ExpressionTree], registry: Any = None) -> list[float]:
         """适应度评估（快速启发式）。"""
         from ...factor_candidate_compiler import compile_factor_candidate
 
@@ -331,6 +338,7 @@ class GeneticProgrammingEngine:
             search_checkpoint()
             dsl = tree.to_dsl()
             score = 0.0
+            valid = False
 
             # 编译有效性
             try:
@@ -342,6 +350,7 @@ class GeneticProgrammingEngine:
                     "expression_dsl": dsl,
                 })
                 if compiled.get("valid"):
+                    valid = True
                     score += 1.0
                     # 复杂度奖励（适中复杂度最好）
                     complexity = compiled.get("complexity", {}).get("score", 0)
@@ -357,6 +366,9 @@ class GeneticProgrammingEngine:
                     score += min(calls * 0.15, 0.4)
             except Exception:
                 score = 0.0
+            if registry is not None:
+                registry.record_structure(self.engine_id, dsl, "gp_structure_scored")
+                registry.record_structure(self.engine_id, dsl, "gp_structure_valid" if valid else "gp_structure_invalid")
 
             # 深度惩罚（过深的树容易过拟合）
             depth = tree.depth()

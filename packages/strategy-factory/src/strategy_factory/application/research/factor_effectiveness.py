@@ -5,7 +5,7 @@
 有效因子标准：
 - |Rank IC 均值| > 0.03（任一 horizon）
 - IC 胜率 > 55%（IC > 0 的天数占比）
-- 至少有 20 天 IC 历史
+- 同一周期至少有 20 个可度量的 IC 评价日
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ async def select_effective_factors(
     """从 factor_ic_history 自动筛选有效因子。
 
     Returns:
-        有效因子名列表（按 |avg_ic| 降序），至少返回 fallback 列表。
+        按合格周期的 Rank IC 均值绝对值降序返回因子名。无合格结果时返回默认列表。
     """
     acquire = getattr(db, "acquire", None)
     if not callable(acquire):
@@ -45,16 +45,13 @@ async def select_effective_factors(
                 """
                 SELECT
                     factor_name,
-                    COUNT(*) as ic_days,
-                    AVG(ic_value) as avg_ic,
-                    AVG(CASE WHEN rank_ic IS NOT NULL THEN rank_ic ELSE ic_value END) as avg_rank_ic,
-                    SUM(CASE WHEN ic_value > 0 THEN 1 ELSE 0 END) * 1.0 / COUNT(*) as ic_win_rate,
-                    MAX(ic_date) as latest_date
+                    AVG(rank_ic) AS avg_rank_ic,
+                    AVG(CASE WHEN ic_value > 0 THEN 1.0 ELSE 0.0 END) AS ic_win_rate
                 FROM factor_ic_history
-                WHERE ic_date >= date('now', '-90 days')
-                GROUP BY factor_name
-                HAVING COUNT(*) >= ?
-                ORDER BY ABS(AVG(ic_value)) DESC
+                WHERE ic_date BETWEEN date('now', '-90 days') AND date('now')
+                  AND ic_value IS NOT NULL AND rank_ic IS NOT NULL
+                GROUP BY factor_name, period
+                HAVING COUNT(DISTINCT ic_date) >= $1
                 """,
                 min_days,
             )
@@ -65,10 +62,10 @@ async def select_effective_factors(
     if not rows:
         return list(_FALLBACK_FACTORS)
 
-    effective: list[dict[str, Any]] = []
+    effective: dict[str, float] = {}
     for r in rows:
         row = dict(r)
-        avg_ic = abs(float(row.get("avg_ic") or 0))
+        rank_ic_strength = abs(float(row.get("avg_rank_ic") or 0))
         win_rate = float(row.get("ic_win_rate") or 0)
         factor_name = str(row.get("factor_name") or "").strip()
 
@@ -82,21 +79,14 @@ async def select_effective_factors(
         # accepting arbitrary names here would reintroduce label collisions.
         if factor_name not in _BUILTIN_FACTOR_NAMES:
             continue
-        if avg_ic >= min_ic and win_rate >= min_win_rate:
-            effective.append({
-                "factor_name": factor_name,
-                "avg_ic": avg_ic,
-                "ic_win_rate": win_rate,
-                "ic_days": int(row.get("ic_days") or 0),
-            })
+        if rank_ic_strength >= min_ic and win_rate >= min_win_rate:
+            effective[factor_name] = max(effective.get(factor_name, 0.0), rank_ic_strength)
 
     if not effective:
         logger.info("select_effective_factors: no factors passed threshold, using fallback")
         return list(_FALLBACK_FACTORS)
 
-    # 按 |avg_ic| 降序
-    effective.sort(key=lambda x: -x["avg_ic"])
-    result = [f["factor_name"] for f in effective[:max_factors]]
+    result = sorted(effective, key=lambda name: (-effective[name], name))[:max_factors]
     logger.info(
         "select_effective_factors: %d effective factors (top: %s)",
         len(result), result[:5],

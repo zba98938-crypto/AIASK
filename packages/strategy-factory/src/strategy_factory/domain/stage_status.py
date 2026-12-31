@@ -83,14 +83,14 @@ def build_stage_result(
     warnings = list(data.get("warnings") or [])
     failures = list(data.get("failures") or data.get("failed_batches") or [])
     result: dict[str, Any] = {
+        **data,
         "stage": stage,
         "status": normalized_status,
         "ok": normalized_status != "failed",
         "degraded": normalized_status == "partial",
-        "warning_count": int(data.get("warning_count") or len(warnings)),
-        "failure_count": int(data.get("failure_count") or len(failures)),
-        "attempt_count": int(data.get("attempt_count") or 1),
-        **data,
+        "warning_count": int(data["warning_count"] if data.get("warning_count") is not None else len(warnings)),
+        "failure_count": int(data["failure_count"] if data.get("failure_count") is not None else len(failures)),
+        "attempt_count": int(data["attempt_count"] if data.get("attempt_count") is not None else 1),
     }
     if retry_boundary:
         result["retry_boundary"] = retry_boundary

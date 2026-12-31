@@ -73,7 +73,18 @@ class FactoryCyclePipeline:
         outcome = await run_stages()
         result = outcome.result if isinstance(outcome.result, dict) else {}
         result["cycle_pipeline"] = self._pipeline_metadata(result.get("stages") or {})
+        from .cycle.production import codes, product_reason
         summary = dict(result.get("summary") or {})
+        requested = codes(self._context.target_codes)
+        summary.setdefault("requested_target_codes", requested)
+        if requested and "covered_target_codes" not in summary:
+            summary.update(coverage_complete=False, covered_target_codes=[], missing_target_codes=requested,
+                           target_code_reasons={c: [result.get("skip_reason") or "coverage_unknown"] for c in requested})
+        summary["cycle_stage_statuses"] = {
+            key: value.get("status") for key, value in (result.get("stages") or {}).items() if isinstance(value, dict)
+        }
+        reason = product_reason(result.get("status"), result.get("run_id"), summary, requested)
+        summary.update(product_success=reason is None, product_reason=reason)
         summary.setdefault("cycle_pipeline_contract_version", CYCLE_PIPELINE_CONTRACT_VERSION)
         summary.setdefault("cycle_pipeline_stage_order", list(CYCLE_PIPELINE_STAGE_ORDER))
         summary.setdefault(

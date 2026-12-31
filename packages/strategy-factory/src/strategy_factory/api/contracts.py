@@ -9,6 +9,8 @@ from ..contracts.factory import (
     FactorPoolGateway,
     FactorResearchGateway,
     FactoryBacktestAssumptions,
+    FactoryEvidence,
+    FactoryIdentity,
     IncubationGateway,
     MarketDataRepository,
     ResearchValidationContract,
@@ -22,6 +24,9 @@ from ..contracts.factory import (
     StrategyValidationProfile,
     ValidationGateway,
     VectorSearchGateway,
+    evidence_digest,
+    identity_view,
+    measurement,
     normalize_execution_assumptions,
     normalize_strategy_preferences,
     resolve_refresh_existing_contract,
@@ -31,6 +36,7 @@ from ..contracts.factory import (
 )
 
 __all__ = [
+    "FactoryEvidence", "FactoryIdentity", "identity_view", "measurement", "evidence_digest",
     "AutonomyGateway",
     "ExecutableStrategy",
     "ExecutionUniverseContract",

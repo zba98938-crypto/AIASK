@@ -13,7 +13,14 @@ from collections.abc import Mapping
 from typing import Any
 import logging
 
+from ...factory_receipts import DISPATCH_RECEIPT_FIELDS, RUN_RECEIPT_FIELDS
+
 logger = logging.getLogger(__name__)
+
+_RECEIPT_KEYS = {
+    "strategy_factory_runs.summary": RUN_RECEIPT_FIELDS,
+    "strategy_factory_dispatches.metadata": DISPATCH_RECEIPT_FIELDS,
+}
 
 
 DEFAULT_JSON_FIELD_MAX_BYTES = 64 * 1024
@@ -68,6 +75,15 @@ HEAVY_JSON_KEYS = {
     "stock_family_allocation",
     "trade_plan_to_dsl_map",
     "trades",
+}
+
+# Execution trees are atomic. Previewing a nested predicate changes trades.
+EXECUTION_KEYS = {
+    "dsl", "factor_dsl", "factor_execution", "factor_pool_validation_summary",
+    "factor_weights", "target_symbols", "excluded_symbols", "prioritized_symbols",
+    "stock_pool", "risk_rules", "runtime_playbook", "event_prefilter", "event_input_refs",
+    "execution_assumptions", "execution_contract_hash", "tested_object_hash",
+    "semantic_contract_missing_fields", "trade_start_index", "factor_direction",
 }
 
 STRATEGY_PARAM_FULL_KEYS = {
@@ -751,6 +767,9 @@ def compact_strategy_params(value: Any, *, field_name: str, original_size: int) 
         key = str(raw_key)
         if item in (None, "", [], {}):
             continue
+        if key in EXECUTION_KEYS:
+            compact[key] = item
+            continue
         if key == "incubation_budget" and isinstance(item, Mapping):
             compact[key] = _scalar_mapping(item, limit=24)
             continue
@@ -878,9 +897,29 @@ def bounded_json_text(field_name: str, value: Any, *, max_bytes: int | None = No
     if not force_compact and original_size <= limit:
         return original_text
     compacted = compact_for_field(field_name, original, max_bytes=limit)
+    # A nested heavy node can force a second compaction even for a short
+    # summary. Never preview the target list or discard a null/empty receipt.
+    receipt = {}
+    if normalized in _RECEIPT_KEYS and isinstance(original, Mapping):
+        receipt = {key: original[key] for key in _RECEIPT_KEYS[normalized] if key in original}
+        compacted.update(receipt)
     compacted_text = json.dumps(compacted or {}, ensure_ascii=False, default=str)
     if len(compacted_text.encode("utf-8")) <= limit:
         return compacted_text
+    if normalized.endswith("strategies.params") and isinstance(original, Mapping) and EXECUTION_KEYS.intersection(original):
+        raise ValueError("execution_contract_over_budget")
+    if receipt:
+        minimal = {
+            "storage_mode": "compact_json",
+            "truncated": True,
+            "original_size_bytes": original_size,
+            "payload_hash": stable_json_hash(original),
+            **receipt,
+        }
+        encoded = json.dumps(minimal, ensure_ascii=False, default=str)
+        if len(encoded.encode("utf-8")) > limit:
+            raise ValueError("factory_receipt_over_budget")
+        return encoded
     fallback = {
         "storage_mode": "dropped_large_payload",
         "field_name": str(field_name or "unknown"),

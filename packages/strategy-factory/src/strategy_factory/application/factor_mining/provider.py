@@ -86,8 +86,8 @@ class FactorMiningProvider(Protocol):
         self,
         db: Any,
         report: dict[str, Any],
-    ) -> None:
-        """Persist mining run report to database."""
+    ) -> dict[str, Any]:
+        """Persist the report and return its write and readback receipt."""
         ...
 
     async def reappraise_quarantine_factors(

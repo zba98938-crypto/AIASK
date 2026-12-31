@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from typing import Any, Optional
 
 from ...contracts.dependencies import RuntimeProviders
@@ -25,13 +26,12 @@ class FactorFeedback:
         return self._gateway
 
     @staticmethod
-    def _factor_feedback_float(value, default: float = 0.0) -> float:
-        try:
-            if value is None:
-                return default
-            return float(value)
-        except (TypeError, ValueError):
-            return default
+    def _factor_feedback_float(value) -> float | None:
+        if value is None:
+            return None
+        if isinstance(value, bool) or not math.isfinite(float(value)):
+            raise ValueError('invalid_metric')
+        return float(value)
 
     @classmethod
     def _factor_pool_factor_id_from_candidate(cls, candidate: dict) -> str:
@@ -52,7 +52,7 @@ class FactorFeedback:
         cls,
         metrics: dict,
         validation_report: Optional[dict],
-    ) -> float:
+    ) -> float | None:
         metric_payload = dict(metrics or {})
         for key in ("ic_mean", "rank_ic_mean", "mean_ic", "oos_rank_ic_mean"):
             if metric_payload.get(key) is not None:
@@ -69,7 +69,7 @@ class FactorFeedback:
             for key in ("oos_rank_ic_mean", "rank_ic_mean", "ic_mean"):
                 if bucket.get(key) is not None:
                     return cls._factor_feedback_float(bucket.get(key))
-        return 0.0
+        return None
 
     async def report(
         self,
@@ -89,24 +89,31 @@ class FactorFeedback:
         if not bool((gate or {}).get("passed")):
             return {"reported": False, "reason": "gate_not_passed", "factor_id": factor_id}
 
-        payload = {
-            "realized_ic": self._factor_feedback_realized_ic(metrics, validation_report),
-            "realized_turnover": self._factor_feedback_float(
-                (metrics or {}).get("turnover_rate") or (metrics or {}).get("turnover")
-            ),
-            "realized_cost": self._factor_feedback_float(
-                (metrics or {}).get("estimated_cost_rate")
-                or dict((metrics or {}).get("cost_assumptions") or {}).get("commission_rate")
-            ),
-            "period": "submission",
-        }
+        metrics = metrics or {}
+        turnover = metrics.get('turnover_rate')
+        cost = metrics.get('estimated_cost_rate')
         try:
-            await self.gateway().report_factor_performance(
-                factor_id,
-                strategy_id,
-                payload,
-            )
-            return {"reported": True, "factor_id": factor_id, "metrics": payload}
+            payload = {
+                'realized_ic': self._factor_feedback_realized_ic(metrics, validation_report),
+                'realized_turnover': self._factor_feedback_float(
+                    metrics.get('turnover') if turnover is None else turnover),
+                'realized_cost': self._factor_feedback_float(
+                    (metrics.get('cost_assumptions') or {}).get('commission_rate') if cost is None else cost),
+                'period': 'submission',
+            }
+        except (ValueError, TypeError, OverflowError, AttributeError):
+            return {'reported': False, 'factor_id': factor_id, 'reason': 'invalid_metric'}
+        result = {'factor_id': factor_id, 'metrics': payload, 'reported': False}
+        if payload['realized_ic'] is None:
+            return {**result, 'reason': 'missing_ic'}
+        try:
+            receipt = await self.gateway().report_factor_performance(factor_id, strategy_id, payload)
+            if not isinstance(receipt, dict) or receipt.get('written') is not True:
+                return {**result, 'reason': 'write_unconfirmed', 'receipt': receipt}
+            if (receipt.get('read_back') is not True or receipt.get('factor_id') != factor_id
+                    or receipt.get('strategy_id') != strategy_id or receipt.get('metrics') != payload):
+                return {**result, 'reason': 'readback_unconfirmed', 'receipt': receipt}
+            return {**result, 'reported': True, 'receipt': receipt}
         except Exception as exc:
             logger.debug(
                 "StrategySubmitter: factor performance report failed for %s/%s: %s",

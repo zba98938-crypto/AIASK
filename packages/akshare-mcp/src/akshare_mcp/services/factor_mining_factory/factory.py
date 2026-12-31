@@ -400,6 +400,7 @@ class FactorMiningFactory:
             horizon_days=10,
             max_codes=120,
             max_evaluations=max_evaluations,
+            trial_registry=getattr(context, "trial_registry", None),
         )
 
     def _install_quick_evidence_evaluators(
@@ -495,13 +496,19 @@ class FactorMiningFactory:
         validated = []
         validation_codes = context.validation_codes
         candidate_list = self._rank_strict_validation_candidates(list(candidates or []))
+        # Screening budget limits work, never the number of attempted hypotheses.
+        registry = getattr(context, "trial_registry", None)
+        recorded = int(getattr(context, "recorded_trial_count", 0) or 0)
+        recorded_trial_count = max(1, recorded if registry is not None else max(recorded, len(candidate_list)))
         validation_limit = _strict_validation_candidate_limit()
         if validation_limit > 0:
+            if registry is not None:
+                for candidate in candidate_list[validation_limit:]:
+                    registry.record(candidate, "strict_deferred", reasons=["strict_validation_candidate_limit"])
             candidate_list = candidate_list[:validation_limit]
-        # DSR denominator: the real number of candidates validated in this cycle,
-        # never fewer than the family columns the report compares.
-        recorded_trial_count = max(1, len(candidate_list))
         for rank, candidate in enumerate(candidate_list, start=1):
+            if registry is not None:
+                registry.record(candidate, "strict_started")
             generation_trace = dict(getattr(candidate, "generation_trace", None) or {})
             generation_trace["strict_validation_attempted"] = True
             generation_trace["strict_validation_priority_rank"] = rank
@@ -526,8 +533,10 @@ class FactorMiningFactory:
                 generation_trace["strict_validation_success"] = bool(result.get("success"))
                 generation_trace["strict_validation_stage"] = result.get("stage")
                 candidate.generation_trace = generation_trace
+                candidate.validation_result = result
+                if registry is not None:
+                    registry.record(candidate, "strict_completed" if result.get("success") else "strict_failed")
                 if result.get("success"):
-                    candidate.validation_result = result
                     rating = result.get("rating", {})
                     generation_trace = dict(getattr(candidate, "generation_trace", None) or {})
                     candidate.fitness = compute_quality_score(
@@ -566,7 +575,13 @@ class FactorMiningFactory:
                         and not bool(governance.get("admission_blocked"))
                     ):
                         validated.append(candidate)
+                        if registry is not None:
+                            registry.record(candidate, "strict_passed")
+                    elif registry is not None:
+                        registry.record(candidate, "strict_gate_rejected")
             except Exception as exc:
+                if registry is not None:
+                    registry.record(candidate, "strict_failed", reasons=[type(exc).__name__])
                 generation_trace = dict(getattr(candidate, "generation_trace", None) or {})
                 generation_trace["strict_validation_success"] = False
                 generation_trace["strict_validation_error"] = f"{type(exc).__name__}: {exc}"
@@ -940,20 +955,25 @@ class FactorMiningFactory:
         }
 
     async def _persist_admitted_factors(self, db, admitted: list[dict[str, Any]]) -> None:
-        from .pool.storage import save_factor_to_pool
+        from .pool.storage import rotate_pool, save_factor_to_pool
 
+        records = []
         for item in admitted or []:
-            record = item.get("record") if isinstance(item, dict) else None
-            if isinstance(record, dict):
-                await save_factor_to_pool(db, record)
-            for retired in list(item.get("retired_records") or []) if isinstance(item, dict) else []:
-                if isinstance(retired, dict) and retired.get("factor_id"):
-                    await save_factor_to_pool(db, retired)
+            if item.get('admitted') is False:
+                continue
+            records.append(item['record'])
+            records.extend(item.get('retired_records') or [])
+        if not records:
+            return
+        if not any(hasattr(db, name) for name in ('acquire', 'conn', 'connection')):
+            receipt = await save_factor_to_pool(db, records[0])
+            raise RuntimeError(receipt.get('reason') or 'pool_transaction_unavailable')
+        await rotate_pool(db, records)
 
-    async def _persist_mining_run(self, db, report: dict[str, Any]) -> None:
+    async def _persist_mining_run(self, db, report: dict[str, Any]) -> dict[str, Any]:
         from .pool.storage import save_mining_run
 
-        await save_mining_run(db, report)
+        return await save_mining_run(db, report)
 
     async def _persist_decay_report(self, db, decay_report: dict[str, Any]) -> None:
         from .pool.storage import save_decay_measurement
@@ -1119,6 +1139,7 @@ class FactorMiningFactory:
                 "rank_ic_mean": mean,
                 "rank_ic_ir": mean / std if std > 1e-12 else 0.0,
                 "positive_ratio": float(np.mean(np.array(values) > 0.0)),
+                "negative_ratio": float(np.mean(np.array(values) < 0.0)),
             },
             "coverage": {
                 "avg_cross_section_n": float(np.mean(sample_sizes)) if sample_sizes else 0.0,

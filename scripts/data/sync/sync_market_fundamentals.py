@@ -24,6 +24,7 @@ Usage::
     python scripts/data/sync/sync_market_fundamentals.py --apply
     python scripts/data/sync/sync_market_fundamentals.py --apply --what calendar,blocks
     python scripts/data/sync/sync_market_fundamentals.py --apply --financial-years 3
+    python scripts/data/sync/sync_market_fundamentals.py --apply --what financials --financial-report-date 2026-09-30
 """
 
 from __future__ import annotations
@@ -31,12 +32,14 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import math
 import sqlite3
 import sys
 import urllib.parse
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
+from zoneinfo import ZoneInfo
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 for _rel in ("packages/akshare-mcp/src", "packages/aiask-quant-core/src", "packages/strategy-factory/src"):
@@ -45,6 +48,9 @@ for _rel in ("packages/akshare-mcp/src", "packages/aiask-quant-core/src", "packa
         sys.path.insert(0, _path)
 
 from aiask_quant_core.runtime_paths import resolve_sqlite_path  # noqa: E402
+from aiask_quant_core.storage.sqlite.financial_report_versions import (  # noqa: E402
+    FINANCIAL_REPORT_VERSIONS_DDL, utc_timestamp,
+)
 from akshare_mcp.data_source.eastmoney_datacenter import fetch_report  # noqa: E402
 
 from akshare_mcp.services.market_data_sync.kline_change_pct import (  # noqa: E402
@@ -63,7 +69,10 @@ _REPORT_CACHE: dict[tuple, dict[str, Any]] = {}
 def _report(name: str, **kwargs) -> dict[str, Any]:
     key = (name, tuple(sorted((k, str(v)) for k, v in kwargs.items())))
     if key not in _REPORT_CACHE:
-        _REPORT_CACHE[key] = fetch_report(name, **kwargs)
+        result = fetch_report(name, **kwargs)
+        if not _report_complete(result):
+            return result
+        _REPORT_CACHE[key] = result
     return _REPORT_CACHE[key]
 
 
@@ -81,6 +90,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=5,
         help="how far back to read the earnings report (default 5 years, 0 = everything)",
     )
+    parser.add_argument(
+        "--financial-window", choices=("range", "quarter"), default="range",
+        help="split a bounded F10 report into calendar quarters, committing only a complete read",
+    )
+    parser.add_argument(
+        "--financial-report-date", type=_quarter_end,
+        help="read one published quarter-end with small pages, committing only a complete read",
+    )
     parser.add_argument("--max-rows", type=int, default=0, help="cap rows per report (0 = no cap)")
     parser.add_argument(
         "--margin-days",
@@ -89,7 +106,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="how many days back the SSE margin endpoint is queried (default 60)",
     )
     parser.add_argument("--json", action="store_true")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.financial_report_date and (
+        _selected(args.what) != ["financials"] or args.financial_window == "quarter" or args.max_rows
+    ):
+        parser.error("--financial-report-date requires --what financials and cannot be combined with quarter or max-rows")
+    return args
 
 
 def _selected(what: str) -> list[str]:
@@ -129,9 +151,10 @@ def _as_float(value: Any) -> Optional[float]:
     if value in (None, "", "-", "--"):
         return None
     try:
-        return float(value)
+        parsed = float(value)
     except (TypeError, ValueError):
         return None
+    return parsed if math.isfinite(parsed) else None
 
 
 def _filter(expression: str) -> str:
@@ -266,24 +289,159 @@ def _financial_row(row: dict[str, Any]) -> tuple:
     )
 
 
-def sync_financials(conn: sqlite3.Connection, args) -> dict[str, Any]:
-    expression = ""
-    if args.financial_years:
-        expression = f"(REPORT_DATE>='{2026 - int(args.financial_years)}-01-01')"
-    result = _report(
-        "RPT_F10_FINANCE_MAINFINADATA",
-        filter_expression=_filter(expression),
-        max_rows=int(args.max_rows or 0),
+def _report_complete(result: dict[str, Any]) -> bool:
+    return bool(
+        result.get("complete") is True and result.get("rows")
+        and not result.get("truncated") and not result.get("failed_pages")
+        and not result.get("duplicate_rows")
     )
-    rows = [_financial_row(r) for r in result["rows"]]
-    rows = [r for r in rows if r[0] and r[1]]
-    universe = _universe_codes(conn)
-    in_universe = [r for r in rows if r[0] in universe]
-    out_of_universe = len(rows) - len(in_universe)
-    rows = in_universe
 
-    written = 0
-    if args.apply:
+
+def _financial_today():
+    return datetime.now(ZoneInfo("Asia/Shanghai")).date()
+
+
+def _quarter_end(value: str) -> date:
+    try:
+        day = date.fromisoformat(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected a quarter-end in YYYY-MM-DD format") from exc
+    if day.isoformat() != value or (day.month, day.day) not in {(3, 31), (6, 30), (9, 30), (12, 31)}:
+        raise argparse.ArgumentTypeError("expected a quarter-end in YYYY-MM-DD format")
+    if day > _financial_today():
+        raise argparse.ArgumentTypeError("a financial report date cannot be in the future")
+    return day
+
+
+_FINANCIAL_COLUMNS = (
+    "SECURITY_CODE,REPORT_DATE,NOTICE_DATE,UPDATE_DATE,TOTALOPERATEREVE,PARENTNETPROFIT,XSMLL,XSJLL,"
+    "ZCFZL,LD,EPSJB,ROEJQ,BPS,ZZCJLL,TOTALOPERATEREVETZ,PARENTNETPROFITTZ"
+)
+_FINANCIAL_FACT_KEYS = (
+    "revenue", "net_profit", "gross_margin", "net_margin", "debt_ratio", "current_ratio",
+    "eps", "roe", "bvps", "roa", "revenue_growth", "profit_growth",
+)
+
+
+def _financial_observed_at() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _financial_metadata_date(value: Any) -> date | None:
+    try:
+        return date.fromisoformat(_date10(value) or "")
+    except ValueError:
+        return None
+
+
+def _store_financial_versions(conn, rows, *, source: str, observed_at: datetime) -> int:
+    observed = utc_timestamp(observed_at)
+    collected_on = observed_at.astimezone(ZoneInfo("Asia/Shanghai")).date()
+    versions = []
+    for raw, (code, report_date, *facts) in rows:
+        period = _financial_metadata_date(report_date)
+        notice = _financial_metadata_date(raw.get("NOTICE_DATE"))
+        updated = _financial_metadata_date(raw.get("UPDATE_DATE"))
+        if not period or not notice or not updated or not period <= notice <= updated <= collected_on:
+            continue
+        payload = json.dumps(dict(zip(_FINANCIAL_FACT_KEYS, facts, strict=True)), allow_nan=False)
+        versions.append((code, report_date, notice.isoformat(), updated.isoformat(), observed, source, payload))
+    if not versions:
+        return 0
+    before = conn.total_changes
+    conn.executemany(
+        """
+        INSERT INTO financial_report_versions
+            (stock_code, report_date, notice_date, source_update_date, observed_at, source, facts_json)
+        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+        WHERE NOT COALESCE((
+            SELECT notice_date = ?3 AND source_update_date = ?4 AND facts_json = ?7
+            FROM financial_report_versions
+            WHERE stock_code = ?1 AND report_date = ?2 AND source = ?6
+            ORDER BY observed_at DESC LIMIT 1
+        ), 0)
+        """,
+        versions,
+    )
+    return conn.total_changes - before
+
+
+def _financial_periods(today, years: int, quarterly: bool):
+    # Half-open periods prevent both lost and double-counted boundary dates.
+    if years < 0 or (quarterly and not years):
+        raise ValueError("quarterly reports require a positive financial-years window")
+    start = today.replace(year=today.year - years, month=1, day=1)
+    if not quarterly:
+        yield (f"(REPORT_DATE>='{start}')" if years else ""), None, None
+        return
+    stop = today + timedelta(days=1)
+    while start < stop:
+        following = start.replace(
+            year=start.year + (start.month == 10),
+            month=1 if start.month == 10 else start.month + 3,
+        )
+        end = min(stop, following)
+        yield f"(REPORT_DATE>='{start}')(REPORT_DATE<'{end}')", str(start), str(end)
+        start = end
+
+
+def _read_financials(args) -> dict[str, Any]:
+    quarterly = getattr(args, "financial_window", "range") == "quarter"
+    single_date = getattr(args, "financial_report_date", None)
+    years = int(args.financial_years or 0)
+    max_rows = int(args.max_rows or 0)
+    if quarterly and max_rows:
+        raise ValueError("financial-window quarter is incompatible with max-rows")
+    rows, windows = [], []
+    identities = set()
+    windows_to_read = _financial_periods(_financial_today(), years, quarterly)
+    page_options = {}
+    if single_date:
+        windows_to_read = ((f"(REPORT_DATE='{single_date}')", str(single_date), str(single_date + timedelta(days=1))),)
+        page_options = {"page_size": 50}
+    for expression, begin, end in windows_to_read:
+        report = _report(
+            "RPT_F10_FINANCE_MAINFINADATA", columns=_FINANCIAL_COLUMNS,
+            filter_expression=_filter(expression), max_rows=max_rows,
+            sort_columns="REPORT_DATE,SECURITY_CODE", sort_types="-1,1",
+            **page_options,
+        )
+        reason = None if _report_complete(report) else "incomplete_report"
+        for raw in report["rows"]:
+            if reason:
+                break
+            code = str(raw.get("SECURITY_CODE") or "").strip()
+            day = _date10(raw.get("REPORT_DATE"))
+            if not code or not day:
+                reason = "missing_identity"
+            elif begin and not begin <= day < end:
+                reason = "outside_period"
+            elif (code, day) in identities:
+                reason = "duplicate_identity"
+            else:
+                identities.add((code, day))
+        rows.extend(report["rows"])
+        windows.append({"filter": expression, "rows": len(report["rows"]),
+                        "failed_pages": report.get("failed_pages", []), "reason": reason})
+        if reason:
+            break
+    return {**report, "rows": rows, "windows": windows, "complete": reason is None}
+
+
+def sync_financials(conn: sqlite3.Connection, args) -> dict[str, Any]:
+    result = _read_financials(args)
+    expression = result["windows"][0]["filter"] if len(result["windows"]) == 1 else "quarter"
+    candidates = [(raw, _financial_row(raw)) for raw in result["rows"]]
+    candidates = [(raw, row) for raw, row in candidates if row[0] and row[1]]
+    universe = _universe_codes(conn)
+    in_universe = [(raw, row) for raw, row in candidates if row[0] in universe]
+    out_of_universe = len(candidates) - len(in_universe)
+    rows = [row for _, row in in_universe]
+
+    written = versions_written = 0
+    if args.apply and result["complete"]:
+        observed_at = _financial_observed_at()
+        conn.execute(FINANCIAL_REPORT_VERSIONS_DDL)
         conn.executemany(
             """
             INSERT INTO financials
@@ -292,8 +450,8 @@ def sync_financials(conn: sqlite3.Connection, args) -> dict[str, Any]:
                  profit_growth, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             ON CONFLICT(stock_code, report_date) DO UPDATE SET
-                revenue = excluded.revenue,
-                net_profit = excluded.net_profit,
+                revenue = COALESCE(excluded.revenue, financials.revenue),
+                net_profit = COALESCE(excluded.net_profit, financials.net_profit),
                 gross_margin = COALESCE(excluded.gross_margin, financials.gross_margin),
                 net_margin = COALESCE(excluded.net_margin, financials.net_margin),
                 debt_ratio = COALESCE(excluded.debt_ratio, financials.debt_ratio),
@@ -308,18 +466,23 @@ def sync_financials(conn: sqlite3.Connection, args) -> dict[str, Any]:
             """,
             rows,
         )
+        versions_written = _store_financial_versions(
+            conn, in_universe, source=str(result["source"]), observed_at=observed_at,
+        )
         conn.commit()
         written = len(rows)
 
     stored = conn.execute("SELECT count(*), count(DISTINCT stock_code), max(report_date) FROM financials").fetchone()
     return {
         "category": "financials",
+        "windows": result["windows"],
         "source": result["source"],
         "filter": expression or "none",
         "rows_read": len(result["rows"]),
         "rows_usable": len(rows),
         "skipped_out_of_universe": out_of_universe,
         "written": written,
+        "versions_written": versions_written,
         "complete": result["complete"],
         "truncated": result["truncated"],
         "failed_pages": result["failed_pages"],
@@ -343,7 +506,7 @@ def sync_blocks_from_finance(conn: sqlite3.Connection, args) -> dict[str, Any]:
 
     expression = ""
     if args.financial_years:
-        expression = f"(REPORTDATE>='{2026 - int(args.financial_years)}-01-01')"
+        expression = f"(REPORTDATE>='{_financial_today().year - int(args.financial_years)}-01-01')"
     result = _report(
         "RPT_LICO_FN_CPD",
         columns="SECURITY_CODE,SECURITY_NAME_ABBR,REPORTDATE,BOARD_CODE,BOARD_NAME",
@@ -370,7 +533,8 @@ def sync_blocks_from_finance(conn: sqlite3.Connection, args) -> dict[str, Any]:
     boards = {b: bn for _c, (_d, b, bn, _n) in latest.items()}
 
     written = 0
-    if args.apply:
+    complete = _report_complete(result)
+    if args.apply and complete and members:
         conn.executemany(
             """
             INSERT INTO block_stocks (block_code, stock_code, stock_name, updated_at)
@@ -397,7 +561,7 @@ def sync_blocks_from_finance(conn: sqlite3.Connection, args) -> dict[str, Any]:
 
     stored = conn.execute("SELECT count(*), count(DISTINCT block_code) FROM block_stocks").fetchone()
     registration = None
-    if args.apply and stored[0]:
+    if written and stored[0]:
         # The gate for this key spans two tables, so `as_of_date` comes from the
         # board table's own timestamp column — the one the registry spec names.
         as_of = conn.execute("SELECT max(updated_at) FROM market_blocks").fetchone()[0]
@@ -422,7 +586,7 @@ def sync_blocks_from_finance(conn: sqlite3.Connection, args) -> dict[str, Any]:
         "stocks_with_a_board": len(latest),
         "boards": len(boards),
         "written": written,
-        "complete": result["complete"],
+        "complete": complete,
         "truncated": result["truncated"],
         "stored_rows": stored[0],
         "stored_boards": stored[1],
@@ -895,9 +1059,10 @@ def main(argv: list[str] | None = None) -> int:
         if "north" in chosen:
             reports.append(sync_north(conn, args))
 
+    exit_code = 2 if args.financial_report_date and not reports[0]["complete"] else 0
     if args.json:
         print(json.dumps({"applied": bool(args.apply), "reports": reports}, ensure_ascii=False, indent=2, default=str))
-        return 0
+        return exit_code
 
     print(f"sqlite : {db_path}")
     print(f"mode   : {'apply' if args.apply else 'report only'}")
@@ -911,7 +1076,7 @@ def main(argv: list[str] | None = None) -> int:
         print()
     if not args.apply:
         print("nothing written; re-run with --apply")
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":

@@ -163,6 +163,26 @@ def _classify_action_source(
     return "dsl_exit"
 
 
+def _classify_signal_source_kind(raw_event: dict[str, Any], *, execution_semantic_mode: str, action_source: str) -> str:
+    """Preserve signal provenance class independently from execution action."""
+    explicit = str(raw_event.get("signal_source_kind") or raw_event.get("signal_source") or raw_event.get("provenance_source") or "").strip().lower()
+    source = str(raw_event.get("action_source") or action_source or "").strip().lower()
+    if "proxy" in source or source.startswith("free_data_"):
+        return "proxy"
+    mode = str(execution_semantic_mode or "").strip().lower()
+    if mode in {"replay", "reconstructed", "historical_reconstruction"}:
+        return "reconstructed"
+    if mode in {"manual", "forced"} or source.startswith("manual_"):
+        return "manual"
+    if explicit:
+        return explicit if explicit in {"native", "reconstructed", "proxy", "manual", "unknown"} else "unknown"
+    if source in {"native", "reconstructed", "proxy", "manual", "unknown"}:
+        return source
+    if mode in {"compiled_dsl", "builtin", "builtin_legacy", "native"}:
+        return "native"
+    return "unknown"
+
+
 def _normalize_signal_events(
     klines: list[dict[str, Any]],
     events: list[dict[str, Any]] | None,
@@ -194,6 +214,9 @@ def _normalize_signal_events(
             action=action,
             reason=reason,
         )
+        signal_source_kind = _classify_signal_source_kind(
+            raw_event, execution_semantic_mode=execution_semantic_mode, action_source=action_source
+        )
         normalized.append(
             {
                 "sequence": sequence,
@@ -202,6 +225,7 @@ def _normalize_signal_events(
                 "signal": signal,
                 "action": action,
                 "action_source": action_source,
+                "signal_source_kind": signal_source_kind,
                 "reason": reason,
                 "units": units,
                 "remaining_units": remaining_units,
@@ -330,7 +354,7 @@ def _build_signal_tracking_artifacts(
     latest_bar_date = _coerce_event_date((ordered[-1] or {}).get("date") or (ordered[-1] or {}).get("time"))
     latest_bar_index = len(signal_series) - 1
     latest_bar_event = next(
-        (event for event in reversed(normalized_events) if int(event.get("index") or -1) == latest_bar_index),
+        (event for event in reversed(normalized_events) if int(event.get("index", -1)) == latest_bar_index),
         None,
     )
     latest_event = normalized_events[-1] if normalized_events else None
@@ -363,6 +387,9 @@ def _build_signal_tracking_artifacts(
                 if latest_bar_event
                 else default_action_source
             ),
+            "signal_source_kind": (
+                str(latest_bar_event.get("signal_source_kind") or "unknown") if latest_bar_event else "unknown"
+            ),
             "event_action": (
                 str(latest_bar_event.get("action") or "").strip() or _default_event_action(latest_bar_signal)
                 if latest_bar_event
@@ -383,6 +410,9 @@ def _build_signal_tracking_artifacts(
                 "event_count": len(normalized_events),
                 "latest_bar_has_event": latest_bar_event is not None,
                 "execution_semantic_mode": execution_semantic_mode,
+                "signal_source_kind": (
+                    str(latest_bar_event.get("signal_source_kind") or "unknown") if latest_bar_event else "unknown"
+                ),
                 "action_source": (
                     str(latest_bar_event.get("action_source") or "").strip() or default_action_source
                     if latest_bar_event
@@ -410,6 +440,7 @@ def _build_signal_tracking_artifacts(
                 "signal": int(event.get("signal") or 0),
                 "action": event.get("action"),
                 "action_source": event.get("action_source"),
+                "signal_source_kind": event.get("signal_source_kind"),
                 "reason": event.get("reason"),
                 "units": event.get("units"),
                 "remaining_units": event.get("remaining_units"),
@@ -425,6 +456,7 @@ def _build_signal_tracking_artifacts(
         "latest_event_signal": latest_event.get("signal") if latest_event else None,
         "latest_event_action": latest_event.get("action") if latest_event else None,
         "latest_event_action_source": latest_event.get("action_source") if latest_event else None,
+        "latest_event_signal_source_kind": latest_event.get("signal_source_kind") if latest_event else None,
         "latest_event_reason": latest_event.get("reason") if latest_event else None,
         "latest_event_units": latest_event.get("units") if latest_event else None,
         "latest_entry_date": latest_entry.get("date") if latest_entry else None,
@@ -804,198 +836,122 @@ class SignalTracker:
 
 
     async def _generate_signals(self, db, strategy: dict, *, as_of=None) -> dict:
-        """Generate signals for one strategy via free-data rules + incubation sync.
-
-        1) Normalize strategy params (JSON string -> dict)
-        2) If no DB signals for as_of, compute simple free K-line signals and save
-        3) Convert today's signals into paper orders via incubation service
-        """
-        import json as _json
-        from datetime import date as _date
+        """Evaluate only the saved rule on the requested session. Incubation owns order sync."""
+        import json
+        from .backtest import StrategyRegistry
+        from ._incubation_signals import resolve_strategy_target_codes
 
         payload = dict(strategy or {})
-        # Normalize params/factor_weights if stored as JSON text.
-        for key in ("params", "factor_weights"):
-            value = payload.get(key)
-            if isinstance(value, str):
-                text = value.strip()
-                if not text:
-                    payload[key] = {}
-                    continue
-                try:
-                    payload[key] = _json.loads(text)
-                except Exception:
-                    payload[key] = {}
-            elif value is None:
-                payload[key] = {}
-
-        params = dict(payload.get("params") or {})
-        # Ensure free-data target codes when missing.
-        codes = []
-        for candidate in (
-            payload.get("target_symbols"),
-            params.get("target_symbols"),
-            params.get("codes"),
-            params.get("stock_pool"),
-        ):
-            if isinstance(candidate, (list, tuple, set)):
-                codes.extend([str(x).strip() for x in candidate if str(x).strip()])
-            elif isinstance(candidate, str) and candidate.strip():
-                codes.append(candidate.strip())
-        codes = list(dict.fromkeys(codes))
+        sid = str(payload.get("id") or "").strip()
+        day = _coerce_event_date(as_of) if as_of is not None else date.today()
+        result = dict(strategy_id=sid, signal_date=str(day), signals_generated=0,
+                      orders_created=0, errors=[], snapshots=[], status="blocked")
+        if not day or not sid:
+            return dict(result, reason="invalid_strategy_or_session")
+        try:
+            params = payload.get("params") or {}
+            if isinstance(params, str):
+                params = json.loads(params)
+            if not isinstance(params, dict):
+                raise ValueError("invalid_strategy_params")
+            payload["params"] = dict(params)
+            if params.get("codes") and not params.get("target_symbols") and not payload.get("target_symbols"):
+                payload["params"]["target_symbols"] = params["codes"]
+            codes = sorted(resolve_strategy_target_codes(payload, logger=logger))
+        except (ValueError, TypeError):
+            return dict(result, reason="invalid_strategy_params")
         if not codes:
-            codes = list(self._get_default_universe())[:5]
-        params.setdefault("target_symbols", list(codes))
-        params.setdefault("codes", list(codes))
-        payload["params"] = params
-        payload["target_symbols"] = list(codes)
+            return dict(result, reason="execution_universe_missing")
+        try:
+            existing = await db.get_signals(sid, start_date=day, end_date=day, limit=max(200, len(codes)))
+        except Exception as exc:
+            return dict(result, reason="signal_read_failed", retryable=True, errors=[str(exc)])
+        if existing is None:
+            return dict(result, reason="signal_read_failed", retryable=True)
+        from strategy_factory.api.contracts import evidence_digest
 
-        signal_date = as_of
-        if signal_date is None:
-            signal_date = _date.today()
-        elif not isinstance(signal_date, _date):
+        binding = {key: params.get(key) for key in ("tested_object_hash", "execution_contract_hash")}
+        binding["input_hash"] = evidence_digest([params.get("factor_execution"), params.get("event_input_refs")])
+        previous = {r.get("code"): r for r in existing}
+        pending = []
+        errors = result["errors"]
+        for code in codes:
             try:
-                signal_date = _date.fromisoformat(str(signal_date)[:10])
-            except Exception:
-                signal_date = _date.today()
-
-        errors: list[str] = []
-        generated = 0
-        # Create free-rule signals if none exist for today.
-        try:
-            existing = await db.get_signals(
-                str(payload.get("id") or ""),
-                start_date=signal_date,
-                end_date=signal_date,
-                limit=200,
-            )
-        except Exception as exc:
-            existing = []
-            errors.append(f"get_signals:{exc}")
-
-        force_buy_seed = str(
-            os.getenv("FREE_EVIDENCE_FORCE_BUY", "0")
-        ).strip().lower() in {"1", "true", "yes", "on"}
-        if (not existing or force_buy_seed) and hasattr(db, "save_signals"):
-            free_signals: list[dict] = []
-            for code in codes[:8]:
-                try:
-                    klines = await self._get_klines_with_fallback(db, code, limit=60)
-                except Exception as exc:
-                    errors.append(f"kline:{code}:{exc}")
-                    continue
-                closes = []
-                for row in list(klines or []):
-                    try:
-                        closes.append(float(row.get("close")))
-                    except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py:886: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
+                instance, mode = StrategyRegistry.create_runtime_strategy(payload.get("strategy_type"), params)
+                if instance is None or mode == "missing_executable_contract" or (params.get("dsl") and mode != "compiled_dsl"):
+                    return dict(result, reason="missing_executable_contract")
+                rows = await db.get_klines(code, end_date=day.isoformat(), limit=1500)
+                series = {}
+                for row in rows or []:
+                    session = _coerce_event_date(row.get("date") or row.get("trade_date") or row.get("time"))
+                    if not session or session > day:
                         continue
-                if len(closes) < 20:
-                    continue
-                # Simple free MA crossover proxy: fast5 vs slow20.
-                fast = sum(closes[-5:]) / 5.0
-                slow = sum(closes[-20:]) / 20.0
-                prev_fast = sum(closes[-6:-1]) / 5.0
-                prev_slow = sum(closes[-21:-1]) / 20.0 if len(closes) >= 21 else slow
-                signal = 0
-                score = abs(fast - slow) / max(abs(slow), 1e-9)
-                if prev_fast <= prev_slow and fast > slow:
-                    signal = 1
-                elif prev_fast >= prev_slow and fast < slow:
-                    signal = -1
-                elif fast > slow * 1.01:
-                    signal = 1
-                elif fast < slow * 0.99:
-                    signal = -1
-                if signal == 0:
-                    # Force a weak directional seed so paper path can exercise
-                    # on free data days without a clean crossover.
-                    signal = 1 if closes[-1] >= closes[-5] else -1
-                    score = max(score, 0.05)
-                if force_buy_seed:
-                    # Evidence-mode: prefer buys so free-data paper path is not
-                    # stuck on sell_without_position when no long inventory exists.
-                    signal = 1
-                    score = max(score, 0.08)
-                free_signals.append(
-                    {
-                        "code": code,
-                        "signal": int(signal),
-                        "score": float(min(max(score, 0.0), 1.0)),
-                        "execution_semantic_mode": "paper",
-                        "action_source": "free_data_ma_cross",
-                        "event_action": "enter" if signal > 0 else "exit_or_short_proxy",
-                        "action_reason": "free_kline_ma_proxy",
-                        "signal_metadata": {
-                            "fast": fast,
-                            "slow": slow,
-                            "close": closes[-1],
-                            "source": "free_data_daily_signal",
-                        },
-                    }
+                    if session in series or not np.isfinite(float(row["close"])) or float(row["close"]) <= 0:
+                        raise ValueError("invalid_price_series")
+                    series[session] = dict(row, date=session.isoformat())
+                if day not in series:
+                    raise ValueError("session_bar_missing")
+                bars = [series[key] for key in sorted(series)]
+                artifacts = _build_signal_tracking_artifacts(instance, bars, execution_semantic_mode=mode)
+                if len(artifacts["signal_series"]) != len(bars):
+                    raise ValueError("signal_length_mismatch")
+                row = artifacts["signal_row"]
+                snapshot = artifacts["snapshot"]
+                snapshot.update(code=code, strategy_id=sid, as_of_date=day)
+                snapshot["metadata"].update(signal_source_kind="native", source="strategy_runtime")
+                snapshot["metadata"].update(binding)
+                if code in previous:
+                    saved = previous[code]
+                    if (not row or row["signal"] != saved.get("signal")
+                            or saved.get("signal_source_kind") != "native"
+                            or any((saved.get("signal_metadata") or {}).get(k) != v for k, v in binding.items())):
+                        raise ValueError("existing_signal_conflict")
+                elif row:
+                    if row["signal_source_kind"] != "native":
+                        raise ValueError("non_native_signal")
+                    row["signal_metadata"].update(binding)
+                    pending.append(dict(row, code=code))
+                result["snapshots"].append(snapshot)
+            except Exception as exc:
+                errors.append(f"{code}:{type(exc).__name__}:{exc}")
+        if pending:
+            try:
+                written = await db.save_signals(sid, day, pending)
+                saved = await db.get_signals(sid, start_date=day, end_date=day, limit=max(200, len(codes)))
+                confirmed = {r["code"]: r for r in saved}
+                result["signals_generated"] = sum(
+                    confirmed.get(row["code"], {}).get("signal") == row["signal"]
+                    and confirmed[row["code"]].get("signal_source_kind") == "native" for row in pending
                 )
-            if free_signals:
-                try:
-                    generated = int(
-                        await db.save_signals(
-                            str(payload.get("id") or ""),
-                            signal_date,
-                            free_signals,
-                        )
-                        or 0
-                    )
-                except Exception as exc:
-                    errors.append(f"save_signals:{exc}")
-                    generated = 0
-
-        # Convert today's signals to paper orders.
-        orders_created = 0
-        sync_result: dict = {}
-        try:
-            from .incubation import get_strategy_incubation_service
-
-            sync_result = await get_strategy_incubation_service().sync_signals_to_orders(
-                db, payload, signal_date
-            )
-            orders_created = int(
-                sync_result.get("created_count")
-                or sync_result.get("orders_created")
-                or 0
-            )
-            if not generated:
-                # count existing signals for the day if we only synced
-                try:
-                    todays = await db.get_signals(
-                        str(payload.get("id") or ""),
-                        start_date=signal_date,
-                        end_date=signal_date,
-                        limit=200,
-                    )
-                    generated = len(list(todays or []))
-                except Exception as _swallowed:
-                    logger.warning("packages/akshare-mcp/src/akshare_mcp/services/signal_tracker.py:970: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-                    pass
-        except Exception as exc:
-            errors.append(f"sync_signals_to_orders:{exc}")
-
-        return {
-            "signals_generated": int(generated or 0),
-            "orders_created": int(orders_created or 0),
-            "errors": errors,
-            "signal_date": str(signal_date),
-            "strategy_id": str(payload.get("id") or ""),
-            "sync_result": sync_result,
-        }
+                if written != len(pending) or result["signals_generated"] != len(pending):
+                    errors.append("signal_write_unconfirmed")
+            except Exception as exc:
+                errors.append(f"signal_write:{exc}")
+        if errors:
+            return dict(result, status="partial" if result["snapshots"] else "blocked",
+                        reason="native_signal_incomplete", retryable=True)
+        return dict(result, status="completed", reason="native_signal" if pending else
+                    "already_recorded" if previous else "native_no_signal")
 
     async def _create_signal_event_snapshot(self, db, strategy: dict, signal_result: dict, *, as_of=None) -> dict:
-        """Persist per-code signal event snapshots for today's free-data signals."""
+        """Persist native snapshots including a deliberate absence of events."""
         from datetime import date as _date
 
         save = getattr(db, "save_strategy_signal_event_snapshot", None)
         if not callable(save):
             return {"snapshot_created": False, "reason": "api_missing", "count": 0}
 
+        if "snapshots" in signal_result:
+            created, errors = 0, []
+            for snapshot in signal_result["snapshots"]:
+                try:
+                    receipt = await save(snapshot)
+                    if not receipt or receipt.get("code") != snapshot["code"] or receipt.get("strategy_id") != snapshot["strategy_id"]:
+                        raise ValueError("snapshot_unconfirmed")
+                    created += 1
+                except Exception as exc:
+                    errors.append(str(exc))
+            return dict(snapshot_created=created > 0, count=created, errors=errors)
         strategy_id = str((strategy or {}).get("id") or (signal_result or {}).get("strategy_id") or "").strip()
         if not strategy_id:
             return {"snapshot_created": False, "reason": "missing_strategy_id", "count": 0}
@@ -1037,8 +993,8 @@ class SignalTracker:
                 "latest_event_date": signal_date,
                 "latest_event_signal": signal_val,
                 "latest_event_action": item.get("event_action") or ("enter" if signal_val > 0 else "exit_or_short_proxy"),
-                "latest_event_action_source": item.get("action_source") or "free_data_ma_cross",
-                "latest_event_reason": item.get("action_reason") or "free_kline_ma_proxy",
+                "latest_event_action_source": item.get("action_source") or "unknown",
+                "latest_event_reason": item.get("action_reason") or "unknown",
                 "latest_event_units": float(item.get("score") or 0.0),
                 "latest_entry_date": signal_date if signal_val > 0 else None,
                 "latest_exit_date": signal_date if signal_val < 0 else None,
@@ -1054,7 +1010,7 @@ class SignalTracker:
                 ],
                 "metadata": {
                     "signal_metadata": item.get("signal_metadata") or {},
-                    "source": "free_data_signal_event_snapshot",
+                    "source": "stored_signal_snapshot",
                     "signals_generated": int((signal_result or {}).get("signals_generated") or 0),
                     "orders_created": int((signal_result or {}).get("orders_created") or 0),
                 },

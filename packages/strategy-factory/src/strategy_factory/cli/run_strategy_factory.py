@@ -27,6 +27,9 @@ from aiask_quant_core.runtime_paths import resolve_sqlite_path as default_sqlite
 from aiask_quant_core.runtime_paths import runtime_home
 
 from ._bootstrap import ensure_runtime_dirs, require_runtime
+from ..application.cycle.production import codes as unique_codes, identity
+from ..application.scheduling.dispatch_results import cycle_receipt, dispatch_terminal, summarize_dispatches
+from ..application.scheduling.receipts import require_write
 
 DEFAULT_INTERVAL_SEC = 300
 
@@ -74,11 +77,25 @@ def _normalize_cycle_result(result: Any, *, elapsed_seconds: float | None = None
     degraded = status.startswith("partial")
     if degraded:
         data["degraded"] = True
-    product_success = status == "success"
+    if "dispatches" in data:
+        technical_success = data.get("technical_success") is True
+        product_success = technical_success and data.get("product_success") is True
+        reason = data.get("product_reason") or (data.get("summary") or {}).get("skip_reason")
+        run_ids = unique_codes(data.get("run_ids"))
+    else:
+        receipt = cycle_receipt(data)
+        technical_success = receipt["technical_success"]
+        product_success = receipt["product_success"]
+        reason = receipt["product_reason"]
+        run_ids = unique_codes([data.get("run_id")])
     error = str(data.get("error") or _summary_error(data) or "")
     payload = {
         "success": product_success,
         "product_success": product_success,
+        "product_reason": reason,
+        "technical_success": technical_success,
+        "run_id": run_ids[0] if len(run_ids) == 1 else None,
+        "run_ids": run_ids,
         "process_healthy": True,
         "status": status,
         "data": data,
@@ -180,6 +197,7 @@ class StrategyFactoryRunner:
         dispatch_shard_size: int | None = None,
         dispatch_default_universe: bool = False,
         dispatch_default_universe_limit: int | None = None,
+        claim_external: bool = True,
     ) -> None:
         self.interval_sec = _resolve_runner_interval_sec(interval_sec)
         self.execution_mode = execution_mode
@@ -198,6 +216,7 @@ class StrategyFactoryRunner:
         self._failure_count = 0
         self._active_dispatch: dict[str, Any] | None = None
         self._pending_batch_dispatch: str | None = None
+        self._claim_external = claim_external
 
     async def _execute_cycle(self) -> dict[str, Any]:
         if self._scheduler is None:
@@ -205,9 +224,11 @@ class StrategyFactoryRunner:
             self._scheduler = _build_scheduler(self._runtime_kwargs)
         runtime_kwargs = self._runtime_kwargs
         scheduler = self._scheduler
-        if self.dispatch_run:
+        if self.dispatch_run or len(self.target_codes) > 40:
             return await self._execute_dispatch_run_batch(scheduler, runtime_kwargs)
-        await self._claim_queued_dispatch(runtime_kwargs)
+        claim = await self._claim_queued_dispatch(runtime_kwargs) if self._claim_external else None
+        if claim:
+            return await self._run_claimed(scheduler, claim)
         return await scheduler.run_once(
             execution_mode=self.execution_mode,
             target_codes=self.target_codes,
@@ -236,21 +257,59 @@ class StrategyFactoryRunner:
         update_dispatch = getattr(db, "update_strategy_factory_dispatch", None)
         if not callable(list_dispatches) or not callable(update_dispatch):
             return None
-        rows = await list_dispatches(status="queued", limit=1)
-        if not rows:
+        rows = await list_dispatches(status="queued", limit=100)
+        dispatch = next((
+            row for row in rows if row.get("status") == "queued" and not row.get("run_id")
+            and (row.get("metadata") or {}).get("runner") in {None, "external"}
+            and not (row.get("metadata") or {}).get("engine_version")
+        ), None)
+        if not dispatch or not (key := identity(dispatch.get("dispatch_id"))):
             return None
-        dispatch = dict(rows[0])
         metadata = dict(dispatch.get("metadata") or {})
         metadata["runner"] = "standalone"
         claimed = await update_dispatch(
-            dispatch_id=str(dispatch.get("dispatch_id")),
+            dispatch_id=key, expected_status="queued", started_at=_timestamp(),
             status="running",
             metadata=metadata,
         )
-        claimed = dict(claimed or {})
-        claimed.setdefault("metadata", metadata)
+        if claimed is None:
+            return None
+        receipt = require_write(
+            "claim dispatch", claimed, identity={"dispatch_id": key}, status="running",
+        )
+        claimed = {**dispatch, "status": "running", "metadata": metadata, **receipt}
         self._active_dispatch = {**claimed, "_db": db}
         return claimed
+
+    async def _run_claimed(self, scheduler: Any, claim: dict) -> dict:
+        key = claim["dispatch_id"]
+        metadata = dict(claim["metadata"])
+        targets = unique_codes(metadata.get("target_codes"))
+        try:
+            if len(targets) > 40 or metadata.get("audit_incomplete") or metadata.get("storage_mode") == "dropped_large_payload":
+                raise ValueError("external dispatch requires a complete scope of at most 40 target codes")
+            result = await scheduler.run_once(
+                dispatch_id=key, execution_mode=claim.get("execution_mode") or self.execution_mode,
+                target_codes=targets,
+            )
+        except (asyncio.CancelledError, Exception) as exc:
+            await self._mark_active_dispatch_failed(exc)
+            raise
+        terminal = dispatch_terminal(key, result, targets)
+        metadata.update(terminal.pop("fields"))
+        db = self._active_dispatch["_db"]
+        self._active_dispatch = None
+        stored = await db.update_strategy_factory_dispatch(
+            dispatch_id=key, expected_status="running", **terminal, completed_at=_timestamp(), metadata=metadata,
+        )
+        require_write(
+            "finish dispatch", stored, identity={"dispatch_id": key, "run_id": terminal["run_id"]},
+            status=terminal["status"], error=terminal["error"],
+        )
+        if metadata.get("product_reason") == "dispatch_id_mismatch":
+            raise RuntimeError("Returned cycle has a different dispatch ID")
+        result["dispatch_id"] = key
+        return result
 
     async def _mark_active_dispatch_failed(self, error: BaseException) -> None:
         active = self._active_dispatch
@@ -264,7 +323,7 @@ class StrategyFactoryRunner:
             metadata["error_type"] = error.__class__.__name__
             await update_dispatch(
                 dispatch_id=str(active.get("dispatch_id")),
-                status="failed",
+                status="failed", expected_status="running", completed_at=_timestamp(),
                 error="cancelled" if isinstance(error, asyncio.CancelledError) else str(error),
                 metadata=metadata,
             )
@@ -284,14 +343,19 @@ class StrategyFactoryRunner:
                 state = await get_status(self._pending_batch_dispatch)
                 if state is None:
                     raise RuntimeError("Pending dispatch status unavailable; refusing to enqueue more work")
-                if str(state.get("status") or "").lower() not in {"queued", "running"}:
+                if state.get("dispatch_id") != self._pending_batch_dispatch:
+                    raise RuntimeError("Pending dispatch identity mismatch; refusing to enqueue more work")
+                status = str(state.get("status") or "").lower()
+                if status in {"success", "skipped", "failed", "partial"}:
                     self._pending_batch_dispatch = None
                     return state
+                if status not in {"queued", "running"}:
+                    raise RuntimeError("Pending dispatch status unknown; refusing to enqueue more work")
                 await asyncio.sleep(1)
 
         await drain_pending()
         codes = list(self.target_codes)
-        default_universe = False
+        default_universe = self.dispatch_default_universe
         if self.dispatch_default_universe and not codes:
             db_provider = runtime_kwargs.get("db_provider")
             db = db_provider() if callable(db_provider) else None
@@ -303,7 +367,17 @@ class StrategyFactoryRunner:
                     for row in rows
                     if str(row.get("code") or row.get("stock_code") or "").strip()
                 ]
-                default_universe = True
+            if not codes:
+                reason = "default_universe_empty" if callable(list_universe) else "default_universe_unavailable"
+                return {
+                    "status": "skipped", "technical_success": False, "product_success": False,
+                    "product_reason": reason, "run_ids": [], "dispatches": [],
+                    "summary": {
+                        "dispatch_count": 0, "default_universe_dispatch": True, "skip_reason": reason,
+                        "default_universe_code_count": 0 if callable(list_universe) else None,
+                        "coverage_complete": False,
+                    },
+                }
         # Scheduler target normalization is a candidate-scoped 40-code contract.
         # Shard the universe BEFORE dispatch so all requested codes are covered,
         # rather than silently truncating a 200-code universe to its first 40.
@@ -311,9 +385,12 @@ class StrategyFactoryRunner:
         chunks = [codes[index : index + shard_size] for index in range(0, len(codes), shard_size)] or [[]]
         results = []
         for chunk in chunks:
-            result = await scheduler.dispatch_run(
-                None, execution_mode=self.execution_mode, target_codes=chunk,
-            )
+            try:
+                result = await scheduler.dispatch_run(
+                    None, execution_mode=self.execution_mode, target_codes=chunk,
+                )
+            except Exception as exc:
+                return summarize_dispatches(chunks, results, default_universe=default_universe, error=exc)
             if str(result.get("status") or "").lower() in {"queued", "running"} and callable(get_status):
                 dispatch_id = str(result.get("dispatch_id") or "").strip()
                 if not dispatch_id:
@@ -321,18 +398,9 @@ class StrategyFactoryRunner:
                 self._pending_batch_dispatch = dispatch_id
                 result = await drain_pending()
             results.append(result)
-            if str(result.get("status") or "").lower() not in {"success", "queued"}:
+            if str(result.get("status") or "").lower() not in {"success", "queued", "success_observe_only"}:
                 break
-        failed = [item for item in results if str(item.get("status") or "").lower() not in {"success", "queued"}]
-        return {
-            "status": "failed" if failed else "success",
-            "summary": {
-                "dispatch_count": len(results),
-                "default_universe_dispatch": default_universe,
-                "default_universe_code_count": len(codes) if default_universe else 0,
-            },
-            "dispatches": results,
-        }
+        return summarize_dispatches(chunks, results, default_universe=default_universe)
 
     async def run(self) -> None:
         while True:
@@ -409,7 +477,8 @@ async def _run_async(args: argparse.Namespace) -> int:
     _configure_runtime_env()
     _apply_dispatch_env(args)
     target_codes = list(args.codes or [])
-    if args.dispatch_default_universe and not target_codes:
+    use_default_universe = args.dispatch_default_universe and not target_codes
+    if use_default_universe:
         target_codes = _load_default_universe(args.dispatch_default_universe_limit)
     if args.dispatch_shard_size is not None:
         os.environ["STRATEGY_FACTORY_DISPATCH_SHARD_SIZE"] = str(args.dispatch_shard_size)
@@ -440,7 +509,7 @@ async def _run_async(args: argparse.Namespace) -> int:
         target_codes=target_codes,
         dispatch_run=args.dispatch_run,
         dispatch_shard_size=args.dispatch_shard_size,
-        dispatch_default_universe=args.dispatch_default_universe,
+        dispatch_default_universe=use_default_universe,
         dispatch_default_universe_limit=args.dispatch_default_universe_limit,
     )
     if args.once:
@@ -456,7 +525,8 @@ async def _run_async(args: argparse.Namespace) -> int:
         else:
             print(
                 f"{_timestamp()} StrategyFactory run_once status={result.get('status')} "
-                f"run_id={result.get('run_id')}",
+                f"run_ids={result.get('run_ids')} technical_success={result.get('technical_success')} "
+                f"product_success={result.get('product_success')} reason={result.get('product_reason')}",
                 flush=True,
             )
         status = str(result.get("status") or "").lower()

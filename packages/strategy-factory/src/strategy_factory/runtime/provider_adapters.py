@@ -228,8 +228,8 @@ class LegacyFactorMiningProvider:
     async def reappraise_quarantine_factors(self, db, *, limit=200):
         return await self.support._reappraise_quarantine_factors(db, limit=limit)
 
-    async def persist_mining_run(self, db, report) -> None:
-        await self.support._persist_mining_run(db, report)
+    async def persist_mining_run(self, db, report) -> dict[str, Any]:
+        return await self.support._persist_mining_run(db, report)
 
     def get_active_pool_size(self) -> int:
         return int(self.support._active_pool.size)

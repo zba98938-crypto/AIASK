@@ -32,6 +32,8 @@ class MultiFactorStrategy(IStrategy):
         self._factor_weights: Dict[str, float] = {
             "value": 0.33, "quality": 0.34, "growth": 0.33,
         }
+        self._formula = None
+        self._direction = 1
         self._lookback = 60
         self._buy_quantile = 0.8
         self._sell_quantile = 0.2
@@ -46,6 +48,8 @@ class MultiFactorStrategy(IStrategy):
 
     def get_parameters(self) -> Dict[str, Any]:
         return {
+            **({"factor_dsl": self._formula["candidate"]["expression_dsl"],
+                "factor_direction": self._direction} if self._formula else {}),
             "factor_weights": self._factor_weights.copy(),
             "lookback": self._lookback,
             "buy_quantile": self._buy_quantile,
@@ -53,6 +57,15 @@ class MultiFactorStrategy(IStrategy):
         }
 
     def set_parameters(self, params: Dict[str, Any]) -> None:
+        if "factor_dsl" in params:
+            from ..factor_expression import compile_factor_expression
+            formula = compile_factor_expression({"expression_dsl": params["factor_dsl"]})
+            direction = params.get("factor_direction", 1)
+            if type(direction) not in (int, float) or direction not in (-1, 1):
+                raise ValueError("invalid_factor_direction")
+            if not formula["valid"] or not formula["referenced_fields"]:
+                raise ValueError("invalid_factor_expression")
+            self._formula, self._direction = formula, direction
         fw = params.get("factor_weights")
         if isinstance(fw, dict) and fw:
             unsupported = sorted(str(name) for name, weight in fw.items()
@@ -76,15 +89,34 @@ class MultiFactorStrategy(IStrategy):
         complete = np.ones(n, dtype=bool)
         total_weight = 0.0
 
-        for fname, weight in self._factor_weights.items():
-            if weight == 0:
-                continue
-            klass = fmap.get(fname)
-            if klass is None:
-                raise ValueError("unsupported_factor_weights:" + str(fname))
-            inst = klass()
-            inst.set_parameters({"lookback": self._lookback})
-            fvals = inst._compute_factor(closes, volumes)
+        if self._formula:
+            import pandas as pd
+            from ..factor_expression import evaluate_compiled_factor
+
+            data = pd.DataFrame({"close": closes})
+            if volumes is not None:
+                data["volume"] = volumes
+            fields = set(self._formula["referenced_fields"])
+            if fields & {"open", "high", "low", "amount"} or (
+                volumes is None and fields & {"volume", "volume_ratio_5_20"}
+            ):
+                raise ValueError("factor_input_unavailable")
+            values = evaluate_compiled_factor(self._formula, data).to_numpy(dtype=float)
+            if not np.isfinite(values).any():
+                raise ValueError("factor_score_unavailable")
+            # Pool candidates carry legacy style weights. The supplied formula
+            # is the entire score and the registered sign is applied once.
+            components = [(1.0, self._direction * values)]
+        else:
+            components = []
+            for fname, weight in self._factor_weights.items():
+                if weight == 0:
+                    continue
+                inst = fmap[fname]()
+                inst.set_parameters({"lookback": self._lookback})
+                components.append((weight, inst._compute_factor(closes, volumes)))
+
+        for weight, fvals in components:
             # Each observation uses only its own trailing history. Future
             # variance must not change past scaling or enable earlier trades.
             normed = np.full(n, np.nan)

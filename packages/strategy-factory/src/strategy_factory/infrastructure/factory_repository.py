@@ -56,6 +56,7 @@ logger = logging.getLogger(__name__)
 # Only this explicit surface is forwarded by the legacy aggregate. Driver
 # operations and implementation helpers stay private to their owner.
 FACTORY_SQLITE_METHODS = frozenset({
+    "deliver_factory_evidence",
     "_decode_strategy_row", "acknowledge_strategy_runtime_alert",
     "aggregate_trade_prediction_matrix", "backfill_strategy_signal_evidence_native",
     "backfill_trade_position_links", "bulk_upsert_theme_exposure", "claim_event_outbox",

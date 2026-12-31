@@ -178,3 +178,83 @@ def test_recovery_and_idempotency_still_hold(tmp_path) -> None:
             await db.close()
 
     asyncio.run(_run())
+
+
+def test_worker_outcome_cannot_cross_lease_recovery(tmp_path) -> None:
+    async def _run() -> None:
+        path = tmp_path / "fence.sqlite3"
+        old_worker = SQLiteAdapter(path=path)
+        new_worker = SQLiteAdapter(path=path)
+        try:
+            await old_worker.initialize()
+            await new_worker.initialize()
+            run = await old_worker.request_factory_run(
+                {"factory": "incubation", "idempotency_key": "recover-shared-run"}
+            )
+            key = run["run_id"]
+            assert await old_worker.claim_factory_run(key, owner_id="worker-a")
+            stale_at = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+            async with new_worker.acquire() as conn:
+                await conn.execute(
+                    "UPDATE factory_run_ledger SET heartbeat_at = $2 WHERE run_id = $1",
+                    key,
+                    stale_at,
+                )
+                await conn.execute(
+                    "UPDATE factory_run_locks SET expires_at_epoch = 0 WHERE run_id = $1",
+                    key,
+                )
+
+            assert not await old_worker.heartbeat_factory_run(key, owner_id="worker-a")
+            assert await old_worker.transition_factory_run(
+                key, "failed", expected_status="running", expected_owner_id="worker-a"
+            ) is None
+            assert [row["run_id"] for row in await new_worker.recover_stale_factory_runs()] == [key]
+            claimed = await new_worker.claim_factory_run(key, owner_id="worker-b")
+            assert claimed["owner_id"] == "worker-b"
+            assert claimed["attempt_count"] == 2
+            assert not await old_worker.heartbeat_factory_run(key, owner_id="worker-a")
+            assert await old_worker.transition_factory_run(
+                key, "succeeded", expected_status="running", expected_owner_id="worker-a",
+                summary={"result": "late"},
+            ) is None
+            assert not await old_worker.release_factory_lock(key, owner_id="worker-a")
+            assert await new_worker.heartbeat_factory_run(key, owner_id="worker-b")
+            done = await new_worker.transition_factory_run(
+                key, "succeeded", expected_status="running", expected_owner_id="worker-b",
+                summary={"result": "current"},
+            )
+            assert done["summary"] == {"result": "current"}
+            assert done["owner_id"] == "worker-b"
+            async with new_worker.acquire() as conn:
+                assert not await conn.fetchval("SELECT count(*) FROM factory_run_locks")
+        finally:
+            await new_worker.close()
+            await old_worker.close()
+
+    asyncio.run(_run())
+
+
+def test_recovery_preserves_live_lease_when_ledger_heartbeat_is_old(tmp_path) -> None:
+    async def _run() -> None:
+        db = SQLiteAdapter(path=tmp_path / "live.sqlite3")
+        try:
+            await db.initialize()
+            run = await db.request_factory_run(
+                {"factory": "market_event_ingest", "idempotency_key": "live-lease"}
+            )
+            key = run["run_id"]
+            assert await db.claim_factory_run(key, owner_id="owner")
+            async with db.acquire() as conn:
+                await conn.execute(
+                    "UPDATE factory_run_ledger SET heartbeat_at = $2 WHERE run_id = $1",
+                    key,
+                    (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(),
+                )
+            assert await db.recover_stale_factory_runs(stale_after_seconds=60) == []
+            assert (await db.get_factory_run(key))["status"] == "running"
+            assert await db.heartbeat_factory_run(key, owner_id="owner")
+        finally:
+            await db.close()
+
+    asyncio.run(_run())

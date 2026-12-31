@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
 
@@ -162,26 +163,7 @@ def _encode_record(record: dict[str, Any]) -> tuple[Any, ...]:
 async def save_factor_to_pool(db: Any, record: dict[str, Any]) -> dict[str, Any]:
     """Persist one factor into the active pool table."""
     values = _encode_record(record)
-    sql_pg = """
-        INSERT OR REPLACE INTO factor_pool_active
-            (factor_id, name, family, expression_dsl, inputs, status,
-             admission_date, admission_ic, admission_grade, current_ic,
-             decay_rate, orthogonal_ratio, pool_weight, generation_engine,
-             generation_trace, validation_summary, hypothesis, fitness,
-             last_evaluated_at, retired_at, retired_reason, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-                $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-                $21, $22)
-    """
-    sql_qmark = """
-        INSERT OR REPLACE INTO factor_pool_active
-            (factor_id, name, family, expression_dsl, inputs, status,
-             admission_date, admission_ic, admission_grade, current_ic,
-             decay_rate, orthogonal_ratio, pool_weight, generation_engine,
-             generation_trace, validation_summary, hypothesis, fitness,
-             last_evaluated_at, retired_at, retired_reason, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """
+    sql_pg, sql_qmark = _pool_statements()
     try:
         if hasattr(db, "acquire"):
             async with db.acquire() as conn:
@@ -277,12 +259,15 @@ async def load_factor_pool_from_db(
 
 
 def _encode_run(report: dict[str, Any]) -> tuple[Any, ...]:
+    status = "failed"
+    if report.get("success"):
+        status = "skipped" if report.get("skipped") else "completed"
     return (
         report.get("run_id"),
         report.get("trigger"),
         report.get("started_at"),
         report.get("completed_at"),
-        "completed" if report.get("success") else "failed",
+        status,
         json.dumps(report.get("engines_used", []), ensure_ascii=False),
         report.get("raw_candidate_count", 0),
         report.get("evolved_count", 0),
@@ -294,8 +279,7 @@ def _encode_run(report: dict[str, Any]) -> tuple[Any, ...]:
 
 
 async def save_mining_run(db: Any, report: dict[str, Any]) -> dict[str, Any]:
-    """Persist a mining cycle report."""
-    values = _encode_run(report)
+    """Persist a mining cycle report and check it before committing."""
     sql_pg = """
         INSERT OR REPLACE INTO factor_mining_runs
             (run_id, trigger, started_at, completed_at, status,
@@ -310,20 +294,33 @@ async def save_mining_run(db: Any, report: dict[str, Any]) -> dict[str, Any]:
              admitted_count, pool_size_after, report)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
+    run_id = report.get("run_id")
+    if not run_id:
+        return {"saved": False, "read_back": False, "reason": "mining_run_id_missing"}
+    columns = [column.strip() for column in sql_pg.split("(", 1)[1].split(")", 1)[0].split(",")]
+    select = f"SELECT {', '.join(columns)} FROM factor_mining_runs WHERE run_id=$1"
     try:
-        if hasattr(db, "acquire"):
-            async with db.acquire() as conn:
+        values = _encode_run(report)
+        async with _factor_transaction(db, "mining_run") as conn:
+            if isinstance(conn, sqlite3.Connection):
+                conn.execute(sql_qmark, values)
+                stored = conn.execute(select.replace("$1", "?"), (run_id,)).fetchone()
+            else:
                 await conn.execute(sql_pg, *values)
-        else:
-            raw_conn = getattr(db, "conn", None) or getattr(db, "connection", None)
-            if raw_conn is None:
-                return {"saved": False, "reason": "db_not_supported"}
-            raw_conn.execute(sql_qmark, values)
-            raw_conn.commit()
-        return {"saved": True, "run_id": report.get("run_id")}
+                row = await conn.fetchrow(select, run_id)
+                stored = tuple(row[column] for column in columns) if row else None
+            if not stored or tuple(stored) != values:
+                raise _MiningRunReadbackMismatch
+        return {"saved": True, "read_back": True, "run_id": run_id}
+    except _MiningRunReadbackMismatch:
+        return {"saved": False, "read_back": False, "run_id": run_id, "reason": "mining_run_readback_mismatch"}
     except Exception as exc:
         logger.debug("save_mining_run failed: %s", exc)
-        return {"saved": False, "error": str(exc)}
+        return {"saved": False, "read_back": False, "run_id": run_id, "error": str(exc)}
+
+
+class _MiningRunReadbackMismatch(RuntimeError):
+    pass
 
 
 async def save_decay_measurement(db: Any, measurement: dict[str, Any]) -> dict[str, Any]:
@@ -365,3 +362,78 @@ async def save_decay_measurement(db: Any, measurement: dict[str, Any]) -> dict[s
     except Exception as exc:
         logger.debug("save_decay_measurement failed: %s", exc)
         return {"saved": False, "error": str(exc)}
+
+
+def _pool_statements():
+    sql_pg = """
+        INSERT OR REPLACE INTO factor_pool_active
+            (factor_id, name, family, expression_dsl, inputs, status,
+             admission_date, admission_ic, admission_grade, current_ic,
+             decay_rate, orthogonal_ratio, pool_weight, generation_engine,
+             generation_trace, validation_summary, hypothesis, fitness,
+             last_evaluated_at, retired_at, retired_reason, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+                $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+                $21, $22)
+    """
+    sql_qmark = """
+        INSERT OR REPLACE INTO factor_pool_active
+            (factor_id, name, family, expression_dsl, inputs, status,
+             admission_date, admission_ic, admission_grade, current_ic,
+             decay_rate, orthogonal_ratio, pool_weight, generation_engine,
+             generation_trace, validation_summary, hypothesis, fitness,
+             last_evaluated_at, retired_at, retired_reason, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """
+    return sql_pg, sql_qmark
+
+
+@asynccontextmanager
+async def _factor_transaction(db, savepoint):
+    if hasattr(db, 'acquire'):
+        async with db.acquire() as conn:
+            async with conn.transaction():
+                yield conn
+    else:
+        raw = getattr(db, 'conn', None) or getattr(db, 'connection', None)
+        if raw is None:
+            raise RuntimeError('pool_transaction_unavailable')
+        raw.execute(f'SAVEPOINT {savepoint}')
+        try:
+            yield raw
+            raw.execute(f'RELEASE {savepoint}')
+        except BaseException:
+            raw.execute(f'ROLLBACK TO {savepoint}')
+            raw.execute(f'RELEASE {savepoint}')
+            raise
+
+
+async def rotate_pool(db, records):
+    """Commit the entire admission set only after checking each stored row."""
+
+    sql, raw_sql = _pool_statements()
+    columns = sql.split('(', 1)[1].split(')', 1)[0]
+    select = f'SELECT {columns} FROM factor_pool_active WHERE factor_id=$1'
+    async with _factor_transaction(db, 'factor_rotation') as conn:
+        async def read(key):
+            if isinstance(conn, sqlite3.Connection):
+                return conn.execute(select.replace("$1", "?"), (key,)).fetchone()
+            row = await conn.fetchrow(select, key)
+            return tuple(row[name.strip()] for name in columns.split(',')) if row else None
+
+        for record in records:
+            values = _encode_record(record)
+            before = await read(values[0])
+            if record.get('updated_at') and (not before or before[-1] != record['updated_at']):
+                raise RuntimeError('pool_version_conflict')
+            if values[5] == 'retired' and (not before or before[5] != 'active'):
+                raise RuntimeError('pool_retirement_conflict')
+            if before and tuple(before)[1:4] != values[1:4]:
+                raise RuntimeError('pool_formula_conflict')
+            if isinstance(conn, sqlite3.Connection):
+                conn.execute(raw_sql, values)
+            else:
+                await conn.execute(sql, *values)
+            stored = await read(values[0])
+            if not stored or tuple(stored) != values:
+                raise RuntimeError('pool_readback_mismatch')

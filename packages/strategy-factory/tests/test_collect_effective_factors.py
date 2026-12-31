@@ -1,8 +1,33 @@
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+
+
+@pytest.mark.asyncio
+async def test_effectiveness_requires_measured_days_within_one_horizon(tmp_path):
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+    from strategy_factory.application.research.factor_effectiveness import select_effective_factors
+
+    db = SQLiteAdapter(tmp_path / "ic.sqlite")
+    await db.initialize()
+    try:
+        async with db.acquire() as conn:
+            now = await conn.fetchrow("SELECT date('now') AS day")
+        end = date.fromisoformat(str(now["day"]))
+        for index in range(20):
+            day = end - timedelta(days=index)
+            await db.save_factor_ic("quality", "20", day, 0.1, 0.1, 50)
+            await db.save_factor_ic("growth", "10", day, 0.4 if index < 19 else None, 0.4, 50)
+            if index < 6:
+                for period in ("5", "10", "20", "60"):
+                    await db.save_factor_ic("momentum", period, day, 0.9, 0.9, 50)
+        await db.save_factor_ic("growth", "10", end + timedelta(days=1), 0.4, 0.4, 50)
+
+        assert await select_effective_factors(db, min_days=20) == ["quality"]
+    finally:
+        await db.close()
 
 
 @pytest.mark.asyncio

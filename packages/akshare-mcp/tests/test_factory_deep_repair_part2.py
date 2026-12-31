@@ -67,7 +67,8 @@ def test_forward_verifier_uses_wilson_lcb_and_holding_period_sharpe():
 
     verifier = ForwardVerifier()
 
-    lcb = verifier._compute_skill_lcb([1.0] * 10)
+    assert verifier._compute_skill_lcb([1.0] * 10) == 0.0
+    lcb = verifier._compute_skill_lcb([1.0] * 10, clustered=True)
     assert 0.2 < lcb < 0.5
 
     returns = [0.01, 0.02, -0.005, 0.015, 0.0]
@@ -527,12 +528,12 @@ def test_active_pool_replacement_returns_retired_record_for_persistence():
     from akshare_mcp.services.factor_mining_factory.factory import FactorMiningFactory
     from akshare_mcp.services.factor_mining_factory.pool.active_pool import ActiveFactorPool
 
+    from akshare_mcp.services.factor_mining_factory.pool.storage import ensure_factor_pool_tables
+
     class Db:
         def __init__(self):
-            self.saved: list[dict] = []
-
-        async def acquire(self):
-            raise AssertionError("raw connection path is not used in this test")
+            self.conn = sqlite3.connect(":memory:")
+            self.conn.row_factory = sqlite3.Row
 
     validation_result = {
         "metrics": {
@@ -589,21 +590,20 @@ def test_active_pool_replacement_returns_retired_record_for_persistence():
     assert retired["retired_reason"] == "quality_replacement"
     assert retired["validation_summary"]["quality_status"] == "retired"
 
-    async def fake_save_factor_to_pool(db, record):
-        db.saved.append(dict(record))
-        return {"saved": True, "factor_id": record.get("factor_id")}
-
-    import akshare_mcp.services.factor_mining_factory.pool.storage as storage
-
-    original = storage.save_factor_to_pool
-    storage.save_factor_to_pool = fake_save_factor_to_pool
+    db = Db()
     try:
-        db = Db()
+        asyncio.run(ensure_factor_pool_tables(db))
+        from akshare_mcp.services.factor_mining_factory.pool.storage import save_factor_to_pool
+        original_record = dict(retired, status="active", retired_reason=None)
+        asyncio.run(save_factor_to_pool(db, original_record))
+        assert db.conn.execute("SELECT status FROM factor_pool_active WHERE factor_id='existing-1'").fetchone()[0] == "active"
         asyncio.run(FactorMiningFactory()._persist_admitted_factors(db, [admitted]))
+        saved_by_id = {row["factor_id"]: dict(row) for row in db.conn.execute(
+            "SELECT factor_id, status FROM factor_pool_active"
+        )}
     finally:
-        storage.save_factor_to_pool = original
+        db.conn.close()
 
-    saved_by_id = {item["factor_id"]: item for item in db.saved}
     assert saved_by_id["existing-1"]["status"] == "retired"
     assert saved_by_id[admitted["factor_id"]]["status"] == "active"
 
@@ -1316,8 +1316,8 @@ def test_run_mining_cycle_reports_reappraisal_promoted_count(monkeypatch):
         async def _persist_admitted_factors(*args, **kwargs):
             return None
 
-        async def _persist_mining_run(*args, **kwargs):
-            return None
+        async def _persist_mining_run(_db, report):
+            return {"saved": True, "read_back": True, "run_id": report["run_id"]}
 
         async def _record_feedback(*args, **kwargs):
             return None

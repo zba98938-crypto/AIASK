@@ -45,6 +45,10 @@ class StrategyRegistry:
     ) -> Tuple[Optional[IStrategy], str]:
         payload = dict(params or {})
         normalized_name = str(name or "").strip().lower()
+        if normalized_name == "mined_factor_timing":
+            if not payload:
+                raise ValueError("factor_execution_contract_invalid")
+            return cls.create(normalized_name, payload), "native"
         dsl = payload.get("dsl")
         fallback_klass = cls.get(normalized_name)
         fallback_mode = (

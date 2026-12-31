@@ -432,6 +432,8 @@ def test_rl_engine_has_deeper_expression_templates():
 
 
 def test_mining_context_builds_healthy_validation_universe():
+    from datetime import date, timedelta
+
     from akshare_mcp.services.factor_mining_factory.engines.context import MiningContext
 
     class Db:
@@ -468,7 +470,7 @@ def test_mining_context_builds_healthy_validation_universe():
                 for day in range(500):
                     self.conn.execute(
                         "INSERT INTO kline_1d VALUES (?, ?, 1, 2, 1, 1.5, 100, 1000)",
-                        (f"2026-05-{(day % 15) + 1:02d}T15:00:00+08:00", code),
+                        (f"{date(2024, 1, 1) + timedelta(days=day)}T15:00:00+08:00", code),
                     )
             self.conn.execute(
                 "INSERT INTO stocks VALUES ('300001', 'bad', 'bad', 'SZ', 1)"
@@ -476,7 +478,7 @@ def test_mining_context_builds_healthy_validation_universe():
             for day in range(100):
                 self.conn.execute(
                     "INSERT INTO kline_1d VALUES (?, '300001', 1, 2, 1, 1.5, 100, 1000)",
-                    (f"2026-05-{(day % 15) + 1:02d}T15:00:00+08:00",),
+                    (f"{date(2024, 1, 1) + timedelta(days=day)}T15:00:00+08:00",),
                 )
             self.conn.commit()
 

@@ -158,7 +158,7 @@ async def test_direct_components_accept_bound_or_raw_host_providers(host):
             assert (await collector._load_index_klines("000001"))[0]["host"] == "explicit"
             submitter = StrategySubmitter(providers=source)
             gateway = submitter.feedback.gateway()
-            await gateway.report_factor_performance("one", "direct", {})
+            await gateway.report_factor_performance("one", "direct", {"realized_ic": 0.0})
         assert [event["strategy_id"] for event in selected.events] == ["direct", "direct"]
         assert submitter.feedback.gateway() is composed.providers.factor_pool_gateway()
         assert host.db_provider().events == []
@@ -173,7 +173,7 @@ async def test_legacy_research_reads_its_argument_database(host, monkeypatch):
     from strategy_factory.infrastructure import runtime_services
 
     async def probe(self, db, snapshot):
-        await self.pool_provider().report_factor_performance("one", "research", {})
+        await self.pool_provider().report_factor_performance("one", "research", {"realized_ic": 0.0})
 
     monkeypatch.setattr(Builder, "build", probe)
     old = runtime_services.registered_runtime_providers()

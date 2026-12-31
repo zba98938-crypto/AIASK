@@ -100,7 +100,7 @@ class TestFallsBackOnlyWhenThereIsNothingBetter:
 
 
 class TestTheBatchHandlerUsesIt:
-    def test_a_persisted_batch_carries_the_bar_date_not_the_clock_date(self, monkeypatch):
+    def test_a_persisted_batch_carries_the_bar_date_not_the_clock_date(self):
         """End to end through the handler, with the clock deliberately elsewhere.
 
         The stub reports bars through 2026-10-16 while the wall clock says whatever
@@ -108,7 +108,6 @@ class TestTheBatchHandlerUsesIt:
         """
 
         from akshare_mcp.tools.managers import quant_mgr_classic
-        from akshare_mcp.services.factors import batch as batch_service
 
         saved: dict[str, list] = {"batch": [], "single": []}
 
@@ -121,15 +120,10 @@ class TestTheBatchHandlerUsesIt:
                 # anything, and `unmeasurable_counts` would otherwise record
                 # `insufficient_history` and persist nothing — leaving this test
                 # passing without ever reaching the date.
+                end = datetime.date(2026, 10, 16)
                 return [
-                    {"date": f"2026-01-{day:02d}", "close": 10.0 + day * 0.1}
-                    for day in range(1, 29)
-                ] + [
-                    {"date": f"2026-02-{day:02d}", "close": 12.0 + day * 0.1}
-                    for day in range(1, 29)
-                ] + [
-                    {"date": f"2026-03-{day:02d}", "close": 14.0 + day * 0.1}
-                    for day in range(1, 25)
+                    {"date": str(end - datetime.timedelta(days=79 - i)), "close": 10 + i * 0.1}
+                    for i in range(80)
                 ]
 
             async def get_financials(self, code, limit=8):
@@ -140,8 +134,6 @@ class TestTheBatchHandlerUsesIt:
 
             async def save_factor_values(self, code, factor_date, values):
                 saved["single"].append((code, factor_date, values))
-
-        monkeypatch.setattr(batch_service, "_load_valuation_snapshot", lambda db, code: _noop())
 
         result = asyncio.run(
             quant_mgr_classic.handle_batch_compute_factors(
@@ -165,7 +157,3 @@ class TestTheBatchHandlerUsesIt:
         ]
         assert rows, "nothing was persisted, so the date was never exercised"
         assert {str(row["factor_date"]) for row in rows} == {"2026-10-16"}
-
-
-async def _noop():
-    return None

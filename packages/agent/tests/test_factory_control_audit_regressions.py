@@ -59,6 +59,20 @@ async def test_launch_error_does_not_overwrite_an_existing_terminal_verdict(db):
 
 
 @pytest.mark.asyncio
+async def test_duplicate_launch_failure_leaves_the_claimed_worker_untouched(db):
+    run = await db.request_factory_run({"factory": "strategy_factory", "idempotency_key": "competing-launch"})
+    run_id = run["run_id"]
+    before = await db.claim_factory_run(run_id, owner_id="winner", pid=41)
+    await _mark_launch_failed(
+        db, run_id, command=["python", "failed-worker"], started_at="2026-11-04T00:00:00Z",
+        failure_kind="worker_start_failed", error="late crash", stderr_tail="late",
+        exit_code=1,
+    )
+    assert await db.get_factory_run(run_id) == before
+    assert await db.heartbeat_factory_run(run_id, owner_id="winner")
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("status", ["failed", "partial", "blocked"])
 async def test_large_result_channel_preserves_top_level_verdict(db, tmp_path, monkeypatch, status):
     script = tmp_path / "runner.py"

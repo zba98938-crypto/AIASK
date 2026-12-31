@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from ...contracts.evidence import identity_view
+
+
 import asyncio
 import logging
 from collections.abc import Mapping
@@ -13,6 +16,7 @@ from uuid import uuid4
 from ...contracts.stage import normalize_run_status
 from ..factory_execution import FactoryExecutionMode
 from ..runtime import _call_optional_async
+from .dispatch_results import dispatch_terminal
 from .lifecycle import PrimaryRun
 from .policy import DispatchLimits
 from .receipts import has_negative_flag, require_write
@@ -81,6 +85,7 @@ class DispatchQueue:
         if not isinstance(row, Mapping):
             return None
         result = dict(row)
+        result["identity"] = identity_view({"dispatch_id": token}, result, result.get("metadata"))
         if token in self.active_ids():
             result["background_task_active"] = True
         return result
@@ -161,6 +166,38 @@ class DispatchQueue:
         if len(self._recoveries) > 256:
             self._recoveries.pop(next(iter(self._recoveries)))
 
+    async def _fail(self, key: str, update: Callable[..., Awaitable[None]], exc: BaseException) -> None:
+        cancelled = isinstance(exc, asyncio.CancelledError)
+        primary = self._primaries.get(key)
+        if primary is not None and self.closed:
+            # Shutdown may cancel both the worker and the separately
+            # shielded cycle. Wait for its terminal write before reporting.
+            await primary.finished.wait()
+        durable = primary.durable_status if primary else None
+        status = normalize_run_status(durable).value.split("_", 1)[0]
+        error = "cancelled" if cancelled else str(exc)
+        try:
+            await update(
+                status,
+                (
+                    f"Strategy Factory dispatch recovered {durable} after a lost acknowledgement."
+                    if status != "failed"
+                    else f"Strategy Factory dispatch failed: {error}"
+                ),
+                error=error if status == "failed" else None,
+                run_id=primary.run_id if primary else None,
+                fields={
+                    "error_type": type(exc).__name__,
+                    "execution_error": error,
+                    "result_status": durable,
+                    "product_success": False,
+                    "product_reason": "cycle_receipt_unavailable",
+                    **(primary.diagnostics if primary else {}),
+                },
+            )
+        except Exception:
+            logger.exception("Could not persist terminal state for dispatch %s", key)
+
     async def enqueue(
         self,
         db: Any,
@@ -175,6 +212,7 @@ class DispatchQueue:
         key = f"{prefix}{uuid4().hex[:12]}"
         metadata = {
             "engine_version": engine,
+            "runner": "scheduler",
             "dispatch_concurrency_limit": self.limits.capacity,
             "parallel_full_cycles": self.limits.parallel,
             "target_codes": target_codes,
@@ -183,7 +221,7 @@ class DispatchQueue:
             "dispatch_id": key,
             "status": "queued",
             "execution_mode": mode.value,
-            "requested_at": self.now().isoformat(),
+            "requested_at": self.now().astimezone().isoformat(),
             "message": "Strategy Factory request queued.",
             "metadata": metadata,
         }
@@ -195,7 +233,7 @@ class DispatchQueue:
             stamp = "started_at" if status == "running" else "completed_at"
             changes = {
                 "status": status,
-                stamp: self.now().isoformat(),
+                stamp: self.now().astimezone().isoformat(),
                 "message": message,
                 "metadata": {**metadata, **(fields or {})},
                 **kwargs,
@@ -215,36 +253,6 @@ class DispatchQueue:
                 if isinstance(exc, asyncio.CancelledError):
                     raise
 
-        async def fail(exc: BaseException) -> None:
-            cancelled = isinstance(exc, asyncio.CancelledError)
-            primary = self._primaries.get(key)
-            if primary is not None and self.closed:
-                # Shutdown may cancel both the worker and the separately
-                # shielded cycle. Wait for its terminal write before reporting.
-                await primary.finished.wait()
-            durable = primary.durable_status if primary else None
-            status = normalize_run_status(durable).value.split("_", 1)[0]
-            error = "cancelled" if cancelled else str(exc)
-            try:
-                await update(
-                    status,
-                    (
-                        f"Strategy Factory dispatch recovered {durable} after a lost acknowledgement."
-                        if status != "failed"
-                        else f"Strategy Factory dispatch failed: {error}"
-                    ),
-                    error=error if status == "failed" else None,
-                    run_id=primary.run_id if primary else None,
-                    fields={
-                        "error_type": type(exc).__name__,
-                        "execution_error": error,
-                        "result_status": durable,
-                        **(primary.diagnostics if primary else {}),
-                    },
-                )
-            except Exception:
-                logger.exception("Could not persist terminal state for dispatch %s", key)
-
         async def worker() -> None:
             try:
                 async with self._workers:
@@ -253,31 +261,17 @@ class DispatchQueue:
                     self.running[key] = None
                     await update("running", "Strategy Factory dispatch running.")
                     result = await run(db, execution_mode=mode, dispatch_id=key, target_codes=target_codes)
-                    # The dispatch contract has coarse terminal states. Retain
-                    # the exact observation or partial subtype in metadata.
-                    raw = normalize_run_status(result.get("status")).value
-                    status = raw.split("_", 1)[0]
                     primary = self._primaries.get(key)
-                    await update(
-                        status,
-                        f"Strategy Factory dispatch completed with status={status}.",
-                        run_id=str(result.get("run_id") or "").strip() or None,
-                        fields={
-                            **(primary.diagnostics if primary else {}),
-                            "result_status": result.get("status"),
-                            "parity_status": (result.get("parity_result") or {}).get("status"),
-                            "artifact_refs": list(result.get("artifact_refs") or []),
-                            "degraded": status == "partial",
-                        },
-                    )
+                    terminal = dispatch_terminal(key, result, target_codes, primary.diagnostics if primary else {})
+                    await update(**terminal)
             except asyncio.CancelledError as exc:
                 if not terminal_started:
-                    await fail(exc)
+                    await self._fail(key, update, exc)
                 raise
             except Exception as exc:
                 logger.exception("Factory dispatch %s failed", key)
                 if not terminal_started:
-                    await fail(exc)
+                    await self._fail(key, update, exc)
             finally:
                 self._primaries.pop(key, None)
                 self.running.pop(key, None)
@@ -304,7 +298,7 @@ class DispatchQueue:
                 if self.closed:
                     raise asyncio.CancelledError()
             except asyncio.CancelledError as exc:
-                await fail(exc)
+                await self._fail(key, update, exc)
                 raise
             self.latest_id = key
             self.tasks[key] = asyncio.create_task(worker(), name=f"strategy-factory-dispatch:{key}")

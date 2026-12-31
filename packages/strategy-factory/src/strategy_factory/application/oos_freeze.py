@@ -6,6 +6,9 @@ replay publication and admission re-evaluation are deliberately not implied.
 """
 from __future__ import annotations
 
+from ..contracts.evidence import identity_view
+
+
 from datetime import date, datetime, timedelta
 import hashlib
 from importlib import metadata
@@ -126,7 +129,7 @@ def plan_future_window(frozen_at_utc: str, min_sessions: int = 20) -> dict[str, 
     # failed external provider. Refuse years absent from its maintained table.
     while len(sessions) < min_sessions:
         cursor += timedelta(days=1)
-        if cursor.year not in {2025, 2026}:
+        if cursor.year not in trading_calendar.VERIFIED_YEARS:
             raise ValueError("holdout_calendar_year_unverified")
         if cursor.weekday() < 5 and cursor not in trading_calendar._KNOWN_HOLIDAYS:
             sessions.append(cursor.isoformat())
@@ -137,7 +140,8 @@ def plan_future_window(frozen_at_utc: str, min_sessions: int = 20) -> dict[str, 
         "calendar": {
             "source": "strategy_factory.domain.trading_calendar._KNOWN_HOLIDAYS",
             "mode": "maintained_holiday_fallback",
-            "verified_years": [2025, 2026],
+            "verified_years": sorted(trading_calendar.VERIFIED_YEARS),
+            "exchange_notices": {"2027": trading_calendar.SSE_NOTICE_2027},
             "source_sha256": hashlib.sha256(Path(trading_calendar.__file__).read_bytes()).hexdigest(),
             "actual_sessions_require_maturity_verification": True,
         },
@@ -233,6 +237,12 @@ def freeze_candidates_from_archive(
             "selection_input_data_snapshots_reason": "archive_does_not_contain_per_source_market_input_snapshots",
             "quality_admission_granted": False,
         }
+        snapshot["identity"] = identity_view(candidate, candidate.get("research_task"), {
+            "run_id": document["run_id"], "candidate_id": identifier,
+            "trial_id": snapshot["experiment_key"], "column_id": identifier,
+            "trial_family": archive_reference["sha256"],
+            "strategy_version_id": execution["tested_object_hash"],
+        })
         if len(canonical_json(snapshot).encode("utf-8")) > MAX_SNAPSHOT_BYTES:
             raise ValueError("holdout_snapshot_size_limit_exceeded")
         prepared.append(snapshot)
@@ -261,6 +271,10 @@ def freeze_candidates_from_archive(
                     **window, "seal_id": "oos_" + snapshot["experiment_key"],
                     "frozen_at_utc": now, "selection_information_as_of": now,
                 })
+                snapshot["identity"] = identity_view(snapshot, {
+                    "calendar_version": window["calendar"]["source_sha256"],
+                    "execution_version": snapshot["resolved_candidate"].get("execution_contract_hash"),
+                }, snapshot["final_candidate"])
                 if len(canonical_json(snapshot).encode("utf-8")) > MAX_SNAPSHOT_BYTES:
                     raise ValueError("holdout_snapshot_size_limit_exceeded")
                 seal = insert_seal(connection, snapshot)

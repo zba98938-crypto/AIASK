@@ -18,7 +18,8 @@ class FactorDb:
         return [{"latest": "2026-10-16"}]
 
     async def get_klines(self, code, limit=252):
-        return [{"date": str(date(2026, 1, 1) + timedelta(days=i)), "close": 10 + i / 10}
+        end = date(2026, 10, 16)
+        return [{"date": str(end - timedelta(days=79 - i)), "close": 10 + i / 10}
                 for i in range(80)]
 
     async def get_financials(self, code, limit=8):

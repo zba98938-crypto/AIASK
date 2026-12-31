@@ -68,24 +68,12 @@ def _number(value: Any, *, required: bool = False) -> float | None:
     return number
 
 
-def prepare_append(code: str, fetched: dict, history: list[dict], *, cutoff: date) -> dict:
-    """Verify source identity/units before planning strictly new closed bars."""
+def _provider_rows(code: str, fetched: dict, cutoff: date) -> dict[str, dict]:
     if fetched.get("all_channels_failed") or not fetched.get("rows"):
         raise ValueError("all_channels_failed")
     channel = fetched.get("channel")
     if channel not in {"sina", "eastmoney", "tencent"}:
         raise ValueError("unknown_bar_provider")
-    stored: dict[str, dict] = {}
-    for row in history:
-        day = str(row["time"])[:10]
-        if day in stored:
-            # Date-only and timestamp keys can coexist in legacy storage.
-            # Selecting either would hide the other raw observation.
-            raise ValueError(f"duplicate_stored_trade_date:{code}:{day}")
-        stored[day] = row
-    if not stored:
-        raise ValueError("stored_series_identity_unavailable")
-    last_day = max(stored)
     rows: dict[str, dict] = {}
     for raw in fetched["rows"]:
         day = date.fromisoformat(str(raw.get("date")))
@@ -109,6 +97,24 @@ def prepare_append(code: str, fetched: dict, history: list[dict], *, cutoff: dat
         if row["date"] in rows and rows[row["date"]] != row:
             raise ValueError("conflicting_duplicate_provider_date")
         rows[row["date"]] = row
+    return rows
+
+
+def _stored_rows(code: str, history: list[dict]) -> dict[str, dict]:
+    stored: dict[str, dict] = {}
+    for row in history:
+        day = str(row["time"])[:10]
+        if day in stored:
+            # Date-only and timestamp keys can coexist in legacy storage.
+            # Selecting either would hide the other raw observation.
+            raise ValueError(f"duplicate_stored_trade_date:{code}:{day}")
+        stored[day] = row
+    if not stored:
+        raise ValueError("stored_series_identity_unavailable")
+    return stored
+
+
+def _check_overlap(stored: dict, rows: dict) -> list[str]:
     overlaps = sorted(set(rows) & set(stored))
     if len(overlaps) < 5:
         raise ValueError("insufficient_settled_overlap")
@@ -119,6 +125,16 @@ def prepare_append(code: str, fetched: dict, history: list[dict], *, cutoff: dat
             tolerance = 0.01 if key == "volume" else 1e-4
             if abs(a - b) > tolerance * max(abs(a), 1e-12):
                 raise ValueError(f"stored_history_mismatch:{key}:{day}")
+    return overlaps
+
+
+def prepare_append(code: str, fetched: dict, history: list[dict], *, cutoff: date) -> dict:
+    """Verify source identity/units before planning strictly new closed bars."""
+    stored = _stored_rows(code, history)
+    rows = _provider_rows(code, fetched, cutoff)
+    overlaps = _check_overlap(stored, rows)
+    last_day = max(stored)
+    channel = fetched["channel"]
     from strategy_factory.api.trading_calendar import get_trading_calendar
 
     calendar = get_trading_calendar()
@@ -189,4 +205,95 @@ def append_daily_rows(database: Path, code: str, fetched: dict, *, audit_dir: Pa
     result.update(accepted_count=inserted, rejected_count=0, planned_count=len(plan["new_rows"]), evidence=evidence)
     result["missing_amount_count"] = sum(row["amount"] is None for row in plan["new_rows"])
     result["receipt"] = write_evidence(audit_dir / "receipts", result)
+    return result
+
+
+def _read_all_rows(connection: sqlite3.Connection, code: str) -> list[dict]:
+    connection.row_factory = sqlite3.Row
+    return [dict(row) for row in connection.execute(
+        'SELECT * FROM kline_1d WHERE code=? ORDER BY time', (code,)
+    )]
+
+
+def backfill_daily_rows(
+    database: Path, code: str, feeds: list[dict], *, audit_dir: Path,
+    cutoff: date | None = None, apply: bool = False,
+) -> dict:
+    """Extend a settled series backwards using the shared span of two providers."""
+    from contextlib import closing
+    from strategy_factory.api.trading_calendar import get_trading_calendar
+
+    database = project_database_path(database)
+    audit_dir = project_path(audit_dir, name='FREE_DATA_DAILY_AUDIT_DIR')
+    for section in ('inputs', 'plans', 'receipts'):
+        project_path(audit_dir / section, name='FREE_DATA_DAILY_AUDIT_DIR')
+    cutoff = cutoff or closed_date()
+    with closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True, timeout=30)) as conn:
+        history = _read_all_rows(conn, code)
+    inputs = write_evidence(audit_dir / 'inputs', {
+        'observed_at': datetime.now(MARKET_TZ).isoformat(), 'cutoff': cutoff.isoformat(),
+        'code': code, 'feeds': feeds, 'stored_history': history,
+    })
+    channels = [feed.get('channel') for feed in feeds]
+    if len(channels) != 2 or len(set(channels)) != 2:
+        raise ValueError('backfill_two_distinct_sources_required')
+    stored = _stored_rows(code, history)
+    settled = {day: row for day, row in stored.items() if day <= cutoff.isoformat()}
+    primary, secondary = [_provider_rows(code, feed, cutoff) for feed in feeds]
+    overlaps = [_check_overlap(settled, feed) for feed in (primary, secondary)]
+    first = min(stored)
+    # The feeds can have different lookback lengths. Require the same coverage
+    # throughout their shared span, including at the boundary with stored data.
+    start = max(min(primary), min(secondary))
+    days = [sorted(day for day in feed if start <= day < first) for feed in (primary, secondary)]
+    if days[0] != days[1]:
+        raise ValueError('backfill_inconsistent_historical_dates')
+    # A single provider offering an older tail is useful diagnostics, but there
+    # is no verified history to add when their shared span starts at the seam.
+    if not days[0] and any(day < first for day in set(primary) | set(secondary)):
+        raise ValueError('backfill_no_corroborated_history')
+    rows = []
+    previous = None
+    calendar = get_trading_calendar()
+    for day in days[0]:
+        a, b = primary[day], secondary[day]
+        for key in ('open', 'high', 'low', 'close', 'volume'):
+            tolerance = 0.01 if key == 'volume' else 1e-4
+            if abs(a[key] - b[key]) > tolerance * max(abs(a[key]), 1e-12):
+                raise ValueError(f'backfill_provider_mismatch:{key}:{day}')
+        if not calendar.is_trading_day(date.fromisoformat(day)):
+            raise ValueError(f'backfill_nontrading_bar_date:{day}')
+        amount = a['amount'] if channels[0] == 'eastmoney' else b['amount']
+        rows.append(dict(a, amount=amount, change_pct=(a['close'] / previous - 1) * 100 if previous else None))
+        previous = a['close']
+    plan = write_evidence(audit_dir / 'plans', {
+        'inputs': inputs, 'code': code, 'channels': channels, 'stored_first_date': first,
+        'overlap_counts': list(map(len, overlaps)), 'new_rows': rows, 'apply': apply,
+    })
+    if apply and rows:
+        columns = ('open', 'high', 'low', 'close', 'volume', 'amount', 'turnover', 'change_pct')
+        with closing(sqlite3.connect(database.as_uri() + '?mode=rw', uri=True, timeout=30)) as conn:
+            with conn:
+                conn.execute('BEGIN IMMEDIATE')
+                if _read_all_rows(conn, code) != history:
+                    raise ValueError('stored_series_changed_during_fetch')
+                conn.executemany(
+                    'INSERT INTO kline_1d(time,code,open,high,low,close,volume,amount,turnover,change_pct) '
+                    'VALUES (?,?,?,?,?,?,?,?,?,?)',
+                    [(row['date'] + 'T15:00:00+08:00', code, *(row[key] for key in columns)) for row in rows],
+                )
+                readback = _read_all_rows(conn, code)
+                if (readback[len(rows):] != history or len(readback) != len(rows) + len(history)
+                        or any(old['time'] != row['date'] + 'T15:00:00+08:00'
+                               or any(old[key] != row[key] for key in columns)
+                               for old, row in zip(readback, rows))):
+                    raise ValueError('backfill_readback_mismatch')
+    result = {
+        'planned_count': len(rows), 'accepted_count': len(rows) if apply else 0,
+        'missing_amount_count': sum(row['amount'] is None for row in rows),
+        'stored_first_date': first, 'planned_first_date': rows[0]['date'] if rows else None,
+        'channels': channels, 'applied': apply, 'evidence': plan,
+    }
+    if apply:
+        result['receipt'] = write_evidence(audit_dir / 'receipts', result)
     return result

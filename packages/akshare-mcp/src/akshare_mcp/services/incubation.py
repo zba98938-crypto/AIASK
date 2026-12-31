@@ -1192,6 +1192,14 @@ class StrategyIncubationService:
             existing_keys.add((code, 'sell'))
 
         for signal in signals:
+            metadata = signal.get("signal_metadata") or {}
+            provenance = signal.get("signal_source_kind") or (metadata.get("signal_source_kind") if isinstance(metadata, dict) else None)
+            if (provenance in {"manual", "reconstructed", "proxy"}
+                    or str(signal.get("action_source") or "").startswith("free_data_")
+                    or (provenance != "native" and (strategy.get("status") in {"incubating", "listed"}
+                        or strategy.get("submission_lane") == "formal_incubation"))):
+                _skip("non_native_signal")
+                continue
             code = str(signal.get('code') or '').strip()
             latest_signal = int(signal.get('signal') or 0)
             if not code or latest_signal == 0:

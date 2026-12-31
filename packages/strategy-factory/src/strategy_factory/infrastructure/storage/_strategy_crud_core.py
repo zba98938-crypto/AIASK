@@ -8,10 +8,13 @@ from uuid import uuid4
 
 from aiask_quant_core.storage.sqlite.repository import storage_keywords
 from aiask_quant_core.storage.sqlite.strategy_factory_json_budget import (
-    bounded_json_text,
-    strategy_json_field_max_bytes,
-    strategy_params_max_bytes,
+        bounded_json_text,
+        strategy_json_field_max_bytes,
+        strategy_params_max_bytes,
 )
+
+from strategy_factory.contracts.run_context import status_metadata
+from strategy_factory.contracts.release_pause import require_open
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +25,15 @@ class _StrategyCrudCoreMixin:
             if not sid:
                 raise ValueError("strategy id is required")
             now = datetime.now(timezone.utc)
-            async with self.acquire() as conn:
+            async with self.acquire() as conn, conn.transaction():
+                if str(data.get("status")).strip().lower() in {"submitted", "incubating", "listed", "published", "live"}:
+                    await require_open(conn)
+                initial_run = data.get("_factory_initial_run_id")
+                if initial_run is not None:
+                    if not isinstance(initial_run, str) or not initial_run.strip() or initial_run != initial_run.strip():
+                        raise ValueError("invalid_factory_run_id")
+                    initial_metadata = status_metadata({"factory_run_id": initial_run})
+                    existing = await conn.fetchrow("SELECT id FROM strategies WHERE id = $1", sid)
                 await conn.execute(
                     """
                     INSERT INTO strategies (id, name, description, author_id, strategy_type, params, factor_weights, status, tags, backtest_artifact_id, subscriber_count, created_at, updated_at)
@@ -57,6 +68,20 @@ class _StrategyCrudCoreMixin:
                     data.get("backtest_artifact_id"),
                     now,
                 )
+                if initial_run is not None and not existing:
+                    encoded = bounded_json_text(
+                        "strategy_status_events.metadata", initial_metadata,
+                        max_bytes=strategy_json_field_max_bytes(),
+                    )
+                    if json.loads(encoded).get("factory_run_id") != initial_run:
+                        raise ValueError("factory_run_id_over_budget")
+                    await conn.execute(
+                        """INSERT INTO strategy_status_events
+                           (strategy_id, from_status, to_status, event_type, actor_id, reason, metadata)
+                           VALUES ($1, NULL, $2, $3, $4, $5, $6)""",
+                        sid, str(data.get("status", "draft")), "status_change",
+                        "strategy_factory", "factory_initial_status", encoded,
+                    )
             return {**data, "id": sid, "created_at": now.isoformat(), "updated_at": now.isoformat()}
 
         async def get_strategy(self, strategy_id: str) -> Optional[dict]:
@@ -410,7 +435,9 @@ class _StrategyCrudCoreMixin:
             metadata: Optional[dict] = None,
         ) -> None:
             now = datetime.now(timezone.utc)
-            async with self.acquire() as conn:
+            async with self.acquire() as conn, conn.transaction():
+                if str(status).strip().lower() in {"submitted", "incubating", "listed", "published", "live"}:
+                    await require_open(conn)
                 row = await conn.fetchrow("SELECT status FROM strategies WHERE id = $1", strategy_id)
                 if not row:
                     return
@@ -420,12 +447,24 @@ class _StrategyCrudCoreMixin:
                     status, now, strategy_id,
                 )
                 if from_status != status:
-                    metadata_payload = metadata if isinstance(metadata, dict) else {}
+                    metadata_payload = status_metadata(metadata)
+                    limit = strategy_json_field_max_bytes()
                     encoded_metadata = bounded_json_text(
                         "strategy_status_events.metadata",
                         metadata_payload,
-                        max_bytes=strategy_json_field_max_bytes(),
+                        max_bytes=limit,
                     )
+                    run_id = metadata_payload.get("factory_run_id")
+                    if run_id and json.loads(encoded_metadata).get("factory_run_id") != run_id:
+                        # Keep provenance even if the generic budget replaces the payload.
+                        encoded_metadata = bounded_json_text(
+                            "strategy_status_events.metadata",
+                            {"factory_run_id": run_id, "compacted": True,
+                             "task_run_id": metadata_payload.get("task_run_id")},
+                            max_bytes=limit,
+                        )
+                        if json.loads(encoded_metadata).get("factory_run_id") != run_id:
+                            raise ValueError("factory_run_id_over_budget")
                     domain_payload = {
                         "from_status": from_status,
                         "to_status": status,

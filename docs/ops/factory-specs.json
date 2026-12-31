@@ -1,0 +1,30 @@
+{
+  "level": "implementation",
+  "approved": false,
+  "documents": [
+    {
+      "path": "01-策略工厂目标与能力.md",
+      "sha256": "642d0af2408983f999e2456a5a916942314bef861d315dbf22860efcbfc98a63"
+    },
+    {
+      "path": "02-因子挖掘工厂目标与能力.md",
+      "sha256": "15ac6e0260a4d06addc5d9bd2e260cdde13c3903d5d0289c4550a37e1b4c76bc"
+    },
+    {
+      "path": "03-孵化工厂目标与能力.md",
+      "sha256": "ef50cc1eba33e29414294da724f10be2f66c2442e37872c9649f32f4f39c1c19"
+    },
+    {
+      "path": "04-市场事件摄取工厂目标与能力.md",
+      "sha256": "bd3b4d69fafe8ecd68a5d972fd85e963a13596915d3a5ab7618fb29f9929069e"
+    },
+    {
+      "path": "策略工厂四工厂改造开发方案.md",
+      "sha256": "7a344442e777e8f27e99290f926c11d9000e9493d7f72cbdbbcdf64ecee697a0"
+    },
+    {
+      "path": "docs/reviews/策略工厂四工厂目标与能力文档深度审查报告.md",
+      "sha256": "c17ac1a04c4841f6ddc87bafeb1889605c2c99b1b117aa7a069ed8ffbbc3e447"
+    }
+  ]
+}

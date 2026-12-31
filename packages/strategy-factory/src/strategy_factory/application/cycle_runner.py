@@ -188,7 +188,10 @@ class FactoryCycleRunner:
     async def run(self) -> FactoryCycleOutcome:
         self._dependencies.check_cancelled()
         pipeline = FactoryCyclePipeline(self._context, self._dependencies.now)
-        return await pipeline.run(self._run_stages)
+        from ..contracts.run_context import factory_run_scope
+
+        with factory_run_scope(self._context.run_id):
+            return await pipeline.run(self._run_stages)
 
     async def _build_factor_research_artifact(self, factor_gateway, db, snapshot: dict[str, Any]) -> dict[str, Any]:
         return await self._research_runner.build_factor_research_artifact(
@@ -1231,6 +1234,10 @@ class FactoryCycleRunner:
                 results, persistence_failures, phase="evaluated",
                 payload=pipeline_run.candidate_recording_payload,
             )
+            from .cycle.production import candidate_receipt, codes
+            results["candidate_receipt"] = candidate_receipt(
+                self._context.run_id, codes(target_codes), pipeline_run.candidate_recording_payload,
+            )
             passed = list(pipeline_run.passed or [])
             unique = list(pipeline_run.unique or [])
             quality_gate_report = compact_quality_gate_report(pipeline_run.quality_gate_report or {})
@@ -1276,6 +1283,8 @@ class FactoryCycleRunner:
             # Legacy quality/backtest/submission gates remain candidate screens.
             # These certificates are separate and hash-bound; an LLM, legacy
             # backtest pass, or successful submission cannot grant certification.
+            from .certificate_handoff import bind_cycle_evidence
+
             snapshot_binding = snapshot.get("tradeability_data_snapshot")
             if not isinstance(snapshot_binding, dict):
                 snapshot_binding = {}
@@ -1305,6 +1314,11 @@ class FactoryCycleRunner:
                         else None
                     ),
                     issued_at=services.now().isoformat(),
+                )
+                await bind_cycle_evidence(
+                    db, candidate, snapshot_binding, certificate, run_id=results["run_id"],
+                    read_only=self._context.read_only or is_shadow_readonly(self._context.execution_mode),
+                    failures=persistence_failures,
                 )
                 tradeability_certificates.append(certificate)
             results["tradeability_certificates"] = tradeability_certificates
@@ -1457,6 +1471,7 @@ class FactoryCycleRunner:
                         "stock_first_flow": "observe_first",
                     }
                 )
+            results["summary"].update(results.get("candidate_receipt") or {})
             results["summary"].update(build_layered_run_summary(results["summary"], submit_result))
             apply_run_audit(results, persistence_failures=persistence_failures)
             submit_log_summary = {
@@ -1505,6 +1520,7 @@ class FactoryCycleRunner:
             results["elapsed_seconds"] = round(elapsed, 1)
             results["error"] = str(exc)
             results["summary"] = {"trace_id": trace_id, "elapsed_seconds": round(elapsed, 1), "error": str(exc)}
+            results["summary"].update(results.get("candidate_receipt") or {})
             results["summary"].update(build_layered_run_summary(results["summary"], None))
             apply_run_audit(results, persistence_failures=persistence_failures)
 

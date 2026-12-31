@@ -135,6 +135,7 @@ class RLAlphaGenEngine:
     ) -> list[FactorCandidate]:
         """RL 生成因子。"""
         try:
+            registry = getattr(context, "trial_registry", None)
             candidates = []
             candidates.extend(
                 await self._from_blueprints(context, max(1, budget.candidate_count // 3))
@@ -145,7 +146,11 @@ class RLAlphaGenEngine:
                 search_checkpoint()
                 expression, trajectory = self._rollout()
 
-                if expression and self._validate(expression):
+                valid = bool(expression and self._validate(expression))
+                if registry is not None:
+                    registry.record_structure(self.engine_id, expression or "", "rl_rollout")
+                    registry.record_structure(self.engine_id, expression or "", "rl_rollout_valid" if valid else "rl_rollout_invalid")
+                if valid:
                     reward = await self._compute_reward(expression, context)
                     search_checkpoint()
                     # 更新 policy
@@ -154,7 +159,11 @@ class RLAlphaGenEngine:
 
                     if reward > 0.3:  # 只保留高奖励的
                         candidates.append(self._build_candidate(expression, episode, reward))
+                        if registry is not None:
+                            registry.record(candidates[-1], "engine_generated")
                         remember_search_candidates(candidates[-1:])
+                    elif registry is not None:
+                        registry.record_structure(self.engine_id, expression, "rl_reward_rejected")
 
                 self._total_episodes += 1
 
@@ -165,6 +174,9 @@ class RLAlphaGenEngine:
                 if c.expression_dsl not in seen:
                     seen.add(c.expression_dsl)
                     unique.append(c)
+            if registry is not None:
+                for candidate in unique[budget.candidate_count:]:
+                    registry.record(candidate, "engine_output_limit")
 
             self._success_count += 1
             self._last_run_at = datetime.now(timezone.utc).isoformat()

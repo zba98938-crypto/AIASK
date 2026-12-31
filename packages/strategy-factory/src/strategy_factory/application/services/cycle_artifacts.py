@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
+from ..cycle.production import product_reason
 from ..run_models import FactoryRunStatus, StageStatus, build_stage_result, resolve_run_status, summarize_stage_results
 
 logger = logging.getLogger(__name__)
@@ -337,6 +338,9 @@ def apply_run_audit(
     summary["skip_reasons"] = combined_skip_reasons
     summary["persistence_failure_count"] = len(failures)
     summary["persistence_failures"] = failures
+    if "product_success" in summary:
+        reason = product_reason(results["status"], results.get("run_id"), summary)
+        summary.update(product_success=reason is None, product_reason=reason)
     if not summary.get("skip_reason") and combined_skip_reasons:
         summary["skip_reason"] = combined_skip_reasons[0]
     results["summary"] = summary

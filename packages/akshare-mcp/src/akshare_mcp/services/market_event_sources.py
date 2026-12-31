@@ -172,6 +172,14 @@ from .event_mappers import (
     _normalize_source_tier,
     _sse_pdf_url,
 )
+
+
+def _utc_now() -> datetime:
+    """Clock seam for deterministic source-evidence tests."""
+
+    return datetime.now(timezone.utc)
+
+
 def fetch_cninfo_official_announcements(
     start_iso: str,
     end_iso: str,
@@ -217,6 +225,14 @@ def fetch_cninfo_official_announcements(
             }
             response = requests.post(CNINFO_ANNOUNCEMENT_QUERY_URL, data=payload, headers=headers, timeout=timeout)
             response.raise_for_status()
+            response_text = getattr(response, "text", None)
+            response_bytes = getattr(response, "content", None)
+            raw_response = response_bytes if response_bytes else response_text
+            raw_response_hash = (
+                hashlib.sha256(raw_response if isinstance(raw_response, bytes) else str(raw_response).encode("utf-8")).hexdigest()
+                if raw_response is not None else None
+            )
+            first_retrieved_at = _utc_now().isoformat()
             data = response.json() if response.text else {}
             announcements = list((data or {}).get("announcements") or [])
             if not announcements:
@@ -227,6 +243,15 @@ def fetch_cninfo_official_announcements(
                 mapped = _map_cninfo_announcement(row)
                 if not mapped:
                     continue
+                mapped["source_provenance"] = {
+                    "request_parameters": dict(payload),
+                    "raw_response_sha256": raw_response_hash,
+                    "first_retrieved_at": first_retrieved_at,
+                    "verified_at": None,
+                    "publisher_identity": "cninfo",
+                    "source_document_url": mapped.get("url") or None,
+                    "correction_of": mapped.get("correction_of") or None,
+                }
                 if search_key and mapped.get("code") != search_key:
                     continue
                 key = str(mapped.get("doc_uid") or mapped.get("url") or "")
@@ -282,10 +307,18 @@ def fetch_sse_official_announcements(
                 "pageHelp.pageNo": str(page),
                 "pageHelp.beginPage": str(page),
                 "pageHelp.endPage": str(page),
-                "_": str(int(datetime.now(timezone.utc).timestamp() * 1000)),
+                "_": str(int(_utc_now().timestamp() * 1000)),
             }
             response = requests.get(SSE_ANNOUNCEMENT_QUERY_URL, params=params, headers=headers, timeout=timeout)
             response.raise_for_status()
+            response_text = getattr(response, "text", None)
+            response_bytes = getattr(response, "content", None)
+            raw_response = response_bytes if response_bytes else response_text
+            raw_response_hash = (
+                hashlib.sha256(raw_response if isinstance(raw_response, bytes) else str(raw_response).encode("utf-8")).hexdigest()
+                if raw_response is not None else None
+            )
+            first_retrieved_at = _utc_now().isoformat()
             data = response.json() if response.text else {}
             page_help = data.get("pageHelp") if isinstance(data, dict) else {}
             rows = list((page_help or {}).get("data") or [])
@@ -297,6 +330,15 @@ def fetch_sse_official_announcements(
                 mapped = _map_sse_announcement(row)
                 if not mapped:
                     continue
+                mapped["source_provenance"] = {
+                    "request_parameters": dict(params),
+                    "raw_response_sha256": raw_response_hash,
+                    "first_retrieved_at": first_retrieved_at,
+                    "verified_at": None,
+                    "publisher_identity": "sse",
+                    "source_document_url": mapped.get("url") or None,
+                    "correction_of": mapped.get("correction_of") or None,
+                }
                 if product_id and mapped.get("code") != product_id:
                     continue
                 key = str(mapped.get("doc_uid") or mapped.get("url") or "")
@@ -402,6 +444,14 @@ def _doc_uid(db: Any, stock_code: str, doc_type: str, item: dict[str, Any]) -> s
 
 
 def _extract_codes(stock_code: str, text: str, item: dict[str, Any]) -> list[str]:
+    # Exchange summaries contain six-digit classification IDs and monetary
+    # amounts. Only the structured issuer fields identify the security.
+    if str(item.get("provider") or item.get("source") or "").strip().lower() in {"cninfo", "sse"}:
+        for field in ("stock_code", "code", "symbol"):
+            token = "".join(ch for ch in str(item.get(field) or "") if ch.isdigit())
+            if len(token) == 6:
+                return [token]
+        text = ""
     values: list[str] = []
     for raw in [stock_code, item.get("code"), item.get("stock_code"), item.get("symbol")]:
         token = "".join(ch for ch in str(raw or "") if ch.isdigit())
@@ -472,6 +522,32 @@ def _reliability_score(source_tier: str, *, cross_source_count: int = 1, has_pub
     return round(max(0.0, min(base, 0.98)), 4)
 
 
+def _source_provenance(item: dict[str, Any], *, source: str, provider: str, url: Any) -> dict[str, Any]:
+    incoming = item.get("source_provenance") if isinstance(item.get("source_provenance"), dict) else {}
+    publisher = incoming.get("publisher_identity") or item.get("publisher") or source or provider
+    publisher = str(publisher or "").strip().lower()
+    aliases = {
+        "shanghai stock exchange": "sse",
+        "sse.com.cn": "sse",
+        "cn info": "cninfo",
+        "cninfo.com.cn": "cninfo",
+    }
+    publisher = aliases.get(publisher, publisher)
+    request_parameters = incoming.get("request_parameters")
+    if request_parameters is not None and not isinstance(request_parameters, dict):
+        request_parameters = None
+    return {
+        "request_parameters": dict(request_parameters or {}) if request_parameters is not None else None,
+        "raw_response_sha256": incoming.get("raw_response_sha256"),
+        "first_retrieved_at": incoming.get("first_retrieved_at") or item.get("first_retrieved_at"),
+        "verified_at": incoming.get("verified_at") or item.get("verified_at"),
+        "publisher_identity": publisher or None,
+        "source_document_url": incoming.get("source_document_url") or item.get("url") or url or None,
+        "correction_of": incoming.get("correction_of") or item.get("correction_of") or item.get("corrects_doc_uid") or None,
+        "source_doc_uid": item.get("doc_uid") or item.get("source_doc_uid") or None,
+    }
+
+
 def _event_status(source_tier: str, entity_codes: list[str], publish_time: str, reliability_score: float) -> tuple[str, str | None]:
     if not entity_codes:
         return "rejected", "missing_entity_codes"
@@ -507,6 +583,7 @@ def normalize_market_text_events(
         source = _clean(item.get("source") or item.get("provider") or item.get("origin"), 160)
         provider = _clean(item.get("provider") or source or doc_type, 160)
         source_tier = _normalize_source_tier(item.get("source_tier"), provider=provider, source=source)
+        provenance = _source_provenance(item, source=source, provider=provider, url=item.get("url"))
         publish_time = _coerce_date_text(item.get("published_at") or item.get("date") or item.get("time"))
         evidence_time = _coerce_date_text(item.get("evidence_time") or publish_time)
         doc_uid = _doc_uid(db, stock_code, doc_type, item)
@@ -544,6 +621,16 @@ def normalize_market_text_events(
                 "evidence_time": evidence_time,
                 "source_doc_uids": [doc_uid],
                 "source_tier": source_tier,
+                "fact_source_tier": source_tier,
+                "research_evidence_status": (
+                    "eligible_for_research" if source_tier in {SOURCE_TIER_A, SOURCE_TIER_B}
+                    else "diagnostic_only"
+                ),
+                "trade_evidence_status": (
+                    "not_assessed"
+                    if source_tier in {SOURCE_TIER_A, SOURCE_TIER_B}
+                    else "ineligible_source_tier"
+                ),
                 "source_types": [source or provider or doc_type],
                 "provider_chain": [provider or source or doc_type],
                 "reliability_score": float(reliability),
@@ -560,6 +647,25 @@ def normalize_market_text_events(
                     "source_tier": source_tier,
                     "url": item.get("url"),
                     "diagnostic_only": status != "verified",
+                    "source_provenance": provenance,
+                    "evidence_tiers": {
+                        "fact_source_tier": source_tier,
+                        "research_evidence_status": (
+                            "eligible_for_research" if source_tier in {SOURCE_TIER_A, SOURCE_TIER_B}
+                            else "diagnostic_only"
+                        ),
+                        "trade_evidence_status": (
+                            "not_assessed"
+                            if source_tier in {SOURCE_TIER_A, SOURCE_TIER_B}
+                            else "ineligible_source_tier"
+                        ),
+                    },
+                    "source_relationships": ([{
+                        "kind": "same_publisher_correction",
+                        "publisher_identity": provenance.get("publisher_identity"),
+                        "source_doc_uid": doc_uid,
+                        "related_doc_uid": provenance.get("correction_of"),
+                    }] if provenance.get("correction_of") else []),
                 },
             }
         )
@@ -692,6 +798,7 @@ async def bridge_normalized_events_to_strategy_factory(
     db: Any,
     *,
     limit: int = 50,
+    stock_codes: list[str] | None = None,
 ) -> dict[str, Any]:
     if not all(
         hasattr(db, name)
@@ -704,10 +811,56 @@ async def bridge_normalized_events_to_strategy_factory(
     diagnostic_events = 0
     signals = 0
     skipped = 0
+    scope = None if stock_codes is None else {str(code).strip() for code in stock_codes}
+    exclusions = []
     for event in events:
         source_tier = str(event.get("source_tier") or "")
         entity_codes = [str(code).strip() for code in list(event.get("entity_codes") or []) if str(code).strip()]
         if source_tier not in {SOURCE_TIER_A, SOURCE_TIER_B} or not entity_codes:
+            skipped += 1
+            continue
+        event_id = str(event.get("event_id") or "").strip()
+        reader = getattr(db, "get_market_event_evidence", None)
+        uids = list(event.get("source_doc_uids") or [])
+        providers = {str(name).lower() for name in event.get("provider_chain") or []}
+        official = {uid: str(uid).partition(":")[0].lower() for uid in uids
+                    if str(uid).partition(":")[0].lower() in {"cninfo", "sse"}}
+        required = providers.intersection({"cninfo", "sse"}) | set(official.values())
+        issuers = None
+        if required:
+            evidence_record = await reader(event_id) if callable(reader) else None
+            documents = evidence_record.get("documents") if isinstance(evidence_record, dict) else None
+            documents = documents if isinstance(documents, dict) else {}
+            issuers = set()
+            matched = set()
+            invalid = False
+            for uid in uids:
+                doc = documents.get(uid)
+                doc = doc if isinstance(doc, dict) else {}
+                provider = str(doc.get("provider") or "").strip().lower()
+                if uid in official and provider != official[uid]:
+                    invalid = True
+                    break
+                if provider in required:
+                    code = str(doc.get("stock_code") or "").strip()
+                    if not re.fullmatch(r"[0-9]{6}", code):
+                        invalid = True
+                        break
+                    matched.add(provider)
+                    issuers.add(code)
+            if invalid or matched != required:
+                exclusions.append({"event_id": event_id, "excluded_symbols": entity_codes,
+                                   "reason": "issuer_evidence_unavailable"})
+                skipped += 1
+                continue
+        for allowed, reason in ((issuers, "issuer_mismatch"), (scope, "outside_requested_scope")):
+            if allowed is None:
+                continue
+            excluded = sorted(set(entity_codes) - allowed)
+            if excluded:
+                exclusions.append({"event_id": event_id, "excluded_symbols": excluded, "reason": reason})
+                entity_codes = [code for code in entity_codes if code in allowed]
+        if not entity_codes:
             skipped += 1
             continue
         validation = _validation_from_event(event)
@@ -783,6 +936,12 @@ async def bridge_normalized_events_to_strategy_factory(
         reliability = _cap_bridge_reliability(float(event.get("reliability_score") or 0.0), alpha_status)
         evidence = {
             "source": BRIDGE_SOURCE,
+            "handoff_receipt": {
+                "event_id": event_id, "source_doc_uids": uids,
+                "requested_symbols": sorted(scope) if scope is not None else None,
+                "accepted_symbols": entity_codes,
+                "issuer_codes": sorted(issuers) if issuers is not None else None,
+            },
             "event_anchor_id": event_anchor_id,
             "source_doc_uids": list(event.get("source_doc_uids") or []),
             "source_tier": source_tier,
@@ -888,6 +1047,7 @@ async def bridge_normalized_events_to_strategy_factory(
         "diagnostic_events": diagnostic_events,
         "signals": signals,
         "skipped": skipped,
+        "scope_exclusions": exclusions,
         "source": BRIDGE_SOURCE,
     }
 

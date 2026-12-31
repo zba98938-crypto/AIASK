@@ -116,6 +116,17 @@ def _lineage_record_from_task(task: dict[str, Any]) -> dict[str, Any] | None:
         "dedupe_key": dedupe_key,
         "event_id": event_id,
         "task_id": task.get("task_id"),
+        "task_key": task.get("task_key"),
+        "needs_alpha_confirmation": context.get("needs_alpha_confirmation"),
+        "event_anchor_id": context.get("event_anchor_id"),
+        "source_doc_uids": list(context.get("source_doc_uids") or []),
+        "provider_chain": list(context.get("provider_chain") or []),
+        "normalized_revision": context.get("normalized_revision"),
+        "evidence_time": context.get("evidence_time"),
+        "as_of": task.get("as_of"),
+        "exchange_timezone": task.get("exchange_timezone"),
+        "requested_scope": task.get("requested_scope"),
+        "normalized_scope": task.get("normalized_scope"),
         "theme_code": theme_code,
         "impact_direction": _direction_to_lineage(context.get("direction") or task.get("direction")),
         "impact_magnitude": magnitude,
@@ -159,7 +170,7 @@ async def _generate_tasks_from_verified_event_clusters(
         from ..collect import DataCollector
         from ..opportunity import MarketOpportunityScanner
 
-        event_payload, status, reason, details = await DataCollector._collect_event_driven_snapshot(db)
+        event_payload, status, reason, details = await DataCollector._collect_event_driven_snapshot(db, as_of=(snapshot or {}).get("date"))
         event_payload = dict(event_payload or {})
         events = list(event_payload.get("events") or [])[: max(1, int(event_limit or 20))]
         if not events:

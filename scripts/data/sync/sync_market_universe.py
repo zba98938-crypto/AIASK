@@ -121,9 +121,10 @@ def main(argv: list[str] | None = None) -> int:
     result = fetch_all_a_share_symbols()
     symbols = result["symbols"]
     listed_codes = {item["code"] for item in symbols}
+    apply = args.apply and result["complete"]
 
     industry: dict = {"by_code": {}, "source": None}
-    if args.with_industry:
+    if args.with_industry and result["complete"]:
         industry = _resolve_industry(args.industry_source)
 
     inserted = updated = 0
@@ -132,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
         conn.row_factory = sqlite3.Row
         before = {row["stock_code"] for row in conn.execute("SELECT stock_code FROM stocks")}
 
-        if args.apply:
+        if apply:
             for item in symbols:
                 code = item["code"]
                 row = conn.execute("SELECT stock_code FROM stocks WHERE stock_code = ?", (code,)).fetchone()
@@ -193,6 +194,9 @@ def main(argv: list[str] | None = None) -> int:
         "complete": result["complete"],
         "failed_pages": result["failed_pages"],
         "pages": result["pages"],
+        "expected_pages": result["expected_pages"],
+        "reported_count": result["reported_count"],
+        "seen_count": result["seen_count"],
         "transports": result["transports"],
         "listed": len(symbols),
         "before": len(before),
@@ -219,27 +223,29 @@ def main(argv: list[str] | None = None) -> int:
         "industry_complete": industry.get("complete"),
         "industry_failed": industry.get("failed_pages") or [],
         "industry_fallback": industry.get("fallback", False),
-        "applied": bool(args.apply),
+        "applied": apply,
     }
 
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        return 0
+        return 0 if result["complete"] else 1
 
     print(f"listing source  : {report['source']}")
     print(f"listing complete: {report['complete']}  (pages={report['pages']}, "
           f"failed={report['failed_pages'] or 'none'}, transports={'/'.join(report['transports'])})")
     print(f"listed symbols  : {report['listed']}")
     print(f"stocks table    : {report['before']} -> {report['after']}")
-    if args.apply:
+    if apply:
         print(f"inserted/updated: {report['inserted']} / {report['updated']}")
+    elif not result["complete"]:
+        print("Listing coverage could not be verified. The stocks table was left unchanged.")
     else:
         print(f"would add       : {report['listed_but_absent_before']} rows "
               "(re-run with --apply to write)")
     if report["in_db_but_not_listed"]:
         print(f"in DB, not listed: {len(report['in_db_but_not_listed'])} "
               f"(e.g. {report['in_db_but_not_listed']})")
-    if args.with_industry:
+    if args.with_industry and result["complete"]:
         covered = report["industry_covered_now"]
         universe_size = len(listed_codes)
         print(f"industry source  : {report['industry_source']}"
@@ -252,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
                   "universe have no classification in the source")
         if report["industry_failed"]:
             print(f"industry failures: {report['industry_failed']}")
-    return 0
+    return 0 if result["complete"] else 1
 
 
 if __name__ == "__main__":

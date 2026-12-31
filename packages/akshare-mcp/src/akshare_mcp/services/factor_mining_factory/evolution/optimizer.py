@@ -58,6 +58,10 @@ class EvolutionaryOptimizer:
 
             # 3. 变异
             mutants = self._mutate_population(population)
+            registry = getattr(context, "trial_registry", None)
+            if registry is not None:
+                for candidate in mutants:
+                    registry.record(candidate, "evolution_generated")
 
             # 4. 合并 + 选择
             combined = population + mutants

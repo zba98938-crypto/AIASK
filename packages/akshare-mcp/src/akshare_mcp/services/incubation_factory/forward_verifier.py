@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 import math
 import os
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Optional
 
 import numpy as np
@@ -144,8 +144,13 @@ class ForwardVerifier:
         all_returns: list[float] = []
         primary_directions: list[float] = []
         primary_raw_returns: list[float] = []
+        # P6-11: row count is not the statistical unit. Multiple signals emitted
+        # on one decision day share market information, so keep the row-level
+        # metrics for audit while calculating uncertainty from daily clusters.
+        primary_observations: list[dict[str, Any]] = []
+        secondary_observations: list[dict[str, Any]] = []
         # 改动D：按 regime 维度分桶收集主窗口命中
-        regime_hits: dict[str, dict[str, list[float]]] = {
+        regime_hits: dict[str, dict[str, list[dict[str, Any]]]] = {
             dimension: {} for dimension in REGIME_DIMENSIONS
         }
 
@@ -174,10 +179,18 @@ class ForwardVerifier:
                 primary_hits.append(hit_value)
                 primary_directions.append(float(direction))
                 primary_raw_returns.append(float(primary_return))
+                primary_observations.append({
+                    "day": self._decision_day(evidence),
+                    "event": self._event_cluster(evidence),
+                    "code": str(self._evidence_value(evidence, "code") or self._evidence_value(evidence, "symbol") or "").strip(),
+                    "direction": int(direction),
+                    "hit": hit_value,
+                    "directional_return": float(primary_return) * float(direction),
+                })
                 all_returns.append(float(primary_return) * float(direction))
                 for dimension in REGIME_DIMENSIONS:
                     label = regime_labels.get(dimension) or _REGIME_UNKNOWN
-                    regime_hits[dimension].setdefault(label, []).append(hit_value)
+                    regime_hits[dimension].setdefault(label, []).append(primary_observations[-1])
 
             # 次时间窗口
             secondary_return = self._extract_forward_return(
@@ -187,7 +200,13 @@ class ForwardVerifier:
                 hit = (secondary_return > 0 and direction > 0) or (
                     secondary_return < 0 and direction < 0
                 )
-                secondary_hits.append(1.0 if hit else 0.0)
+                hit_value = 1.0 if hit else 0.0
+                secondary_hits.append(hit_value)
+                secondary_observations.append({
+                    "day": self._decision_day(evidence),
+                    "event": self._event_cluster(evidence),
+                    "hit": hit_value,
+                })
 
         # 计算统计指标
         primary_n = len(primary_hits)
@@ -196,14 +215,30 @@ class ForwardVerifier:
         primary_hit_rate = float(np.mean(primary_hits)) if primary_hits else 0.0
         secondary_hit_rate = float(np.mean(secondary_hits)) if secondary_hits else 0.0
 
-        # 计算 skill_lcb（95% 置信区间下界）
-        primary_skill_lcb = self._compute_skill_lcb(primary_hits)
-        secondary_skill_lcb = self._compute_skill_lcb(secondary_hits)
+        independent_days = {row["day"] for row in primary_observations if row["day"]}
+        event_clusters = {row["event"] for row in primary_observations if row["event"]}
+        # A decision date is the conservative fallback cluster when upstream
+        # evidence does not identify an event. One vote per date prevents a
+        # burst of duplicate signals from narrowing the confidence interval.
+        daily: dict[str, list[dict[str, Any]]] = {}
+        for row in primary_observations:
+            cluster_key = row["event"] or row["day"] or "unknown"
+            daily.setdefault(cluster_key, []).append(row)
+        daily_hits = [float(np.mean([row["hit"] for row in rows])) for rows in daily.values()]
+        daily_returns = [float(np.mean([row["directional_return"] for row in rows])) for rows in daily.values()]
+        dependency_adjusted_lcb = self._compute_skill_lcb(daily_hits, clustered=True)
+        primary_skill_lcb = dependency_adjusted_lcb
+        secondary_daily = self._cluster_values(secondary_observations)
+        secondary_skill_lcb = self._compute_skill_lcb(secondary_daily, clustered=True)
+        duplicate_keys = {(row["day"], row["code"], row["direction"]) for row in primary_observations if row["day"] and row["code"]}
+        overlap_count = self._count_overlapping_horizons(primary_observations, primary_horizon)
 
         # 近期表现（最近 20 个信号）
         recent_primary_hits = primary_hits[-20:] if len(primary_hits) > 20 else primary_hits
         recent_primary_hit_rate = float(np.mean(recent_primary_hits)) if recent_primary_hits else 0.0
-        recent_primary_skill_lcb = self._compute_skill_lcb(recent_primary_hits)
+        recent_primary_skill_lcb = self._compute_skill_lcb(
+            self._cluster_values(primary_observations[-20:]), clustered=True
+        )
 
         # 稳定性缺口
         stability_gap = self._compute_stability_gap(primary_hits)
@@ -231,6 +266,7 @@ class ForwardVerifier:
             "secondary_hit_rate": round(secondary_hit_rate, 4),
             "recent_primary_hit_rate": round(recent_primary_hit_rate, 4),
             "primary_skill_lcb": round(primary_skill_lcb, 4),
+            "dependency_adjusted_skill_lcb": round(dependency_adjusted_lcb, 4),
             "secondary_skill_lcb": round(secondary_skill_lcb, 4),
             "recent_primary_skill_lcb": round(recent_primary_skill_lcb, 4),
             "stability_gap": round(stability_gap, 4),
@@ -238,6 +274,17 @@ class ForwardVerifier:
             "forward_ic": round(forward_ic, 4),
             "forward_sharpe": round(forward_sharpe, 4),
             "total_signals": len(evidence_list),
+            "sample_rows": primary_n,
+            "independent_decision_days": len(independent_days),
+            "event_clusters": len(event_clusters),
+            "repeated_symbol_direction_rows": max(0, primary_n - len(duplicate_keys)),
+            "overlapping_holding_period_rows": overlap_count,
+            "dependency_adjusted_effective_n": len(daily_hits),
+            "mean_directional_return_before_costs": round(float(np.mean([row["directional_return"] for row in primary_observations])) if primary_observations else 0.0, 6),
+            "daily_cluster_mean_directional_return_before_costs": round(float(np.mean(daily_returns)) if daily_returns else 0.0, 6),
+            "net_return_after_costs": None,
+            "cost_adjustment_status": "unknown_cost_inputs",
+            "inference_method": "one-vote-per-event-or-decision-day-wilson-lcb-v1",
             "min_days_remaining": max(
                 0, profile["min_days"] - len(evidence_list)
             ),
@@ -251,6 +298,45 @@ class ForwardVerifier:
             if stats_result and int(stats_result.get("primary_effective_n") or 0) > 0:
                 return stats_result
         return result
+
+    def _decision_day(self, evidence: dict[str, Any]) -> str | None:
+        raw = self._evidence_value(evidence, "signal_date") or self._evidence_value(evidence, "signal_ts")
+        if raw is None:
+            return None
+        try:
+            return date.fromisoformat(str(raw)[:10]).isoformat()
+        except (TypeError, ValueError):
+            return None
+
+    def _event_cluster(self, evidence: dict[str, Any]) -> str | None:
+        for key in ("event_cluster_id", "event_id", "market_event_id", "source_event_id"):
+            raw = self._evidence_value(evidence, key)
+            if raw is not None and str(raw).strip():
+                return str(raw).strip()
+        return None
+
+    def _count_overlapping_horizons(self, observations: list[dict[str, Any]], horizon: int) -> int:
+        by_code: dict[str, list[str]] = {}
+        for row in observations:
+            if row["code"] and row["day"]:
+                by_code.setdefault(row["code"], []).append(row["day"])
+        overlaps = 0
+        for days in by_code.values():
+            ordered = sorted(days)
+            for previous, current in zip(ordered, ordered[1:]):
+                try:
+                    if (date.fromisoformat(current) - date.fromisoformat(previous)).days < int(horizon):
+                        overlaps += 1
+                except ValueError:
+                    continue
+        return overlaps
+
+    def _cluster_values(self, observations: list[dict[str, Any]]) -> list[float]:
+        clusters: dict[str, list[float]] = {}
+        for row in observations:
+            cluster_key = row.get("event") or row.get("day") or "unknown"
+            clusters.setdefault(str(cluster_key), []).append(float(row["hit"]))
+        return [float(np.mean(values)) for values in clusters.values()]
 
     async def _load_signal_evidence(
         self, db: Any, strategy_id: str
@@ -390,7 +476,7 @@ class ForwardVerifier:
         return labels
 
     def _aggregate_hit_rate_by_regime(
-        self, regime_hits: dict[str, dict[str, list[float]]]
+        self, regime_hits: dict[str, dict[str, list[dict[str, Any]]]]
     ) -> dict[str, dict[str, dict[str, Any]]]:
         """改动D：按每个 regime 维度的每个标签聚合命中率 + skill_lcb + n。
 
@@ -400,13 +486,14 @@ class ForwardVerifier:
         for dimension in REGIME_DIMENSIONS:
             buckets = regime_hits.get(dimension) or {}
             dimension_summary: dict[str, dict[str, Any]] = {}
-            for label, hits in buckets.items():
+            for label, observations in buckets.items():
+                hits = self._cluster_values(observations)
                 if not hits:
                     continue
                 hit_rate = float(np.mean(hits))
                 dimension_summary[label] = {
                     "hit_rate": round(hit_rate, 4),
-                    "skill_lcb": round(self._compute_skill_lcb(hits), 4),
+                    "skill_lcb": round(self._compute_skill_lcb(hits, clustered=True), 4),
                     "n": len(hits),
                 }
             result[dimension] = dimension_summary
@@ -430,13 +517,13 @@ class ForwardVerifier:
                     return numeric
         return None
 
-    def _compute_skill_lcb(self, hits: list[float]) -> float:
+    def _compute_skill_lcb(self, hits: list[float], *, clustered: bool = False) -> float:
         """
         计算技能下界（Skill Lower Confidence Bound）。
 
         Wilson lower bound of hit probability, minus the random baseline 0.5.
         """
-        if len(hits) < 5:
+        if not clustered or len(hits) < 5:
             return 0.0
         arr = np.array([hit for hit in hits if _finite_float(hit) is not None], dtype=np.float64)
         if len(arr) < 5:

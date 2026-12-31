@@ -13,7 +13,10 @@ from typing import Optional, Set
 
 logger = logging.getLogger(__name__)
 
-# 2025-2026 中国 A 股已知节假日（手动维护作为 fallback）
+VERIFIED_YEARS = frozenset({2025, 2026, 2027})
+SSE_NOTICE_2027 = "https://www.sse.com.cn/disclosure/announcement/general/c/c_20261223_10841920.shtml"
+
+# 2025-2027 中国 A 股已知节假日（手动维护作为 fallback）
 # 来源：上交所/深交所公告
 _KNOWN_HOLIDAYS: Set[date] = {
     # 2025 元旦
@@ -46,7 +49,13 @@ _KNOWN_HOLIDAYS: Set[date] = {
     date(2026, 9, 25),
     # 2026 中秋+国庆
     date(2026, 10, 1), date(2026, 10, 2), date(2026, 10, 3), date(2026, 10, 4),
-    date(2026, 10, 5), date(2026, 10, 6), date(2026, 10, 7), }
+    date(2026, 10, 5), date(2026, 10, 6), date(2026, 10, 7),
+    # SSE_NOTICE_2027, published on 2026-12-23. Weekend workdays stay closed.
+    *(date(2027, month, day) for month, first, last in (
+        (1, 1, 3), (2, 5, 13), (4, 3, 5), (5, 1, 5),
+        (6, 9, 9), (9, 15, 15), (10, 1, 7),
+    ) for day in range(first, last + 1)),
+}
 
 # 调休工作日（周末但需要上班的日子）
 _KNOWN_WORKDAYS: Set[date] = {

@@ -9,6 +9,10 @@ is never coerced into a passing numeric value.
 
 from __future__ import annotations
 
+from ..contracts.evidence import identity_view, instant
+from .certificate_checks import check_windows, check_binding, check_matrix, day as market_day, fold_days
+
+
 import hashlib
 import json
 import math
@@ -23,6 +27,7 @@ TRADEABILITY_GATE_VERSION = "strategy_factory.tradeability_gate.v1"
 
 CERTIFICATION_STATUSES = frozenset(
     {
+        "pending_evidence", "blocked",
         "research_only",
         "backtest_candidate",
         "paper_trial",
@@ -376,6 +381,7 @@ def _validate_oos_evidence(evidence: Mapping[str, Any]) -> dict[str, Any]:
     if len(folds) < int(TRADEABILITY_THRESHOLDS["min_oos_folds"]):
         reasons.append("oos_folds_below_minimum")
 
+    reasons.extend(check_windows(raw))
     prior_test_end: int | None = None
     purge = max(0, int(raw.get("purge_days") or 0))
     embargo = max(0, int(raw.get("embargo_days") or 0))
@@ -513,11 +519,15 @@ def _validate_multiple_testing(raw: Mapping[str, Any], returns: Sequence[float])
             return {"available": False, "reason_codes": ["multiple_testing_family_shape_mismatch"]}
         if not np.isfinite(matrix).all():
             return {"available": False, "reason_codes": ["multiple_testing_family_returns_non_finite"]}
-        strategy_returns = np.asarray(returns, dtype=np.float64)
+        errors = check_matrix(raw, matrix, returns)
+        if errors:
+            return {"available": False, "reason_codes": errors}
+        benchmark = np.asarray(multiple["benchmark_returns"], dtype=np.float64)
+        strategy_returns = np.asarray(returns, dtype=np.float64) - benchmark
         dsr = deflated_sharpe_ratio(strategy_returns, n_trials=n_trials, periods_per_year=252.0)
         pbo = probability_of_backtest_overfitting(matrix, n_splits=8, periods_per_year=252.0)
-        white = white_reality_check(matrix, n_bootstrap=1000, seed=1729)
-        spa = hansen_spa_test(matrix, n_bootstrap=1000, seed=1729)
+        white = white_reality_check(matrix, benchmark_returns=benchmark, n_bootstrap=1000, seed=1729)
+        spa = hansen_spa_test(matrix, benchmark_returns=benchmark, n_bootstrap=1000, seed=1729)
         checks = {
             "dsr": dsr.get("available") is True
             and _number(dsr.get("dsr")) is not None
@@ -542,6 +552,9 @@ def _validate_multiple_testing(raw: Mapping[str, Any], returns: Sequence[float])
             "complete": calculation_complete,
             "reason_codes": reasons,
             "n_trials": n_trials,
+            "trial_manifest": {k: v for k, v in multiple.items() if k != "family_net_returns"},
+            "matrix_hash": _canonical_hash(family_returns),
+            "observation_count": len(returns),
             "checks": checks,
             "deflated_sharpe": dsr,
             "pbo": pbo,
@@ -570,7 +583,18 @@ def _validate_execution_and_cost_evidence(raw: Mapping[str, Any]) -> dict[str, A
     events = [dict(item) for item in (execution.get("order_fill_events") or []) if isinstance(item, Mapping)]
     if not events:
         reasons.append("execution_order_fill_trace_missing")
+    sessions = set(fold_days(raw))
+    capacity = _as_mapping(raw.get("liquidity_capacity"))
     for event in events:
+        if any(not market_day(event.get(k)) or market_day(event[k]) not in sessions for k in ("signal_date", "execution_date")):
+            reasons.append("execution_outside_oos_window")
+        if event.get("status") in {"filled", "partial"}:
+            quantity, adv, price = (_number(event.get(k)) for k in ("quantity", "adv", "fill_price"))
+            limit, ceiling = (_number(capacity.get(k)) for k in ("max_adv_participation", "capacity_notional"))
+            if not all(v is not None and v > 0 for v in (quantity, adv, price, limit, ceiling)):
+                reasons.append("capacity_inputs_missing")
+            elif quantity > adv * limit or quantity * price > ceiling:
+                reasons.append("capacity_exceeded")
         if event.get("derived") is True:
             reasons.append("execution_order_fill_trace_derived")
         signal_day = str(event.get("signal_date") or "")
@@ -607,6 +631,8 @@ def _validate_execution_and_cost_evidence(raw: Mapping[str, Any]) -> dict[str, A
     if not isinstance(stress_returns, (list, tuple)) or not stress_returns:
         stress_net_return = None
     else:
+        if len(stress_returns) != len(fold_days(raw)):
+            reasons.append("stress_series_length_mismatch")
         numeric_stress_returns = [_number(value) for value in stress_returns]
         if any(value is None for value in numeric_stress_returns):
             stress_net_return = None
@@ -704,7 +730,7 @@ def _evaluate_paper(paper: Mapping[str, Any]) -> dict[str, Any]:
         if observation.get("derived") is True:
             reasons.append("paper_nav_evidence_derived")
             continue
-        day = str(observation.get("date") or "").strip()
+        day = market_day(observation.get("date"))
         nav = _number(observation.get("nav"))
         if not day or nav is None or nav <= 0:
             reasons.append("paper_nav_observation_invalid")
@@ -852,7 +878,7 @@ def build_tradeability_certificate(
     if not _is_present(data_ref.get("as_of")):
         identity_reasons.append("data_snapshot_as_of_missing")
 
-    backtest = _evaluate_backtest(bt) if bt else {
+    backtest = _evaluate_backtest({**bt, "liquidity_capacity": tradeability_profile.get("liquidity_capacity")}) if bt else {
         "available": False,
         "complete": False,
         "failed": False,
@@ -879,10 +905,10 @@ def build_tradeability_certificate(
     issued = issued_at or datetime.now(timezone.utc).isoformat()
     if expires_at:
         try:
-            expiry = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
+            expiry = instant(expires_at)
             now = datetime.fromisoformat(datetime.now(timezone.utc).isoformat())
             status = "expired" if now > expiry else "research_only"
-        except ValueError:
+        except (ValueError, OverflowError):
             status = "research_only"
             blocking_reasons.append("certificate_expiry_invalid")
     else:
@@ -908,7 +934,63 @@ def build_tradeability_certificate(
     if status == "paper_validated":
         blocking_reasons = []
 
+    binding = identity_view(item, item.get("research_task"), data_ref, bt, paper)
+    reasons = [f"identity_conflict_{key}" for key in binding["conflicts"]]
+    expected = {
+        "candidate_id": item.get("candidate_id"), "strategy_id": item.get("strategy_id"),
+        "tested_object_hash": tested_hash, "execution_contract_hash": execution_hash,
+        "snapshot_hash": data_hash, "cost_model_version": cost_version,
+    }
+    binding_errors = check_binding(item, bt, paper, tradeability_profile)
+    reasons.extend(r for r in binding_errors if not r.endswith('_missing'))
+    reasons.extend(r for r in identity_reasons if r.endswith("_mismatch"))
+    missing = [] if tested_identity_valid else ["candidate_identity_incomplete"]
+    try:
+        if instant(expires_at) <= instant(issued):
+            reasons.append("certificate_expiry_invalid")
+    except (ValueError, OverflowError):
+        reasons.append("certificate_time_invalid")
+    missing.extend(r for r in binding_errors if r.endswith('_missing'))
+    if not data_hash or not data_ref.get("as_of"):
+        missing.append("snapshot_identity_missing")
+    for label, raw in (("backtest", bt), ("paper", paper), ("snapshot", data_ref)):
+        if label != "snapshot" and raw:
+            for key in (*expected, "evidence_ref", "observed_at", "available_at"):
+                if not raw.get(key):
+                    missing.append(f"{label}_{key}_missing")
+        for key, value in expected.items():
+            if key in raw and (not value or raw[key] != value):
+                reasons.append(f"{label}_{key}_mismatch")
+        if raw.get("available_at") and raw.get("observed_at"):
+            try:
+                if instant(raw["available_at"]) > instant(raw["observed_at"]):
+                    reasons.append(f"{label}_time_order")
+            except (ValueError, OverflowError):
+                reasons.append(f"{label}_time_invalid")
+        for key in ("available_at", "observed_at", "as_of"):
+            if key in raw:
+                try:
+                    if instant(raw[key]) > instant(issued):
+                        reasons.append(f"{label}_{key}_late")
+                except (ValueError, OverflowError):
+                    reasons.append(f"{label}_{key}_invalid")
+    try:
+        if instant(expires_at) <= datetime.now(timezone.utc):
+            status = "expired"
+            blocking_reasons.append("certificate_expired")
+        if instant(issued) > datetime.now(timezone.utc) or instant(expires_at) - instant(issued) > timedelta(days=int(TRADEABILITY_THRESHOLDS["certificate_validity_days"])):
+            reasons.append("certificate_time_invalid")
+    except (ValueError, OverflowError):
+        reasons.append("certificate_time_invalid")
+    if reasons and (bt or paper):
+        status = "blocked"
+        blocking_reasons = _unique([*blocking_reasons, *reasons])
+    elif missing and (bt or paper):
+        status = "pending_evidence"
+        blocking_reasons = _unique([*blocking_reasons, *missing])
+
     payload = {
+        "identity": binding,
         "certificate_version": TRADEABILITY_CERTIFICATE_VERSION,
         "gate_version": TRADEABILITY_GATE_VERSION,
         "candidate_id": str(item.get("candidate_id") or item.get("id") or "") or None,
@@ -977,6 +1059,27 @@ def validate_tradeability_certificate_freshness(
         "cost_model_version": cert.get("cost_model_version"),
     }
     mismatches = [key for key, value in expected.items() if value != actual.get(key)]
+    try:
+        if not instant(cert.get("issued_at")) <= datetime.now(timezone.utc) < instant(cert.get("expires_at")):
+            mismatches.append("validity_window")
+    except (ValueError, OverflowError):
+        mismatches.append("validity_window")
+    if cert.get("certificate_id") != f"tradeability:{str(cert.get('certificate_hash'))[:24]}":
+        mismatches.append("certificate_id")
+    if cert.get("gate_version") != TRADEABILITY_GATE_VERSION or cert.get("certificate_version") != TRADEABILITY_CERTIFICATE_VERSION:
+        mismatches.append("version")
+    if actual_snapshot.get("as_of") != snapshot.get("as_of"):
+        mismatches.append("snapshot_as_of")
+    if identity_view(item, cert, snapshot)["conflicts"]:
+        mismatches.append("identity")
+    if cert.get("status") not in CERTIFICATION_STATUSES or cert.get("status") in ("pending_evidence", "blocked", "expired"):
+        mismatches.append("status")
+    for field in ("candidate_id", "strategy_id"):
+        if cert.get(field) != (item.get(field) or item.get("id")):
+            mismatches.append(field)
+    content = {key: value for key, value in cert.items() if key not in ("certificate_hash", "certificate_id")}
+    if cert.get("certificate_hash") != _canonical_hash(content):
+        mismatches.append("certificate_hash")
     return {
         "valid": not bool(mismatches),
         "reason_codes": [f"certificate_stale_{key}" for key in mismatches],

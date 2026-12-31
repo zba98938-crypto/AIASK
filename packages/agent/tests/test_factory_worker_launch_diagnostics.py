@@ -108,6 +108,32 @@ def test_startup_failure_ignores_a_healthy_long_running_child() -> None:
         process.wait()
 
 
+def test_healthy_worker_can_keep_writing_after_startup_check(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(factory_dispatcher, "_STARTUP_GRACE_SECONDS", 0.1)
+    proceed = tmp_path / "proceed"
+    process = _spawn(
+        "from pathlib import Path\nimport sys, time\n"
+        f"proceed = Path({str(proceed)!r})\n"
+        "while not proceed.exists(): time.sleep(0.01)\n"
+        "sys.stdout.buffer.write(b'x' * (2 * 1024 * 1024))\n"
+    )
+    try:
+        assert _startup_failure(process) is None
+        proceed.touch()
+        assert process.wait(timeout=3) == 0
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+
+
+def test_startup_failure_only_returns_output_tail() -> None:
+    process = _spawn(
+        "import sys; sys.stdout.write('x' * (2 * 1024 * 1024) + 'crash'); raise SystemExit(7)"
+    )
+    assert _startup_failure(process) == (7, "x" * (factory_dispatcher._OUTPUT_TAIL_CHARS - 5) + "crash")
+
+
 def test_startup_failure_ignores_a_fast_clean_exit() -> None:
     """A worker that finds nothing to do exits 0 quickly; that is not a failure."""
     assert _startup_failure(_spawn("raise SystemExit(0)")) is None
@@ -135,6 +161,8 @@ class _FakeDb:
         return dict(self.run)
 
     async def transition_factory_run(self, run_id: str, target: str, **kwargs: Any) -> dict[str, Any]:
+        if kwargs.get("expected_status") != self.run["status"]:
+            return dict(self.run)
         self.transitions.append({"run_id": run_id, "target": target, **kwargs})
         self.run["status"] = target
         return dict(self.run)
@@ -178,8 +206,7 @@ def test_startup_crash_marks_the_run_failed_instead_of_leaving_it_queued(
     assert failed, "a startup crash must transition the run to failed, not leave it queued"
     assert failed[0]["failure_kind"] == "worker_start_failed"
     assert "ModuleNotFoundError" in failed[0]["stderr_tail"]
-    assert _stub_dispatch.launches, "the attempted command must be recorded"
-    assert "factory_worker" in _stub_dispatch.launches[0]["worker_command"]
+    assert "factory_worker" in failed[0]["worker_command"]
 
 
 def test_healthy_launch_records_diagnostics_without_a_transition(
@@ -209,7 +236,7 @@ def test_a_worker_that_already_finished_keeps_its_own_verdict(
 
     assert result["success"] is False
     assert _stub_dispatch.transitions == [], "must not clobber the worker's terminal status"
-    assert _stub_dispatch.launches, "diagnostics are still recorded"
+    assert _stub_dispatch.launches == []
 
 
 def test_spawn_failure_is_reported(monkeypatch: pytest.MonkeyPatch, _stub_dispatch: _FakeDb) -> None:

@@ -445,7 +445,7 @@ class StrategyIncubationPipelineService:
                     source=f'{source}_incubation_pipeline',
                     auto_apply=True,
                 )
-                if applied_review.get('applied_transition'):
+                if (applied_review.get('applied_transition') or {}).get('to') == 'listed':
                     persisted = await db.save_strategy_incubation_pipeline_snapshot({
                         **persisted,
                         'pipeline_stage': 'promoted',

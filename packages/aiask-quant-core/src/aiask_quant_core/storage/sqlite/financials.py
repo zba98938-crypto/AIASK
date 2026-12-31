@@ -4,8 +4,12 @@ SQLite 适配器 — 财务数据 Mixin
 提供 get_financials 方法，兼容 stock_code / code 两种列名。
 """
 
-from typing import List, Dict, Any
+from datetime import date
+import json
 import logging
+from typing import List, Dict, Any
+
+from .financial_report_versions import shanghai_close, utc_timestamp
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +25,35 @@ def _date_text(value: Any) -> str | None:
 
 class FinancialsMixin:
     """财务数据查询"""
+
+    async def get_financial_as_of(self, code: str, as_of_date: date) -> dict[str, Any]:
+        """Read the latest report version available at the Shanghai close.
+
+        The provider's notice and update fields are dates, so same-day changes
+        cannot be assumed available before close. Legacy reports do not establish
+        when their values were first observed.
+        """
+        async with self.acquire() as conn:
+            if not await conn.fetchval(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'financial_report_versions'"
+            ):
+                return {}
+            row = await conn.fetchrow(
+                """
+                SELECT stock_code AS code, report_date, notice_date, source_update_date,
+                       observed_at, source, facts_json
+                FROM financial_report_versions
+                WHERE stock_code = $1 AND report_date <= $2
+                  AND notice_date < $2 AND source_update_date < $2 AND observed_at <= $3
+                ORDER BY report_date DESC, observed_at DESC, source ASC
+                LIMIT 1
+                """,
+                code, as_of_date.isoformat(), utc_timestamp(shanghai_close(as_of_date)),
+            )
+        if not row:
+            return {}
+        payload = dict(row)
+        return {**json.loads(payload.pop("facts_json")), **payload}
 
     async def _financials_columns(self, conn) -> set[str]:
         try:

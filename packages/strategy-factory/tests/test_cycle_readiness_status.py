@@ -48,6 +48,7 @@ def test_soft_governed_pool_gap_stage_is_completed_when_still_allowed(monkeypatc
 
     readiness = ReadinessService().evaluate(
         {
+            "date": "2026-06-08", "as_of": "2026-06-08",
             "degraded": False,
             "completeness": {"completion_ratio": 1.0},
             "sources": {"event_driven": {"status": "success"}},

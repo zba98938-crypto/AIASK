@@ -197,14 +197,16 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
         shelf_action = str(shelf_decision.get("decision") or "").strip().lower()
         if quality_status != "promoted" and shelf_action in {"retire", "quarantine", "reject"}:
             return False
+        direction = payload.get("direction", validation_summary.get("direction", 1))
+        if type(direction) not in (float, int) or direction not in (-1, 1):
+            return False
         current_ic = payload.get("current_ic")
         if current_ic is not None:
             try:
-                if float(current_ic) < 0.0:
+                if not 0 <= float(current_ic) * direction <= 1:
                     return False
-            except (TypeError, ValueError) as _swallowed:
-                logger.warning("packages/strategy-factory/src/strategy_factory/application/research/factor_research_builder.py:188: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-                pass
+            except (ValueError, TypeError, OverflowError):
+                return False
         if quality_status == "quarantine":
             return False
         if quality_status == "promoted":
@@ -234,7 +236,7 @@ class FactorResearchBuilder(FactorResearchBuilderSupportMixin):
             cls._safe_float(rating.get("total_score")),
             cls._safe_float(metrics.get("rank_ic_ir")),
             cls._safe_float(metrics.get("rank_ic_mean")),
-            cls._safe_float(payload.get("current_ic")),
+            cls._safe_float(payload.get("current_ic")) * payload.get("direction", validation_summary.get("direction", 1)),
             cls._safe_float(payload.get("fitness")),
             grade_score,
         )

@@ -16,7 +16,9 @@ Ownership is now both nominal and physical:
 
 from __future__ import annotations
 
+import json
 import logging
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -110,12 +112,26 @@ async def verify_factory_schema(conn: Any) -> dict[str, Any]:
 
     schema = await collect_factory_schema(conn)
     missing = missing_expected_tables(schema)
+    from aiask_quant_core.storage.sqlite.schema_audit import OBJECTS_SQL, object_digests
+    from .schema.runs import RECEIPT_INDEXES
+
+    manifest = json.loads(Path(__file__).with_name("factory.v1.json").read_bytes())
+    required = {
+        "table:strategy_factory_scheduler_state",
+        "table:strategy_factory_run_artifacts",
+        *("index:" + name for name in RECEIPT_INDEXES),
+    }
+    observed = object_digests(await conn.fetch(OBJECTS_SQL), manifest)
+    errors = sorted(
+        k for k in required if k not in observed or observed[k] != manifest[k]
+    )
     return {
         "verified": True,
         "namespace": FACTORY_SCHEMA_NAMESPACE,
         "table_count": len(schema),
         "missing_tables": missing,
-        "complete": not missing,
+        "complete": not missing and not errors,
+        "receipt_errors": errors,
         "fingerprint": fingerprint_schema(schema),
     }
 

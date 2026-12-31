@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+
 from akshare_mcp.services.market_event_sources import (
     bridge_normalized_events_to_strategy_factory,
     event_source_status,
@@ -23,6 +25,11 @@ class _BridgeDb:
             if status is None or str(item.get("status") or "") == status
         ]
         return rows[:limit]
+
+    async def get_market_event_evidence(self, event_id):
+        event = next(row for row in self.events if row["event_id"] == event_id)
+        return {"documents": {uid: {"stock_code": "000001", "provider": uid.split(":")[0]}
+                              for uid in event["source_doc_uids"]}}
 
     async def save_factory_event_cluster(self, item: dict):
         self.clusters.append(dict(item))
@@ -140,6 +147,125 @@ def test_fetch_sse_official_announcements_maps_tier_a_documents(monkeypatch):
     assert rows[0]["source_tier"] == "tier_a"
     assert rows[0]["stock_code"] == "600519"
     assert rows[0]["url"].startswith("https://static.sse.com.cn/")
+
+
+def test_official_fetch_captures_raw_request_and_response_provenance(monkeypatch):
+    body = '{"pageHelp":{"data":[],"total":0}}'
+
+    class FakeResponse:
+        text = body
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "pageHelp": {
+                    "data": [
+                        {
+                            "SECURITY_CODE": "600519",
+                            "SECURITY_NAME": "贵州茅台",
+                            "SSEDATE": "2026-06-08",
+                            "TITLE": "贵州茅台临时公告",
+                            "URL": "/disclosure/notice.pdf",
+                        }
+                    ],
+                    "total": 1,
+                }
+            }
+
+    calls = []
+
+    def fake_get(_url, params=None, headers=None, timeout=None):
+        calls.append(dict(params or {}))
+        return FakeResponse()
+
+    monkeypatch.setattr("akshare_mcp.services.market_event_sources.requests.get", fake_get)
+    from datetime import datetime, timezone
+    monkeypatch.setattr(
+        "akshare_mcp.services.market_event_sources._utc_now",
+        lambda: datetime(2026, 6, 9, 12, 30, tzinfo=timezone.utc),
+    )
+    rows = fetch_sse_official_announcements("2026-06-01", "2026-06-08", stock_codes=["600519"])
+    provenance = rows[0]["source_provenance"]
+
+    assert provenance["request_parameters"] == calls[0]
+    assert provenance["raw_response_sha256"] == hashlib.sha256(body.encode()).hexdigest()
+    assert provenance["publisher_identity"] == "sse"
+    assert provenance["first_retrieved_at"] == "2026-06-09T12:30:00+00:00"
+    assert provenance["verified_at"] is None
+    assert provenance["source_document_url"] == rows[0]["url"]
+
+
+def test_normalized_event_separates_fact_research_and_trade_evidence():
+    event = normalize_market_text_events(
+        object(), "600519", "notice", [{
+            "title": "600519 signed a major supply contract",
+            "date": "2026-06-08",
+            "provider": "cninfo",
+            "source_tier": "tier_a",
+            "publisher": "CNINFO",
+            "verified_at": "2026-06-08T01:00:00+00:00",
+        }]
+    )[0]
+
+    assert event["source_tier"] == "tier_a"  # compatibility field
+    assert event["fact_source_tier"] == "tier_a"
+    assert event["research_evidence_status"] == "eligible_for_research"
+    assert event["trade_evidence_status"] == "not_assessed"
+    assert event["metadata"]["source_provenance"]["publisher_identity"] == "cninfo"
+    assert event["metadata"]["source_provenance"]["verified_at"] == "2026-06-08T01:00:00+00:00"
+
+
+def test_same_publisher_reposts_do_not_count_as_independent_sources():
+    import asyncio
+
+    db = _PersistBridgeDb([])
+    common = {
+        "title": "000001 signs major order contract",
+        "summary": "Company officially signed an order contract.",
+        "date": "2026-06-06",
+        "provider": "CNINFO",
+        "source_tier": "tier_a",
+    }
+    asyncio.run(persist_normalized_events(db, "000001", "notice", [
+        {**common, "doc_uid": "cninfo:release:1"},
+        {**common, "doc_uid": "cninfo:mirror:2"},
+    ]))
+
+    event = db.events[0]
+    summary = event["metadata"]["validation_summary"]
+    assert summary["cross_source_count"] == 1
+    assert summary["alpha_confirmation_status"] == "single_anchor_unconfirmed"
+    assert any(item["kind"] == "same_publisher_repost" for item in summary["source_relationships"])
+
+
+def test_correction_relation_is_preserved_without_rewriting_first_seen():
+    event = normalize_market_text_events(
+        object(), "000001", "notice", [{
+            "title": "000001 corrects prior contract disclosure",
+            "date": "2026-06-07",
+            "provider": "cninfo",
+            "source_tier": "tier_a",
+            "doc_uid": "cninfo:correction:2",
+            "source_provenance": {
+                "first_retrieved_at": "2026-06-08T02:00:00+00:00",
+                "verified_at": "2026-06-08T02:05:00+00:00",
+                "correction_of": "cninfo:original:1",
+            },
+        }]
+    )[0]
+
+    provenance = event["metadata"]["source_provenance"]
+    assert provenance["correction_of"] == "cninfo:original:1"
+    assert provenance["first_retrieved_at"] == "2026-06-08T02:00:00+00:00"
+    assert provenance["verified_at"] == "2026-06-08T02:05:00+00:00"
+    assert event["metadata"]["source_relationships"] == [{
+        "kind": "same_publisher_correction",
+        "publisher_identity": "cninfo",
+        "source_doc_uid": "cninfo:correction:2",
+        "related_doc_uid": "cninfo:original:1",
+    }]
 
 
 def test_fetch_official_documents_uses_sse_and_keeps_other_exchanges_degraded(monkeypatch):
@@ -369,6 +495,7 @@ def test_conflicted_verified_event_bridges_as_diagnostic_without_signals():
     assert event["direction"] == "neutral"
     assert validation["alpha_confirmation_status"] == "conflicted"
     assert validation["conflict_count"] == 1
+    assert any(item["kind"] == "independent_source_direction_conflict" for item in validation["source_relationships"])
 
     result = asyncio.run(bridge_normalized_events_to_strategy_factory(db))
 
@@ -487,3 +614,58 @@ def test_bridge_skips_news_only_or_low_tier_events():
     assert result["skipped"] == 1
     assert db.clusters == []
     assert db.signals == []
+
+
+def test_official_issuer_excludes_disclosure_categories_and_query_context():
+    for provider in ("cninfo", "sse"):
+        item = dict(provider=provider, source_tier="tier_a", doc_uid=f"{provider}:123",
+                    title="关于收到行政处罚事先告知书的公告", stock_code="300208",
+                    content="*ST中程 01010501||010112||010115||012317 600000 元", published_at="2025-04-30")
+        event, = normalize_market_text_events(None, "000001", "notice", [item])
+        assert event["entity_codes"] == ["300208"]
+        del item["stock_code"]
+        event, = normalize_market_text_events(None, "", "notice", [item])
+        assert event["entity_codes"] == []
+        assert event["status"] == "rejected"
+
+
+def test_legacy_issuer_and_requested_scope_must_both_match():
+    import asyncio
+
+    class LegacyDB(_BridgeDb):
+        async def get_market_event_evidence(self, event_id):
+            return {"documents": {"cninfo:123": {"stock_code": "300208", "provider": "cninfo"}}}
+
+    async def run():
+        db = LegacyDB([dict(event_id="legacy", status="verified", source_tier="tier_a",
+                            source_doc_uids=["cninfo:123"], entity_codes=["300208", "010112"],
+                            source_types=["cninfo"], provider_chain=["cninfo"], reliability_score=0.92)])
+        for scope in ([], ["010112"], ["600000"]):
+            blocked = await bridge_normalized_events_to_strategy_factory(db, stock_codes=scope)
+            assert blocked["skipped"] == 1 and not db.signals and not db.clusters
+        result = await bridge_normalized_events_to_strategy_factory(db, stock_codes=["300208", "010112"])
+        assert result["scope_exclusions"][0]["excluded_symbols"] == ["010112"]
+        assert [signal["symbol"] for signal in db.signals] == ["300208"]
+        assert db.signals[0]["evidence"]["handoff_receipt"]["accepted_symbols"] == ["300208"]
+
+    asyncio.run(run())
+
+
+def test_official_bridge_requires_readable_matching_documents():
+    import asyncio
+
+    async def run():
+        db = _BridgeDb([dict(event_id="old", status="verified", source_tier="tier_a",
+                             source_doc_uids=["cninfo:1"], provider_chain=["cninfo"],
+                             entity_codes=["300208"], reliability_score=0.92)])
+        for document in (None, {}, {"provider": "sse", "stock_code": "300208"},
+                         {"provider": "cninfo", "stock_code": "invalid"}):
+            async def read(event_id, row=document):
+                return {"documents": {"cninfo:1": row}}
+
+            db.get_market_event_evidence = read if document is not None else None
+            result = await bridge_normalized_events_to_strategy_factory(db)
+            assert result["scope_exclusions"][0]["reason"] == "issuer_evidence_unavailable"
+            assert result["skipped"] == 1 and not db.clusters and not db.signals
+
+    asyncio.run(run())

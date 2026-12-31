@@ -86,7 +86,7 @@ class MarketDataRepository(Protocol):
 
 # Listing dispatches belongs to the public API, but third-party scheduler
 # hosts have never needed it for the runtime readiness check.
-OPTIONAL_FACTORY_METHODS = ("list_strategy_factory_dispatches",)
+OPTIONAL_FACTORY_METHODS = ("list_strategy_factory_dispatches", "deliver_factory_evidence")
 
 
 @runtime_checkable

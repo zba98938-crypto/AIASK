@@ -8,6 +8,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
+from strategy_factory.contracts.release_pause import require_open
+
 _FACTORIES = frozenset(
     {"strategy_factory", "factor_mining", "incubation", "market_event_ingest"}
 )
@@ -130,7 +132,7 @@ class _FactoryControlMixin:
             raise ValueError("idempotency_key is required")
         run_id = str(data.get("run_id") or f"factory_run_{uuid.uuid4().hex}").strip()
         requested_at = str(data.get("requested_at") or _now_iso())
-        async with self.acquire() as conn:
+        async with self.acquire() as conn, conn.transaction():
             row = await conn.fetchrow(
                 """
                 INSERT INTO factory_run_ledger
@@ -150,6 +152,9 @@ class _FactoryControlMixin:
                 requested_at,
                 _json_text(data.get("params") or {}, {}),
             )
+            # Take the SQLite write lock before reading the pause marker. A
+            # paused release rolls back the insertion in the same transaction.
+            await require_open(conn)
         decoded = self._decode_factory_control_run(dict(row or {}))
         if decoded is None:
             raise RuntimeError("factory run request was not persisted")
@@ -198,6 +203,8 @@ class _FactoryControlMixin:
         target_status: str,
         *,
         expected_status: str | None = None,
+        expected_owner_id: str | None = None,
+        expected_attempt_count: int | None = None,
         **updates: Any,
     ) -> Optional[dict[str, Any]]:
         current = await self.get_factory_run(run_id)
@@ -205,8 +212,14 @@ class _FactoryControlMixin:
             return None
         source = _normalize_state(current.get("status"))
         target = _normalize_state(target_status)
+        if expected_owner_id is not None and (
+            current.get("owner_id") != expected_owner_id or source != "running"
+        ):
+            return None
+        if expected_attempt_count is not None and current.get("attempt_count") != expected_attempt_count:
+            return None
         if expected_status is not None and source != _normalize_state(expected_status):
-            return current
+            return None if expected_owner_id is not None else current
         if source != target and target not in _TRANSITIONS[source]:
             raise ValueError(f"invalid factory run transition: {source} -> {target}")
         started_at = updates.get("started_at") or current.get("started_at")
@@ -215,7 +228,9 @@ class _FactoryControlMixin:
             started_at = _now_iso()
         if target in _TERMINAL_STATES and not finished_at:
             finished_at = _now_iso()
-        async with self.acquire() as conn:
+        async with self.acquire() as conn, conn.transaction():
+            if target == "running" and source != target:
+                await require_open(conn)
             row = await conn.fetchrow(
                 """
                 UPDATE factory_run_ledger SET
@@ -240,6 +255,13 @@ class _FactoryControlMixin:
                     stderr_tail = $20,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE run_id = $1 AND status = $21
+                  AND ($24 IS NULL OR attempt_count = $24)
+                  AND ($22 IS NULL OR (owner_id = $22 AND EXISTS (
+                    SELECT 1 FROM factory_run_locks AS lease
+                    WHERE lease.factory_name = factory_run_ledger.factory_name
+                      AND lease.run_id = $1 AND lease.owner_id = $22
+                      AND lease.expires_at_epoch > $23
+                  )))
                 RETURNING *
                 """,
                 str(run_id),
@@ -263,9 +285,18 @@ class _FactoryControlMixin:
                 updates.get("failure_kind", current.get("failure_kind")),
                 _clip_text(updates.get("stderr_tail", current.get("stderr_tail")), _STDERR_TAIL_LIMIT),
                 source,
+                expected_owner_id,
+                time.time(),
+                expected_attempt_count,
             )
+            if row is not None and expected_owner_id is not None and target in _TERMINAL_STATES:
+                await conn.execute(
+                    "DELETE FROM factory_run_locks WHERE run_id = $1 AND owner_id = $2",
+                    str(run_id),
+                    expected_owner_id,
+                )
         if row is None:
-            return await self.get_factory_run(run_id)
+            return None if expected_owner_id is not None else await self.get_factory_run(run_id)
         return self._decode_factory_control_run(dict(row))
 
     async def claim_factory_run(
@@ -276,50 +307,53 @@ class _FactoryControlMixin:
         lease_seconds: int = 900,
         pid: int | None = None,
     ) -> Optional[dict[str, Any]]:
-        current = await self.get_factory_run(run_id)
-        if current is None or current.get("status") != "queued":
-            return None
-        now = _now_iso()
-        expires_at = time.time() + max(30, int(lease_seconds or 900))
-        async with self.acquire() as conn:
+        async with self.acquire() as conn, conn.transaction():
+            now = _now_iso()
+            epoch = time.time()
             lock = await conn.fetchrow(
                 """
                 INSERT INTO factory_run_locks
                     (factory_name, run_id, owner_id, acquired_at, heartbeat_at, expires_at_epoch)
-                VALUES ($1, $2, $3, $4, $4, $5)
+                SELECT factory_name, run_id, $2, $3, $3, $4
+                FROM factory_run_ledger WHERE run_id = $1 AND status = 'queued'
                 ON CONFLICT(factory_name) DO UPDATE SET
                     run_id = EXCLUDED.run_id,
                     owner_id = EXCLUDED.owner_id,
                     acquired_at = EXCLUDED.acquired_at,
                     heartbeat_at = EXCLUDED.heartbeat_at,
                     expires_at_epoch = EXCLUDED.expires_at_epoch
-                WHERE factory_run_locks.expires_at_epoch <= $6
+                WHERE factory_run_locks.expires_at_epoch <= $5
                 RETURNING *
                 """,
-                current["factory"],
                 str(run_id),
                 str(owner_id),
                 now,
-                expires_at,
-                time.time(),
+                epoch + max(30, int(lease_seconds or 900)),
+                epoch,
             )
-        if lock is None or str(lock.get("run_id")) != str(run_id):
-            return None
-        claimed = await self.transition_factory_run(
-            run_id,
-            "running",
-            expected_status="queued",
-            owner_id=owner_id,
-            heartbeat_at=now,
-            attempt_count=int(current.get("attempt_count") or 0) + 1,
-            pid=pid,
-            phase="claimed",
-            worker_started_at=now,
-        )
-        if claimed is None or claimed.get("status") != "running":
-            await self.release_factory_lock(run_id, owner_id=owner_id)
-            return None
-        return claimed
+            # Reading the pause marker first would establish a WAL snapshot
+            # that a competing claim could invalidate before this write.
+            await require_open(conn)
+            if lock is None:
+                return None
+            claimed = await conn.fetchrow(
+                """
+                UPDATE factory_run_ledger SET
+                    status = 'running', owner_id = $2, phase = 'claimed',
+                    started_at = COALESCE(started_at, $3), heartbeat_at = $3,
+                    worker_started_at = $3, attempt_count = attempt_count + 1,
+                    pid = $4, updated_at = CURRENT_TIMESTAMP
+                WHERE run_id = $1 AND status = 'queued'
+                RETURNING *
+                """,
+                str(run_id),
+                str(owner_id),
+                now,
+                pid,
+            )
+            if claimed is None:
+                raise RuntimeError("factory lease claim did not update its ledger row")
+        return self._decode_factory_control_run(dict(claimed))
 
     async def record_factory_worker_launch(
         self,
@@ -328,30 +362,29 @@ class _FactoryControlMixin:
         worker_started_at: str,
         worker_command: str,
         pid: int | None = None,
+        expected_attempt_count: int | None = None,
     ) -> Optional[dict[str, Any]]:
-        """Attach launch diagnostics without touching the run state machine.
-
-        The dispatcher records how it started the worker, but the worker races
-        ahead on its own: a fast run can already be terminal by the time the
-        dispatcher gets here. Going through transition_factory_run would then
-        attempt an illegal ``partial -> queued`` move, so write the diagnostic
-        columns directly and leave ``status`` alone.
-        """
+        """Attach launch diagnostics only to the process that was launched."""
         async with self.acquire() as conn:
             row = await conn.fetchrow(
                 """
                 UPDATE factory_run_ledger SET
-                    worker_started_at = $2,
+                    worker_started_at = CASE WHEN $5 IS NOT NULL AND attempt_count = $5 + 1
+                        THEN COALESCE(worker_started_at, $2) ELSE $2 END,
                     worker_command = $3,
                     pid = COALESCE($4, pid),
                     updated_at = CURRENT_TIMESTAMP
                 WHERE run_id = $1
+                  AND ($5 IS NULL OR (attempt_count = $5 AND status = 'queued'
+                      AND (pid IS NULL OR pid = $4))
+                    OR (attempt_count = $5 + 1 AND pid = $4))
                 RETURNING *
                 """,
                 str(run_id),
                 str(worker_started_at),
                 str(worker_command),
                 int(pid) if pid is not None else None,
+                expected_attempt_count,
             )
         return self._decode_factory_control_run(dict(row)) if row else None
 
@@ -363,28 +396,38 @@ class _FactoryControlMixin:
         lease_seconds: int = 900,
         phase: str | None = None,
     ) -> bool:
-        now = _now_iso()
-        async with self.acquire() as conn:
+        async with self.acquire() as conn, conn.transaction():
+            now = _now_iso()
+            epoch = time.time()
             row = await conn.fetchrow(
                 """
-                UPDATE factory_run_locks SET heartbeat_at = $3, expires_at_epoch = $4
-                WHERE run_id = $1 AND owner_id = $2
+                UPDATE factory_run_ledger SET heartbeat_at = $3,
+                    phase = COALESCE($4, phase), updated_at = CURRENT_TIMESTAMP
+                WHERE run_id = $1 AND owner_id = $2 AND status = 'running'
+                  AND EXISTS (
+                    SELECT 1 FROM factory_run_locks AS lease
+                    WHERE lease.factory_name = factory_run_ledger.factory_name
+                      AND lease.run_id = $1 AND lease.owner_id = $2
+                      AND lease.expires_at_epoch > $5
+                  )
                 RETURNING run_id
                 """,
                 str(run_id),
                 str(owner_id),
                 now,
-                time.time() + max(30, int(lease_seconds or 900)),
+                phase,
+                epoch,
             )
-        if row is None:
-            return False
-        await self.transition_factory_run(
-            run_id,
-            "running",
-            expected_status="running",
-            heartbeat_at=now,
-            phase=phase,
-        )
+            if row is None:
+                return False
+            await conn.execute(
+                """UPDATE factory_run_locks SET heartbeat_at = $3, expires_at_epoch = $4
+                WHERE run_id = $1 AND owner_id = $2""",
+                str(run_id),
+                str(owner_id),
+                now,
+                epoch + max(30, int(lease_seconds or 900)),
+            )
         return True
 
     async def release_factory_lock(self, run_id: str, *, owner_id: str) -> bool:
@@ -402,10 +445,11 @@ class _FactoryControlMixin:
 
     async def recover_stale_factory_runs(self, *, stale_after_seconds: int = 900) -> list[dict[str, Any]]:
         cutoff = (datetime.now(timezone.utc) - timedelta(seconds=max(30, int(stale_after_seconds)))).isoformat()
-        async with self.acquire() as conn:
+        async with self.acquire() as conn, conn.transaction():
+            epoch = time.time()
             await conn.execute(
                 "DELETE FROM factory_run_locks WHERE expires_at_epoch <= $1",
-                time.time(),
+                epoch,
             )
             rows = await conn.fetch(
                 """
@@ -413,6 +457,12 @@ class _FactoryControlMixin:
                     status = 'queued', owner_id = NULL, pid = NULL,
                     phase = 'recovered_after_stale_worker', updated_at = CURRENT_TIMESTAMP
                 WHERE status = 'running' AND COALESCE(heartbeat_at, started_at, requested_at) < $1
+                  AND NOT EXISTS (
+                    SELECT 1 FROM factory_run_locks AS lease
+                    WHERE lease.factory_name = factory_run_ledger.factory_name
+                      AND lease.run_id = factory_run_ledger.run_id
+                      AND lease.owner_id = factory_run_ledger.owner_id
+                  )
                 RETURNING *
                 """,
                 cutoff,

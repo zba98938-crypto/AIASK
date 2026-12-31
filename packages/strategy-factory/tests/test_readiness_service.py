@@ -3,6 +3,7 @@ from __future__ import annotations
 
 def _healthy_snapshot() -> dict:
     return {
+        "date": "2026-06-08", "as_of": "2026-06-08",
         "degraded": False,
         "completeness": {"completion_ratio": 1.0},
         "sources": {"event_driven": {"status": "success"}},

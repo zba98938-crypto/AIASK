@@ -538,7 +538,7 @@ class ReadinessService:
         event_source = dict(sources.get("event_driven") or {})
         event_state = dict(snapshot.get("event_driven") or {})
         completion = dict(snapshot.get("completeness") or {})
-        completion_ratio = self._safe_float(completion.get("completion_ratio"), default=1.0)
+        completion_ratio = self._safe_float(completion.get("completion_ratio"), default=0.0)
         market_temperature_context = resolve_market_temperature_context(snapshot)
         hard_block = is_factory_readiness_hard_block_enabled()
         governed_supply_viable = bool(
@@ -573,6 +573,19 @@ class ReadinessService:
         critical_blockers: list[str] = []
         score = 1.0
 
+        from ..certificate_checks import day
+        import math
+        actual = day(snapshot.get("prediction_as_of") or snapshot.get("date"))
+        expected = day(snapshot.get("expected_target_date") or snapshot.get("as_of") or snapshot.get("date"))
+        if not actual or not expected:
+            critical_blockers.append("snapshot_date_missing_or_invalid")
+        elif actual != expected:
+            critical_blockers.append("snapshot_date_mismatch")
+        if not sources:
+            critical_blockers.append("snapshot_sources_missing")
+        if not math.isfinite(completion_ratio) or not 0 < completion_ratio <= 1:
+            critical_blockers.append("snapshot_coverage_unverified")
+        blockers.extend(critical_blockers)
         if bool(snapshot.get("degraded")):
             warnings.append("snapshot_degraded")
             score -= 0.12
@@ -831,6 +844,8 @@ class ReadinessService:
             "min_completion_ratio": FACTORY_READINESS_MIN_COMPLETION_RATIO,
             "readiness_score": score,
             "can_proceed": can_proceed,
+            "expected_target_date": expected,
+            "snapshot_session": actual,
             "warnings": warnings,
             "warning_count": len(warnings),
             "blockers": blockers,

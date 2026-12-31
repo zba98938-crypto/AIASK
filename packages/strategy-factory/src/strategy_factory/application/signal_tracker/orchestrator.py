@@ -290,13 +290,20 @@ class SignalTrackerOrchestrator:
                 result.signals_generated += int(signal_result.get("signals_generated") or 0)
 
                 # Create signal event snapshot
-                if signal_result.get("signals_generated"):
+                if signal_result.get("errors") or signal_result.get("status") in {"blocked", "failed", "partial"}:
+                    reason = signal_result.get("reason") or signal_result.get("errors")
+                    result.errors.append(f"Phase B: strategy {strategy_id}: {reason}")
+                    result.phase_errors.append(f"phase_b_signal_generation: {strategy_id}: {reason}")
+                if signal_result.get("signals_generated") or signal_result.get("snapshots"):
                     snapshot_result = await asyncio.wait_for(
                         self._provider.create_signal_event_snapshot(
                             db, strategy, signal_result, as_of=today
                         ),
                         timeout=self._provider.phase_timeout_seconds("signal_snapshot"),
                     )
+                    if snapshot_result.get("errors") or not snapshot_result.get("snapshot_created"):
+                        result.errors.append(f"Phase B: snapshot unconfirmed for {strategy_id}")
+                        result.phase_errors.append(f"phase_b_signal_snapshot: {strategy_id}")
                     if snapshot_result.get("snapshot_created"):
                         result.signal_event_snapshots += 1
 

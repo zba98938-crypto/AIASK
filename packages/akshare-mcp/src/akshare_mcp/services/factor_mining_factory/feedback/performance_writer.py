@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import logging
+import math
+from uuid import uuid4
 from datetime import datetime, timezone
 from typing import Any
 
@@ -25,36 +27,40 @@ class FactorPerformanceFeedbackWriter:
         factor_id: str,
         strategy_id: str,
         realized_ic: float,
-        realized_turnover: float = 0.0,
-        realized_cost: float = 0.0,
+        realized_turnover: float | None = None,
+        realized_cost: float | None = None,
         period: str = "",
     ) -> dict[str, Any]:
         """报告因子在实际策略中的表现。"""
         if not hasattr(db, "save_strategy_domain_event"):
             return {"written": False, "reason": "db_not_supported"}
 
+        metrics = dict(realized_ic=realized_ic, realized_turnover=realized_turnover,
+                       realized_cost=realized_cost, period=period)
+        if realized_ic is None or not factor_id or not strategy_id:
+            return {'written': False, 'reason': 'missing_feedback_input'}
+        for value in (realized_ic, realized_turnover, realized_cost):
+            if value is not None and (type(value) not in (float, int) or not math.isfinite(value)):
+                return {'written': False, 'reason': 'invalid_metric'}
+        keys = dict(strategy_id=strategy_id, aggregate_type='factor_mining_factory', aggregate_id=factor_id,
+                    event_type='factor.performance_reported', source='factor_mining_factory', correlation_id=uuid4().hex)
+        payload = dict(metrics, factor_id=factor_id, strategy_id=strategy_id,
+                       reported_at=datetime.now(timezone.utc).isoformat())
         try:
-            await db.save_strategy_domain_event({
-                "strategy_id": strategy_id,
-                "aggregate_type": "factor_mining_factory",
-                "aggregate_id": factor_id,
-                "event_type": "factor.performance_reported",
-                "source": "factor_mining_factory",
-                "severity": "info",
-                "payload": {
-                    "factor_id": factor_id,
-                    "strategy_id": strategy_id,
-                    "realized_ic": realized_ic,
-                    "realized_turnover": realized_turnover,
-                    "realized_cost": realized_cost,
-                    "period": period,
-                    "reported_at": datetime.now(timezone.utc).isoformat(),
-                },
-            })
-            return {"written": True, "factor_id": factor_id}
+            saved = await db.save_strategy_domain_event(dict(keys, severity='info', payload=payload))
         except Exception as exc:
-            logger.debug("FactorPerformanceFeedbackWriter: write failed: %s", exc)
-            return {"written": False, "error": str(exc)}
+            return {'written': False, 'reason': 'write_failed', 'error': str(exc)}
+        if not isinstance(saved, dict) or saved.get('written') is False or not saved:
+            return {'written': False, 'reason': 'write_unconfirmed'}
+        receipt = dict(written=True, read_back=False, factor_id=factor_id, strategy_id=strategy_id,
+                       correlation_id=keys['correlation_id'])
+        try:
+            rows = await db.list_strategy_domain_events(**keys, limit=2)
+            if len(rows) != 1 or any(rows[0].get(k) != v for k, v in keys.items()) or rows[0].get('payload') != payload:
+                return dict(receipt, reason='readback_mismatch')
+        except Exception as exc:
+            return dict(receipt, reason='readback_failed', error=str(exc))
+        return dict(receipt, read_back=True, metrics=metrics)
 
     async def write_decay_alert(
         self,

@@ -368,20 +368,20 @@ class FactorPoolGateway:
         factor_id: str,
         strategy_id: str,
         metrics: dict[str, Any],
-    ) -> None:
+    ) -> dict[str, Any]:
         """报告因子在策略中的实际表现（反馈通道）。"""
         from .feedback.performance_writer import FactorPerformanceFeedbackWriter
         from ...storage import get_db
 
         db = self._db_provider() if self._db_provider is not None else get_db()
         writer = FactorPerformanceFeedbackWriter()
-        await writer.write_factor_performance(
+        return await writer.write_factor_performance(
             db,
             factor_id=factor_id,
             strategy_id=strategy_id,
-            realized_ic=metrics.get("realized_ic", 0.0),
-            realized_turnover=metrics.get("realized_turnover", 0.0),
-            realized_cost=metrics.get("realized_cost", 0.0),
+            realized_ic=metrics.get("realized_ic"),
+            realized_turnover=metrics.get("realized_turnover"),
+            realized_cost=metrics.get("realized_cost"),
             period=metrics.get("period", ""),
         )
 

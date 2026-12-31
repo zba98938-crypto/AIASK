@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from aiask_quant_core.factor_expression import dump_factor_expression
 from .factor_llm_provider import validate_factor_generation_payload
 
 SUPPORTED_FACTOR_FIELDS = {
@@ -30,6 +31,7 @@ SUPPORTED_FACTOR_FIELDS = {
 SUPPORTED_FACTOR_FUNCTIONS = {
     "abs",
     "clip",
+    "cs_rank",
     "delta",
     "delay",
     "log1p",
@@ -106,17 +108,40 @@ def build_factor_feature_frame(frame: pd.DataFrame) -> pd.DataFrame:
         base[field] = series.astype(float)
 
     close = base["close"].replace(0.0, np.nan)
-    returns_1d = close.pct_change()
+    grouped = isinstance(base.index, pd.MultiIndex) and base.index.nlevels == 2
+    if grouped:
+        # A panel is ordered by (session, symbol). All temporal features must
+        # stay inside each symbol instead of leaking the prior row's other
+        # security into its return or rolling window.
+        by_symbol = base.groupby(level=1, sort=False)
+        returns_1d = by_symbol["close"].pct_change()
+        return_5d = by_symbol["close"].pct_change(5)
+        return_20d = by_symbol["close"].pct_change(20)
+        momentum_60d = by_symbol["close"].pct_change(60)
+        vol5 = by_symbol["volume"].transform(
+            lambda values: values.replace(0.0, np.nan).rolling(5, min_periods=5).mean()
+        )
+        vol20 = by_symbol["volume"].transform(
+            lambda values: values.replace(0.0, np.nan).rolling(20, min_periods=20).mean()
+        )
+        volatility_20d = returns_1d.groupby(level=1, sort=False).transform(
+            lambda values: values.rolling(20, min_periods=20).std() * np.sqrt(252)
+        )
+    else:
+        returns_1d = close.pct_change()
+        return_5d = close.pct_change(5)
+        return_20d = close.pct_change(20)
+        momentum_60d = close.pct_change(60)
+        vol = base["volume"].replace(0.0, np.nan)
+        vol5 = vol.rolling(5, min_periods=5).mean()
+        vol20 = vol.rolling(20, min_periods=20).mean()
+        volatility_20d = returns_1d.rolling(20, min_periods=20).std() * np.sqrt(252)
     base["returns_1d"] = returns_1d
-    base["return_5d"] = close.pct_change(5)
-    base["return_20d"] = close.pct_change(20)
+    base["return_5d"] = return_5d
+    base["return_20d"] = return_20d
     base["momentum_20d"] = base["return_20d"]
-    base["momentum_60d"] = close.pct_change(60)
-    base["volatility_20d"] = returns_1d.rolling(20, min_periods=20).std() * np.sqrt(252)
-
-    vol = base["volume"].replace(0.0, np.nan)
-    vol5 = vol.rolling(5, min_periods=5).mean()
-    vol20 = vol.rolling(20, min_periods=20).mean()
+    base["momentum_60d"] = momentum_60d
+    base["volatility_20d"] = volatility_20d
     base["volume_ratio_5_20"] = vol5 / vol20
     return base
 
@@ -156,8 +181,25 @@ def _fn_ts_std(series: Any, window: Any = 20) -> pd.Series:
 
 
 def _fn_rank(series: Any) -> pd.Series:
+    """Expanding point-in-time rank, stable under future appends."""
     s = pd.Series(series).astype(float)
-    return s.rank(pct=True)
+    seen: list[float] = []
+    ranks = np.full(len(s), np.nan)
+    from bisect import bisect_left, bisect_right
+    for index, value in enumerate(s):
+        if np.isfinite(value):
+            left, right = bisect_left(seen, value), bisect_right(seen, value)
+            seen.insert(right, value)
+            ranks[index] = (1 + (left + right) / 2) / len(seen)
+    return pd.Series(ranks, index=s.index)
+
+
+def _fn_cs_rank(series: Any) -> pd.Series:
+    """Rank securities within each session in an explicit date/security panel."""
+    s = pd.Series(series).astype(float)
+    if not isinstance(s.index, pd.MultiIndex) or s.index.nlevels != 2:
+        raise ValueError("cs_rank requires a date/security MultiIndex")
+    return s.groupby(level=0, sort=False).rank(pct=True)
 
 
 def _rolling_rank(values: pd.Series) -> float:
@@ -196,6 +238,7 @@ def _fn_max(left: Any, right: Any) -> Any:
 _SAFE_FUNCTION_ENV = {
     "abs": _fn_abs,
     "clip": _fn_clip,
+    "cs_rank": _fn_cs_rank,
     "delta": _fn_delta,
     "delay": _fn_delay,
     "log1p": _fn_log1p,
@@ -287,16 +330,43 @@ def _validate_node(
             raise ValueError("only numeric constants are allowed")
 
 
+def _validate_window_arguments(tree: ast.Expression) -> None:
+    window_functions = {"delay", "delta", "ts_mean", "ts_rank", "ts_std", "zscore"}
+    for call in (node for node in ast.walk(tree) if isinstance(node, ast.Call)):
+        name = call.func.id if isinstance(call.func, ast.Name) else None
+        if name not in window_functions:
+            continue
+        if call.keywords or len(call.args) > 2:
+            raise ValueError("factor_window_arguments_invalid")
+        if len(call.args) == 2:
+            window = call.args[1]
+            if (not isinstance(window, ast.Constant) or type(window.value) is not int
+                    or not 1 <= window.value <= 252):
+                raise ValueError("factor_window_must_be_integer_1_to_252")
+
+
 def compile_factor_candidate(candidate: dict[str, Any]) -> dict[str, Any]:
     """编译并校验候选因子。"""
 
-    normalized = validate_factor_generation_payload({"candidates": [candidate]})
+    expression = str((candidate or {}).get("expression_dsl") or "").strip()
+    try:
+        tree = ast.parse(expression, mode="eval")
+    except SyntaxError:
+        tree = None
+    if tree is not None:
+        _validate_window_arguments(tree)
+    normalized = validate_factor_generation_payload({"candidates": [{
+        "name": str((candidate or {}).get("name") or "compiled_factor"),
+        "hypothesis": str((candidate or {}).get("hypothesis") or "validated factor expression"),
+        **dict(candidate or {}),
+    }]})
     candidate_payload = dict((normalized.get("candidates") or [])[0] or {})
     expression = str(candidate_payload.get("expression_dsl") or "").strip()
     if not expression:
         raise ValueError("expression_dsl is required")
 
     tree = ast.parse(expression, mode="eval")
+    _validate_window_arguments(tree)
     stats = _CompilerStats()
     fields: set[str] = set()
     calls: set[str] = set()
@@ -333,7 +403,7 @@ def compile_factor_candidate(candidate: dict[str, Any]) -> dict[str, Any]:
     return {
         "candidate": candidate_payload,
         "compiled_code": code,
-        "expression_ast": ast.dump(tree, include_attributes=False),
+        "expression_ast": dump_factor_expression(tree),
         "referenced_fields": sorted(fields),
         "function_calls": sorted(calls),
         "unsupported_fields": sorted(unsupported_fields),

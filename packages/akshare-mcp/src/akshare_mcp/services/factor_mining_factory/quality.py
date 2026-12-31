@@ -188,8 +188,9 @@ def evaluate_validation_evidence(
     rank_ic_ir = abs(raw_rank_ic_ir)
     positive_ratio = safe_float(metrics.get("positive_ratio", summary.get("positive_ratio")))
     # If the factor is inverse (negative mean IC), evaluate hit-rate on the flipped side.
-    if rank_ic_mean < 0.0 and positive_ratio > 0.0:
-        positive_ratio = max(positive_ratio, 1.0 - positive_ratio)
+    if rank_ic_mean < 0.0:
+        # Zero IC days belong to neither side. Never infer negative hits from 1-p.
+        positive_ratio = safe_float(metrics.get("negative_ratio", summary.get("negative_ratio")))
     # 晋升证据用 DB 累计 IC 历史行数(ic_history_rows_total),回退到本轮新增(ic_history_rows)。
     # 累计口径避免"单轮验证窗口产不出 min_ic_history_rows 行 → 永远进不了 active"的死锁。
     ic_history_rows = max(
@@ -224,6 +225,7 @@ def evaluate_validation_evidence(
         "ic_history_rows": ic_history_rows,
         "lookahead_risk": lookahead_risk,
         "direction_normalized": True,
+        "factor_direction": -1 if rank_ic_mean < 0 else 1 if rank_ic_mean > 0 else None,
     }
     if metrics.get("available", summary.get("available")) is False:
         reason = str(metrics.get("reason") or summary.get("reason") or "no_measurable_rank_ic")

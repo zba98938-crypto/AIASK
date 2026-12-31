@@ -122,6 +122,13 @@ class StrategyFactoryRepositoryAdapter:
     async def save_factory_task_evidence(self, payload: Mapping[str, Any]):
         return await self._call("save_factory_task_evidence", payload)
 
+    @property
+    def deliver_factory_evidence(self):
+        method = getattr(self._db, "deliver_factory_evidence", None)
+        if callable(method):
+            return method
+        return getattr(getattr(self._db, "factory", None), "deliver_factory_evidence", None)
+
     async def save_strategy_candidate_evidence(self, payload: Mapping[str, Any]):
         return await self._call("save_strategy_candidate_evidence", payload)
 

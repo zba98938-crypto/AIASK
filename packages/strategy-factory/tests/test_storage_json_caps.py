@@ -752,3 +752,13 @@ def test_compact_strategy_factory_json_script_replace_creates_gzip_backup(tmp_pa
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     finally:
         conn.close()
+
+
+def test_execution_contract_over_budget_fails_instead_of_becoming_a_summary():
+    import pytest
+    from aiask_quant_core.storage.sqlite.strategy_factory_json_budget import bounded_json_text
+
+    payload=_heavy_strategy_params()
+    payload["dsl"]["entry"]={"all":[{"field":"close","id":"number-"+str(i)} for i in range(300)]}
+    with pytest.raises(ValueError,match="execution_contract_over_budget"):
+        bounded_json_text("strategies.params",payload,max_bytes=4096)

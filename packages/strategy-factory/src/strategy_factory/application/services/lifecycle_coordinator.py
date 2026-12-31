@@ -673,10 +673,15 @@ class StrategyLifecycleCoordinator:
                     incubation_gateway.ensure_account(
                         db,
                         enriched_data,
-                        source_run_id=trace_context.get("snapshot_date"),
+                        source_run_id=trace_context.get("factory_run_id") or trace_context.get("snapshot_date"),
                     ),
                 )
                 any_step_failed = any_step_failed or step.status != "success"
+                if step.status == "success":
+                    from ..cycle.production import read_admission
+                    step.detail["admission_readback"] = await read_admission(
+                        db, request.strategy_id, trace_context.get("factory_run_id"), result.incubation_binding,
+                    )
                 result.steps.append(step)
                 step, result.incubation_pipeline = await self._step(
                     "run_incubation_pipeline",

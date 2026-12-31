@@ -182,3 +182,24 @@ class _EventsMixin:
             "by_status": {str(row.get("status") or ""): int(row.get("count") or 0) for row in by_status},
             "by_source_tier": {str(row.get("source_tier") or ""): int(row.get("count") or 0) for row in by_tier},
         }
+
+
+    async def get_market_event_evidence(self, event_id: str) -> dict[str, Any]:
+        """Read the normalized event and its source-document identities together."""
+        async with self.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT * FROM market_events_normalized WHERE event_id = $1", str(event_id)
+            )
+            if row is None:
+                return {"event": None, "documents": {}}
+            event = self._decode_market_event_normalized(dict(row))
+            documents = {}
+            for doc_uid in event.get("source_doc_uids") or []:
+                doc = await conn.fetchrow(
+                    """SELECT doc_uid, stock_code, source_tier, provider, checksum, published_at, crawl_status
+                       FROM market_documents WHERE doc_uid = $1""",
+                    doc_uid,
+                )
+                if doc is not None:
+                    documents[str(doc["doc_uid"])] = dict(doc)
+        return {"event": event, "documents": documents}

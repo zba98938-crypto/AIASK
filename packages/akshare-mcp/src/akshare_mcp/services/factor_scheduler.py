@@ -27,6 +27,7 @@ from typing import Any, List, Optional
 from uuid import uuid4
 
 from ..env_loader import load_mcp_env
+from .factors.batch import BatchFactorRequest, BatchICRun, compute_batch_factors
 from .factors.research import FactorResearch, ResearchResult
 
 logger = logging.getLogger(__name__)
@@ -625,15 +626,14 @@ class FactorScheduler:
                 logger.error("FactorScheduler loop error (#%d, backoff %.0fs): %s", self._consecutive_errors, backoff, e, exc_info=True)
                 await asyncio.sleep(backoff)
 
-    async def _compute_factor_batch(self, db, codes: list[str]) -> dict:
+    async def _compute_factor_batch(self, db, codes: list[str], ic_run: BatchICRun | None = None) -> dict:
         """Use the factor service directly; transport envelopes stay in tools."""
-        from .factors.batch import BatchFactorRequest, compute_batch_factors
-
         request = BatchFactorRequest(
             codes=tuple(codes), factors=tuple(self.factors),
+            compute_ic=ic_run is None,
             max_codes=max(self.batch_size, len(codes)),
         )
-        return (await compute_batch_factors(request, db=db)).data
+        return (await compute_batch_factors(request, db=db, ic_run=ic_run)).data
 
     async def run_once(self):
         """Execute a single batch factor computation run."""
@@ -648,7 +648,8 @@ class FactorScheduler:
         # 只要动态 universe >= 100 只可交易股票就替换，避免被 DEFAULT_UNIVERSE 长度卡住。
         db = get_db()
         dynamic_universe = [] if bool(getattr(self, "_skip_dynamic_universe", False)) else await self._load_dynamic_universe(db)
-        if dynamic_universe and len(dynamic_universe) >= 100:
+        used_dynamic_universe = len(dynamic_universe) >= 100
+        if used_dynamic_universe:
             previous = len(self.universe)
             self.universe = dynamic_universe
             logger.info(
@@ -656,7 +657,8 @@ class FactorScheduler:
                 len(self.universe), previous, len(DEFAULT_UNIVERSE),
             )
 
-        logger.info("FactorScheduler: starting batch compute for %d stocks", len(self.universe))
+        universe = list(dict.fromkeys(self.universe))
+        logger.info("FactorScheduler: starting batch compute for %d stocks", len(universe))
         start = datetime.now().astimezone()
         run_id = f"factor_scheduler_run_{int(start.timestamp())}_{uuid4().hex[:8]}"
         total_computed = 0
@@ -665,14 +667,15 @@ class FactorScheduler:
         llm_mining_result = None
         batch_failures: list[dict] = []
         processed_batches = 0
-        total_batches = max((len(self.universe) + max(self.batch_size, 1) - 1) // max(self.batch_size, 1), 0)
+        batch_size = max(self.batch_size, 1)
+        total_batches = (len(universe) + batch_size - 1) // batch_size
+        ic_run = await BatchICRun.for_scheduler(db, self.factors)
 
-        # Process in batches
-        for i in range(0, len(self.universe), self.batch_size):
-            batch = self.universe[i:i + self.batch_size]
+        for i in range(0, len(universe), batch_size):
+            batch = universe[i:i + batch_size]
             processed_batches += 1
             try:
-                result = await self._compute_factor_batch(db, batch)
+                result = await self._compute_factor_batch(db, batch, ic_run)
                 total_computed += result["computed_count"]
                 total_errors += result["error_count"]
             except Exception as e:
@@ -680,13 +683,31 @@ class FactorScheduler:
                 total_errors += len(batch)
                 batch_failures.append(
                     {
-                        "batch_index": len(batch_failures),
+                        "batch_index": i // batch_size,
                         "offset": i,
                         "size": len(batch),
                         "codes": list(batch),
                         "error": str(e),
                     }
                 )
+
+        try:
+            history_source = "scheduler"
+            if getattr(self, "_ic_universe_override", False):
+                history_source = "scheduler_override"
+            elif total_errors:
+                history_source = "scheduler_partial"
+            elif not used_dynamic_universe:
+                history_source = "scheduler_fallback"
+            historical_ic = await ic_run.finish(
+                db, persist=True, codes=universe, history_source=history_source,
+            )
+            historical_ic["status"] = "measured" if historical_ic["ic"] else "unmeasurable"
+        except Exception as exc:
+            logger.error("FactorScheduler cross-sectional IC failed: %s", type(exc).__name__)
+            historical_ic = {"status": "failed", "error_type": type(exc).__name__}
+            total_errors += 1
+        historical_ic["requested_code_count"] = len(universe)
 
         llm_enabled = os.getenv("FACTOR_LLM_ENABLED", "0").strip() in ("1", "true", "yes")
         scheduler_llm = os.getenv("FACTOR_SCHEDULER_LLM_MINING", "1").strip().lower() in ("1", "true", "yes", "on")
@@ -866,8 +887,9 @@ class FactorScheduler:
                     "completed_batch_count": max(processed_batches - len(batch_failures), 0),
                     "failed_batch_count": len(batch_failures),
                     "failed_batches": batch_failures[:12],
+                    "historical_ic": historical_ic,
                 },
-                retry_boundary="batch",
+                retry_boundary="full_cross_section" if historical_ic["status"] == "failed" else "batch",
             ),
             "llm_factor_mining": self._build_stage_result(
                 "llm_factor_mining",

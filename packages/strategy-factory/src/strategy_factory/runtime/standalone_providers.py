@@ -91,8 +91,8 @@ class StandaloneFactorMiningSupport:
     async def persist_admitted_factors(self, _db: Any, _admitted: Any) -> None:
         return None
 
-    async def persist_mining_run(self, _db: Any, _report: Any) -> None:
-        return None
+    async def persist_mining_run(self, _db: Any, _report: Any) -> dict[str, Any]:
+        return {"saved": False, "read_back": False, "reason": STANDALONE_MARKER}
 
     async def reappraise_quarantine_factors(self, _db: Any, *, limit: int = 200) -> dict[str, Any]:
         del limit

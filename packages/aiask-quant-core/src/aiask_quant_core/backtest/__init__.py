@@ -23,6 +23,7 @@ from .single_factor_strategy import (
     ValueFactorStrategy, QualityFactorStrategy, GrowthFactorStrategy,
 )
 from .multi_factor_strategy import MultiFactorStrategy
+from .mined_factor_strategy import MinedFactorTiming
 from .macro_timing_strategy import MacroTimingStrategy
 from .expanded_factory_strategies import (
     VolatilityBreakoutStrategy,
@@ -40,7 +41,7 @@ for _s in [MaCrossStrategy, MomentumStrategy, RsiStrategy, BuyAndHoldStrategy, D
 
 # 注册工厂策略
 for _s in [ValueFactorStrategy, QualityFactorStrategy, GrowthFactorStrategy,
-           MultiFactorStrategy, MacroTimingStrategy]:
+           MultiFactorStrategy, MinedFactorTiming, MacroTimingStrategy]:
     StrategyRegistry.register(_s)
 
 # PR-B1: 注册真实基本面多因子策略

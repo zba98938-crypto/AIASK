@@ -7,6 +7,8 @@ toggle：STRATEGY_FACTORY_BATCH_IC_NEUTRALIZE_ENABLED（默认 OFF）。
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
+from datetime import date, timedelta
 
 import numpy as np
 
@@ -24,30 +26,41 @@ def _fail(message, **kwargs):
     return {"success": False, "error": message, **kwargs}
 
 
-def _make_klines(n: int, base: float, slope: float):
+_END = date(2026, 10, 16)
+
+
+def _make_klines(base: float, slope: float):
     # 单调上行的收盘价序列，保证 momentum 因子可计算且各股不同。
+    days = [_END - timedelta(days=age) for age in range(180, -1, -1)]
     return [
-        {"date": f"2026-{((idx // 28) % 12) + 1:02d}-{(idx % 28) + 1:02d}", "close": base + idx * slope}
-        for idx in range(n)
+        {"date": day.isoformat(), "close": base + idx * slope}
+        for idx, day in enumerate(days) if day.weekday() < 5
     ]
 
 
 class _Db:
-    """12 只股票、每只 ~340 根 K 线，足够 horizon=20 时产出 >=10 个截面样本。"""
+    """12 只合成股票，有统一信号日和可选的点时风格暴露。"""
 
     def __init__(self, *, with_style: bool):
         self._with_style = with_style
         self._codes = [f"60000{idx:02d}" for idx in range(12)]
         self.saved_ic: list[tuple] = []
 
+    @asynccontextmanager
+    async def acquire(self):
+        yield self
+
+    async def fetch(self, *_args):
+        return [{"latest": _END.isoformat()}]
+
+    async def fetchrow(self, *_args):
+        return None
+
     async def get_klines(self, code, limit=252, **_kwargs):
         seed = sum(ord(ch) for ch in str(code)) % 7
-        return _make_klines(340, base=10.0 + seed, slope=0.05 + 0.01 * seed)
+        return _make_klines(base=10.0 + seed, slope=0.05 + 0.01 * seed)[-limit:]
 
-    async def get_financials(self, *_args, **_kwargs):
-        return []
-
-    async def get_stock_info(self, code):
+    async def get_financial_as_of(self, code, _day):
         if not self._with_style:
             return None
         # 行业 + 市值 风格暴露，跨股票有差异以驱动中性化回归。
@@ -133,7 +146,7 @@ def test_on_uses_dual_ic_with_styles(monkeypatch):
 
 
 def test_on_missing_styles_degrades_gracefully(monkeypatch):
-    """ON + 无风格数据（get_stock_info=None）：不报错，dual-IC 内部降级回原始值。"""
+    """ON + 无点时风格数据：dual-IC 内部降级回原始值。"""
     monkeypatch.setenv("STRATEGY_FACTORY_BATCH_IC_NEUTRALIZE_ENABLED", "1")
     result = _run(with_style=False)
     assert result["success"] is True

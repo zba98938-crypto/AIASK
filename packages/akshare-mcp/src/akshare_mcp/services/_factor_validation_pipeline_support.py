@@ -126,8 +126,14 @@ def _cross_section_summary(cs_rows: dict[str, list[dict[str, Any]]]) -> dict[str
     date_metrics = []
     diagnostic_counts: dict[str, int] = {}
     unmeasurable_dates = []
-    for date_key, rows in cs_rows.items():
+    for date_key, rows in sorted(cs_rows.items()):
         search_checkpoint()
+        ends = {row.get("end") for row in rows}
+        if len(ends) > 1:
+            diagnostic_counts["inconsistent_label_end"] = diagnostic_counts.get("inconsistent_label_end", 0) + 1
+            unmeasurable_dates.append({"date": date_key, "reason": "inconsistent_label_end"})
+            continue
+        end = next(iter(ends), None)
         dual = analyzer.calculate_ic_dual(
             factor_values=[_safe_float(item.get("factor_value"), np.nan) for item in rows],
             forward_returns=[_safe_float(item.get("future_return"), np.nan) for item in rows],
@@ -138,9 +144,9 @@ def _cross_section_summary(cs_rows: dict[str, list[dict[str, Any]]]) -> dict[str
             diagnostic_counts[reason] = diagnostic_counts.get(reason, 0) + 1
             if reason == "undefined_correlation":
                 diagnostic_counts["constant_input_warning"] = diagnostic_counts.get("constant_input_warning", 0) + 1
-            unmeasurable_dates.append({"date": date_key, **dual})
+            unmeasurable_dates.append({"date": date_key, "end": end, **dual})
             continue
-        date_metrics.append({"date": date_key, **dual})
+        date_metrics.append({"date": date_key, "end": end, **dual})
 
     if not date_metrics:
         return {
@@ -175,6 +181,7 @@ def _cross_section_summary(cs_rows: dict[str, list[dict[str, Any]]]) -> dict[str
             "rank_ic_ir": round(rank_ir, 6),
             "normal_ic_mean": round(float(np.mean(normal_ics)), 6),
             "positive_ratio": round(float(np.mean(rank_ics > 0)), 6),
+            "negative_ratio": round(float(np.mean(rank_ics < 0)), 6),
             "significant_ratio": round(significant_ratio, 6),
         },
         "diagnostic_counts": diagnostic_counts,
@@ -189,6 +196,7 @@ def _extract_latest_snapshot(cross_section_rows: dict[str, list[dict[str, Any]]]
     latest_rows = list(cross_section_rows.get(latest_date) or [])
     return {
         "date": latest_date,
+        "end": cross_section["dates"][-1].get("end"),
         "sample_size": len(latest_rows),
         "top_codes": sorted(latest_rows, key=lambda item: item["factor_value"], reverse=True)[:5],
         "bottom_codes": sorted(latest_rows, key=lambda item: item["factor_value"])[:5],
@@ -199,6 +207,8 @@ def _build_oos_validation_report(
     return_df: pd.DataFrame,
     *,
     factor_name: str,
+    horizon_days: int = 1,
+    min_cross_section: int = 3,
 ) -> dict[str, Any]:
     if factor_df.empty or return_df.empty:
         return {"available": False, "reason": "empty_factor_or_return_panel"}
@@ -215,13 +225,14 @@ def _build_oos_validation_report(
 
     factor_panel = factor_df.loc[common_index, common_columns].to_numpy(dtype=float)
     return_panel = return_df.loc[common_index, common_columns].to_numpy(dtype=float)
-    min_samples = max(3, min(10, int(len(common_columns))))
+    min_samples = max(int(min_cross_section), min(10, int(len(common_columns))))
     pipeline = FactorValidationPipeline(
         wf_train_window=max(20, min(60, int(len(common_index) * 0.45))),
         wf_test_window=max(5, min(20, int(len(common_index) * 0.2))),
         wf_step=max(5, min(20, int(len(common_index) * 0.2))),
         kfold_n_folds=max(3, min(5, int(len(common_index) // 20) or 3)),
-        kfold_purge_gap=max(1, min(5, int(len(common_index) * 0.05) or 1)),
+        wf_purge_gap=horizon_days,
+        kfold_purge_gap=horizon_days,
         min_samples=min_samples,
         validation_parallel=False,
         bootstrap_mode="fast",
@@ -234,7 +245,9 @@ def _build_oos_validation_report(
         max_workers=1,
         bootstrap_mode="fast",
     )
-    return {"available": True, **report}
+    if not report["walk_forward"]["n_folds"] or not report["purged_kfold"]["n_folds"]:
+        return {"available": False, "reason": "no_measurable_oos_folds", "purge_gap_sessions": horizon_days}
+    return {"available": True, "purge_gap_sessions": horizon_days, **report}
 
 def _build_horizon_return_panel(close_df: pd.DataFrame, horizon: int) -> pd.DataFrame:
     horizon = max(1, int(horizon))
@@ -662,6 +675,7 @@ def _aggregate_rank_ic(factor_df: pd.DataFrame, return_df: pd.DataFrame) -> dict
         "rank_ic_mean": _round_float(np.mean(rank_ics)),
         "rank_ic_std": _round_float(np.std(rank_ics)),
         "positive_ratio": _round_float(np.mean(rank_ics > 0)),
+        "negative_ratio": _round_float(np.mean(rank_ics < 0)),
         "significant_ratio": _round_float(np.mean(np.array([item["rank_p_value"] < 0.05 for item in rows], dtype=float))),
     }
 

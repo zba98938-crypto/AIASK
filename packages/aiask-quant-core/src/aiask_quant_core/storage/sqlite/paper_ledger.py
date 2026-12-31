@@ -24,7 +24,14 @@ ON CONFLICT (account_id, stock_code) DO UPDATE SET
     current_price = EXCLUDED.current_price,
     market_value = EXCLUDED.market_value,
     profit_rate = EXCLUDED.profit_rate,
-    updated_at = CURRENT_TIMESTAMP
+    updated_at = CASE WHEN
+           paper_positions.stock_name IS NOT EXCLUDED.stock_name
+        OR paper_positions.quantity IS NOT EXCLUDED.quantity
+        OR paper_positions.cost_price IS NOT EXCLUDED.cost_price
+        OR paper_positions.current_price IS NOT EXCLUDED.current_price
+        OR paper_positions.market_value IS NOT EXCLUDED.market_value
+        OR paper_positions.profit_rate IS NOT EXCLUDED.profit_rate
+        THEN CURRENT_TIMESTAMP ELSE paper_positions.updated_at END
 """
 
 
@@ -109,7 +116,20 @@ class PaperLedgerRepository(SQLiteRepository):
                     promotion_candidate = EXCLUDED.promotion_candidate,
                     archived_reason = EXCLUDED.archived_reason,
                     status = EXCLUDED.status,
-                    updated_at = CURRENT_TIMESTAMP
+                    updated_at = CASE WHEN
+                           paper_accounts.user_id IS NOT EXCLUDED.user_id
+                        OR paper_accounts.name IS NOT EXCLUDED.name
+                        OR paper_accounts.initial_capital IS NOT EXCLUDED.initial_capital
+                        OR paper_accounts.current_capital IS NOT EXCLUDED.current_capital
+                        OR paper_accounts.total_value IS NOT EXCLUDED.total_value
+                        OR paper_accounts.risk_rules IS NOT EXCLUDED.risk_rules
+                        OR paper_accounts.strategy_id IS NOT EXCLUDED.strategy_id
+                        OR paper_accounts.account_type IS NOT EXCLUDED.account_type
+                        OR paper_accounts.incubation_stage IS NOT EXCLUDED.incubation_stage
+                        OR paper_accounts.promotion_candidate IS NOT EXCLUDED.promotion_candidate
+                        OR paper_accounts.archived_reason IS NOT EXCLUDED.archived_reason
+                        OR paper_accounts.status IS NOT EXCLUDED.status
+                        THEN CURRENT_TIMESTAMP ELSE paper_accounts.updated_at END
                 RETURNING *
                 """,
                 str(payload.get('id') or ''),

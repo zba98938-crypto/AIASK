@@ -162,6 +162,33 @@ class StrategyLifecycleLedger:
             audit_snapshot_as_of=evidence["audit_snapshot_as_of"],
         )
 
+    def explain(self, strategy_id: str) -> dict[str, Any]:
+        """Read-only diagnostic projection. Never promote from a computed stage."""
+        snapshot = self.get_snapshot(strategy_id)
+        reason = snapshot.blocker_reason
+        owner, retry = {
+            "no_signal_yet": ("signal_tracker", "next_signal"),
+            "forward_window_pending": ("signal_tracker", "next_mature_window"),
+            "signal_to_order_blocked": ("incubation", "order_review"),
+            "order_to_trade_blocked": ("incubation", "matching_review"),
+            "no_position_yet": ("incubation", "ledger_reconciliation"),
+            "no_exit_yet": ("incubation", "next_exit"),
+            "sample_debt": ("execution_audit", "new_samples"),
+            "audit_not_run": ("execution_audit", "audit_snapshot"),
+        }.get(reason, ("governance", "manual_review" if reason else None))
+        return {
+            "strategy_id": strategy_id, "physical_status": snapshot.physical_status,
+            "business_stage": snapshot.business_stage.value, "blocker_reason": reason,
+            "next_owner": owner, "retry_boundary": retry,
+            "retryable": retry not in (None, "manual_review"),
+            "last_audit_as_of": snapshot.audit_snapshot_as_of,
+            "evidence": {key: getattr(snapshot, key) for key in (
+                "signal_count", "order_count", "trade_count", "open_position_count",
+                "closed_position_count", "forward_return_count", "audit_snapshot_count",
+                "audit_snapshot_as_of", "execution_audit_gate_status", "hard_gate_passed",
+            )},
+        }
+
     def _query_evidence_counts(self, strategy_id: str) -> dict[str, Any]:
         """查询策略的证据计数"""
         exclusions_present = bool(

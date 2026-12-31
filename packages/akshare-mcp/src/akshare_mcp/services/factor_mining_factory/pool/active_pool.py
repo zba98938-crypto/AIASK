@@ -422,6 +422,8 @@ class ActiveFactorPool:
         quality_status = "promoted" if promote_active else "quarantine"
         pool_status = "active" if promote_active else "quarantine"
         validation_summary = {
+            "lookahead_audit": dict(candidate.validation_result.get("lookahead_audit") or {}),
+            "multiple_testing": dict(candidate.validation_result.get("multiple_testing") or {}),
             "metrics": metrics,
             "rating": rating,
             "cross_section_summary": summary,

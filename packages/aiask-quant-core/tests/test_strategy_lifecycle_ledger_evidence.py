@@ -69,3 +69,30 @@ def test_lifecycle_ledger_counts_only_non_excluded_execution_evidence() -> None:
         assert legacy_schema_evidence["audit_snapshot_count"] == 0
     finally:
         conn.close()
+
+
+def test_explain_preserves_persisted_status(monkeypatch):
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.executescript("""
+            CREATE TABLE strategies(id TEXT, status TEXT);
+            CREATE TABLE strategy_incubation_accounts(strategy_id TEXT, stage TEXT, status TEXT);
+            CREATE TABLE strategy_incubation_pipeline_snapshots(strategy_id TEXT, pipeline_stage TEXT, created_at TEXT);
+            INSERT INTO strategies VALUES ('s', 'incubating');
+            INSERT INTO strategy_incubation_accounts VALUES ('s', 'observe', 'active');
+            PRAGMA query_only = ON;
+        """)
+        ledger = StrategyLifecycleLedger(conn)
+        monkeypatch.setattr(ledger, "_query_evidence_counts", lambda _: dict(
+            signal_count=1, order_count=1, trade_count=1, open_position_count=1,
+            closed_position_count=0, forward_return_count=0, audit_snapshot_count=0,
+            audit_gate_status=None, hard_gate_passed=False, audit_snapshot_as_of=None,
+        ))
+        explanation = ledger.explain("s")
+        assert explanation["physical_status"] == "incubating"
+        assert explanation["blocker_reason"] == "forward_window_pending"
+        assert explanation["retry_boundary"] == "next_mature_window"
+        assert explanation["evidence"]["forward_return_count"] == 0
+        assert conn.execute("SELECT status FROM strategies").fetchone()[0] == "incubating"
+    finally:
+        conn.close()

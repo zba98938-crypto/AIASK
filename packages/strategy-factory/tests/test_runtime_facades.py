@@ -386,7 +386,7 @@ async def test_market_event_ingest_runtime_uses_configured_support_factory() -> 
             return {"market_documents_by_type": [{"doc_type": "notice", "rows": 2}]}
 
         @staticmethod
-        async def _bridge_normalized_events_to_strategy_factory(_db, *, limit=50) -> dict[str, object]:
+        async def _bridge_normalized_events_to_strategy_factory(_db, *, limit=50, stock_codes=None) -> dict[str, object]:
             return {"enabled": True, "bridged_events": 1, "signals": 1, "limit": limit}
 
         @staticmethod
@@ -564,6 +564,7 @@ async def test_factor_mining_runtime_uses_configured_support_factory() -> None:
 
         async def _persist_mining_run(self, db, report):
             self.persisted.append(dict(report))
+            return {"saved": True, "read_back": True, "run_id": report["run_id"]}
 
         async def _reappraise_quarantine_factors(self, db, *, limit=200):
             return {"scanned": 0, "promoted": 0, "kept_quarantine": 0}

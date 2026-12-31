@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from strategy_factory.api.factor_mining import quick_cache_key, validation_spec
+
 from .._factor_search_budget import search_checkpoint
 
 from .quality import (
@@ -51,6 +53,7 @@ class QuickEvidenceEvaluator:
         horizon_days: int = 10,
         max_codes: int = 120,
         max_evaluations: int = 32,
+        trial_registry: Any = None,
     ) -> None:
         self._db = db
         self._codes = [str(code).strip() for code in list(codes or []) if str(code).strip()]
@@ -59,6 +62,7 @@ class QuickEvidenceEvaluator:
         self._max_evaluations = max(1, int(max_evaluations or 32))
         self._cache: dict[str, dict[str, Any]] = {}
         self._evaluation_count = 0
+        self._trial_registry = trial_registry
 
     @property
     def evaluation_count(self) -> int:
@@ -67,11 +71,13 @@ class QuickEvidenceEvaluator:
     async def evaluate(self, candidate: Any) -> dict[str, Any]:
         """Return structured quick evidence and attach it to the candidate."""
 
+        self._record_trial(candidate, "quick_requested")
         search_checkpoint()
-        expression = str(getattr(candidate, "expression_dsl", "") or "").strip()
-        cache_key = expression or str(getattr(candidate, "name", "") or "")
+        spec = validation_spec(candidate)
+        cache_key = quick_cache_key(spec)
         if cache_key in self._cache:
             evidence = dict(self._cache[cache_key])
+            self._record_trial(candidate, "quick_cache_hit", evidence)
             self._attach(candidate, evidence)
             return evidence
 
@@ -80,6 +86,7 @@ class QuickEvidenceEvaluator:
                 "quick_universe_too_small",
                 eligible_code_count=len(self._codes),
             )
+            self._record_trial(candidate, "quick_universe_too_small", evidence)
             self._cache[cache_key] = evidence
             self._attach(candidate, evidence)
             return evidence
@@ -89,17 +96,19 @@ class QuickEvidenceEvaluator:
                 "quick_evaluation_budget_exhausted",
                 eligible_code_count=len(self._codes),
             )
+            self._record_trial(candidate, "quick_budget_exhausted", evidence)
             self._cache[cache_key] = evidence
             self._attach(candidate, evidence)
             return evidence
 
         self._evaluation_count += 1
+        self._record_trial(candidate, "quick_started")
         try:
             from ..factor_validation_pipeline import validate_factor_candidate_pipeline
 
             result = await validate_factor_candidate_pipeline(
                 self._db,
-                candidate.to_validation_dict(),
+                spec,
                 codes=self._codes[: self._max_codes],
                 stage="quick",
                 lookback_bars=180,
@@ -112,21 +121,27 @@ class QuickEvidenceEvaluator:
             )
             search_checkpoint()
             evidence = self._from_validation_result(result)
-        except Exception as exc:
-            logger.debug(
-                "QuickEvidenceEvaluator failed for %s: %s",
-                getattr(candidate, "name", ""),
-                exc,
-            )
+        except BaseException as exc:
+            # asyncio cancellation is a BaseException. Record its disposition
+            # and keep the owning engine's cancellation semantics intact.
+            if not isinstance(exc, Exception):
+                self._record_trial(candidate, "quick_interrupted")
+                raise
+            logger.debug("QuickEvidenceEvaluator failed for %s: %s", spec.get("name"), exc)
             evidence = self._failure(
                 "quick_validation_failed",
                 error=f"{type(exc).__name__}: {exc}",
                 eligible_code_count=len(self._codes),
             )
 
+        self._record_trial(candidate, "quick_passed" if evidence.get("passed") else "quick_rejected", evidence)
         self._cache[cache_key] = dict(evidence)
         self._attach(candidate, evidence)
         return evidence
+
+    def _record_trial(self, candidate: Any, event: str, evidence: dict[str, Any] | None = None) -> None:
+        if self._trial_registry is not None:
+            self._trial_registry.record(candidate, event, reasons=(evidence or {}).get("fail_reasons") or ())
 
     async def ic_value(self, candidate: Any) -> float:
         """Adapter for legacy IC feedback interfaces."""

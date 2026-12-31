@@ -182,6 +182,7 @@
 | `scripts/data/probes/check_financials_agreement.py` | 只读 | 可写 | 外部 | 单次 | 用新浪指标核对库存财务数据 |
 | `scripts/data/probes/check_kline_history_agreement.py` | 只读 | 可写 | 外部 | 单次 | 联网按市场抽样核对历史行情 |
 | `scripts/diagnostics/check_trading_calendar_agreement.py` | 只读 | 无 | 无 | 单次 | 用指定窗口内的行情和融资数据核对日历，无样本时报告无法核实 |
+| `scripts/diagnostics/check_factory_recovery.py` | 副本 | 写 | 无 | 单次 | 固定 SQLite 只读事务并核对备份与还原的结构和逐表摘要，临时副本在命令结束时清理 |
 | `scripts/diagnostics/check_hitrate_evidence_gates.py` | 只读 | 无 | 无 | 单次 | 复核命中率证据，可显式指定 --db，仅打开已有库 |
 | `scripts/diagnostics/check_paper_evidence_independence.py` | 只读 | 无 | 无 | 单次 | 分析纸上持仓与成交的相关性 |
 | `scripts/diagnostics/check_paper_fill_integrity.py` | 只读 | 无 | 无 | 单次 | 比对成交价格、行情时点和日线范围 |
@@ -227,6 +228,7 @@
 | `scripts/diagnostics/factories/check_quality_session_lifecycle_integration.py` | 只读 | 无 | 无 | 单次 | 检查质量会话与生命周期衔接 |
 | `scripts/monitoring/check_strategy_holdout.py` | 只读 | 写 | 无 | 单次 | 读取封存记录，生成证据文件，可显式 --replay |
 | `scripts/factories/check_strategy_holdout.py` | 只读 | 写 | 无 | 单次 | 兼容命令，转发到 `scripts/monitoring/check_strategy_holdout.py` |
+| `scripts/factories/probe_oos_load.py` | 写入 | 写 | 无 | 单次 | 仅在临时 SQLite 库生成合成行情，连续回放三批各 100 个候选，输出 JSON 性能记录，禁止计入业务验收 |
 | `scripts/monitoring/check_strategy_quality_batch.py` | 只读 | 可写 | 无 | 单次 | 查询指定批次，可独占创建报告文件 |
 | `scripts/diagnostics/factories/daily_check.py` | 只读 | 无 | 无 | 单次 | 汇总每日关键指标 |
 | `scripts/diagnostics/factories/dashboard_full_monitor.py` | 只读 | 无 | 无 | 单次 | 输出一次工厂仪表板 |

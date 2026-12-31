@@ -42,7 +42,12 @@ class _IncReadsMixin:
                     status = EXCLUDED.status,
                     source_run_id = EXCLUDED.source_run_id,
                     metadata = EXCLUDED.metadata,
-                    updated_at = CURRENT_TIMESTAMP
+                    updated_at = CASE WHEN
+                           strategy_incubation_accounts.stage IS NOT EXCLUDED.stage
+                        OR strategy_incubation_accounts.status IS NOT EXCLUDED.status
+                        OR strategy_incubation_accounts.source_run_id IS NOT EXCLUDED.source_run_id
+                        OR strategy_incubation_accounts.metadata IS NOT EXCLUDED.metadata
+                        THEN CURRENT_TIMESTAMP ELSE strategy_incubation_accounts.updated_at END
                 RETURNING *
                 """,
                 strategy_id,

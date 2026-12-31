@@ -79,18 +79,35 @@ class RuleSeedEngine:
                             limit=8,
                         )
                     )
-            candidates = self._filter_failed_patterns(candidates, context)
+            registry = getattr(context, "trial_registry", None)
+            if registry is not None:
+                for candidate in candidates:
+                    registry.record(candidate, "engine_generated")
+            filtered = self._filter_failed_patterns(candidates, context)
+            if registry is not None:
+                kept = {id(candidate) for candidate in filtered}
+                for candidate in candidates:
+                    if id(candidate) not in kept:
+                        registry.record(candidate, "engine_memory_rejected", reasons=["failed_pattern"])
+            candidates = filtered
             if not candidates:
                 candidates = self._from_seed_library_excluding(
                     budget.candidate_count,
                     context,
                 )
+                if registry is not None:
+                    for candidate in candidates:
+                        registry.record(candidate, "engine_generated")
             candidates = self._rank_candidates(candidates)
 
             self._success_count += 1
             self._last_run_at = datetime.now(timezone.utc).isoformat()
             self._last_error = None
-            return self._dedupe(candidates)[:budget.candidate_count]
+            candidates = self._dedupe(candidates)
+            if registry is not None:
+                for candidate in candidates[budget.candidate_count:]:
+                    registry.record(candidate, "engine_output_limit")
+            return candidates[:budget.candidate_count]
 
         except Exception as exc:
             self._failure_count += 1
@@ -159,6 +176,10 @@ class RuleSeedEngine:
                 generation_trace={"mode": "seed_library_memory_fallback", "seed_name": name},
             )
             if self._candidate_pattern_keys(candidate).intersection(failed):
+                registry = getattr(context, "trial_registry", None)
+                if registry is not None:
+                    registry.record(candidate, "engine_generated")
+                    registry.record(candidate, "engine_memory_rejected", reasons=["failed_pattern"])
                 continue
             candidates.append(candidate)
             if len(candidates) >= max(0, int(count)):

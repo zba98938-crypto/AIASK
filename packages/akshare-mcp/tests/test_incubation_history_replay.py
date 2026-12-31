@@ -265,7 +265,7 @@ async def test_settle_orders_processes_pending_backlog_before_settlement_date(in
                     (account_id, strategy_id, signal_date, source, code, direction, shares,
                      price, order_type, status, signal_id, position_id, created_at, updated_at)
                 VALUES ($1, $2, $3, 'strategy_signal', '600000', 'buy', 100,
-                        10.0, 'limit', 'pending', 'sig-backlog', 'pos-backlog',
+                        11.5, 'limit', 'pending', 'sig-backlog', 'pos-backlog',
                         '2026-06-18 18:00:00', '2026-06-18 18:00:00')
                 """,
                 account["id"],

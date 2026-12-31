@@ -310,6 +310,7 @@ class StrategyTradePredictionMixin:
                     FROM strategy_trade_prediction_outcomes o
                     WHERE o.prediction_id = strategy_trade_predictions.prediction_id
                       AND o.score_version = ${len(params)}
+                      AND COALESCE(o.score_status, '') <> 'pending_market_data'
                 )
                 """
             )

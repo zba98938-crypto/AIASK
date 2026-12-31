@@ -2,19 +2,24 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
+from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Mapping
 
+from strategy_factory.api.trading_calendar import previous_verified_sessions
+
 from .measurements import (
-    _compute_scalar_factor_bundle, _load_valuation_snapshot, _parse_date_value,
-    _select_financial_snapshot, _sort_klines_ascending,
+    _compute_scalar_factor_bundle, _load_financial_snapshot, _load_valuation_snapshot,
+    _parse_date_value,
 )
 from .styles import _extract_style_exposures
 
 logger = logging.getLogger(__name__)
 _BATCH_FACTORS_SUPPORTED = {"momentum", "value", "quality", "growth", "volatility", "reversal"}
+DEFAULT_IC_HORIZONS = (5, 10, 20, 60)
 
 
 @dataclass(frozen=True)
@@ -25,7 +30,7 @@ class BatchFactorRequest:
     compute_ic: bool = True
     period: int = 20
     max_codes: int = 1000
-    ic_horizons: tuple[int, ...] = (5, 10, 20, 60)
+    ic_horizons: tuple[int, ...] = DEFAULT_IC_HORIZONS
 
     @classmethod
     def from_mapping(cls, values: Mapping[str, Any]) -> "BatchFactorRequest":
@@ -39,7 +44,7 @@ class BatchFactorRequest:
             compute_ic=bool(values.get("compute_ic", True)),
             period=int(values.get("period", 20) or 20),
             max_codes=int(values.get("max_codes", 1000) or 1000),
-            ic_horizons=tuple(int(h) for h in (values.get("ic_horizons") or [5, 10, 20, 60])),
+            ic_horizons=tuple(int(h) for h in (values.get("ic_horizons") or DEFAULT_IC_HORIZONS)),
         )
 
 
@@ -77,7 +82,7 @@ async def _load_klines_with_fallback(
     return [], source_chain
 
 
-async def _factor_date_from_bars(db: Any) -> Any:
+async def _factor_date_from_bars(db: Any) -> date:
     """The session the factors describe: the most recent date with bars.
 
     This used to be ``datetime.now().date()``, which is the day the job happened to
@@ -113,54 +118,220 @@ async def _factor_date_from_bars(db: Any) -> Any:
         return datetime.now().date()
 
 
-async def compute_batch_factors(request: BatchFactorRequest, *, db: Any) -> BatchFactorResult:
+def _closes_by_date(klines: list[dict], end: date) -> dict[date, float]:
+    closes = {}
+    seen = set()
+    for row in klines:
+        day = _parse_date_value(row.get("date"))
+        if day is None or day > end:
+            continue
+        if day in seen:
+            raise ValueError(f"duplicate_trade_date:{day.isoformat()}")
+        seen.add(day)
+        try:
+            close = float(row.get("close"))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(close) and close > 0:
+            closes[day] = close
+    return dict(sorted(closes.items()))
+
+
+async def _measure_at_close(db, code, closes, day, factors, *, load_styles=False):
+    needs_financials = load_styles or bool({"quality", "growth"}.intersection(factors))
+    financials = await _load_financial_snapshot(db, code, as_of_date=day) if needs_financials else {}
+    needs_valuation = load_styles or "value" in factors
+    valuation = await _load_valuation_snapshot(db, code, as_of_date=day) if needs_valuation else {}
+    reasons = {}
+    bundle = _compute_scalar_factor_bundle(
+        closes, financial_snapshot=financials, valuation_snapshot=valuation,
+        factors=factors, unmeasurable=reasons,
+    )
+    styles = _extract_style_exposures(valuation, financials) if load_styles else {}
+    return bundle, reasons, styles
+
+
+def _style_values(styles, key):
+    values = [style.get(key) for style in styles]
+    return values if any(value is not None for value in values) else None
+
+
+class BatchICRun:
+    """Collect paired observations across write batches for one market close."""
+
+    def __init__(self, evaluation_date: date, horizons: tuple[int, ...], factors: list[str]):
+        self.evaluation_date = evaluation_date
+        self.horizons = horizons
+        self.factors = factors
+        self.neutralize = _batch_ic_neutralize_enabled()
+        sessions = previous_verified_sessions(evaluation_date, max(horizons))
+        self.signal_dates = {h: sessions[h - 1] for h in horizons if h <= len(sessions)}
+        self.samples: dict[int, dict[str, list[tuple[float, float, dict]]]] = {
+            h: {factor: [] for factor in factors} for h in horizons
+        }
+        self.reasons = {h: Counter() for h in self.signal_dates}
+
+    @classmethod
+    async def for_scheduler(cls, db: Any, factors: list[str]) -> "BatchICRun":
+        return cls(await _factor_date_from_bars(db), DEFAULT_IC_HORIZONS, list(dict.fromkeys(factors)))
+
+    async def add(self, db: Any, stock_code: str, closes: dict[date, float]) -> None:
+        for horizon, signal_date in self.signal_dates.items():
+            counts = self.reasons[horizon]
+            if signal_date not in closes or self.evaluation_date not in closes:
+                counts["missing_window_endpoint"] += 1
+                continue
+            try:
+                prefix = [price for day, price in closes.items() if day <= signal_date][-252:]
+                bundle, reasons, styles = await _measure_at_close(
+                    db, stock_code, prefix, signal_date, self.factors, load_styles=self.neutralize,
+                )
+                counts.update(reasons.values())
+                ret = closes[self.evaluation_date] / closes[signal_date] - 1
+                for factor, value in bundle.items():
+                    if math.isfinite(value) and math.isfinite(ret):
+                        self.samples[horizon][factor].append((value, ret, styles))
+                    else:
+                        counts["nonfinite_ic_input"] += 1
+            except Exception as exc:
+                counts["unreadable_ic_input"] += 1
+                logger.warning("batch IC inputs could not be read: %s", type(exc).__name__)
+
+    async def finish(
+        self, db: Any, *, persist: bool, codes: tuple[str, ...] | list[str],
+        history_source: str, period: int = 20,
+    ) -> dict:
+        from aiask_quant_core.factor_effects import digest
+
+        # The existing unique key is (factor_name, period, ic_date). Only the
+        # raw scheduled reference series owns the plain names. A requested
+        # universe stays stable across dates even if observations are missing.
+        universe_hash = digest(sorted(set(codes)))
+        if history_source == "scheduler" and any(
+            reasons.get("unreadable_ic_input") for reasons in self.reasons.values()
+        ):
+            history_source = "scheduler_partial"
+        mode = "neutral" if self.neutralize else "raw"
+        prefix = "" if history_source == "scheduler" and not self.neutralize else (
+            f"batch_ic:v1:{history_source}:{mode}:{universe_hash}:"
+        )
+        history_names = {factor: prefix + factor for factor in self.factors}
+        ic_results = {}
+        skipped = []
+        for horizon in self.horizons:
+            signal_date = self.signal_dates.get(horizon)
+            window = {
+                "signal_date": signal_date.isoformat() if signal_date else None,
+                "evaluation_date": self.evaluation_date.isoformat(),
+            }
+            horizon_ic = {}
+            for factor, sample in self.samples[horizon].items():
+                summary = {"sample_size": len(sample), **window}
+                skip = {"factor": factor, "horizon": horizon, **summary}
+                if signal_date is None or len(sample) < 10:
+                    skipped.append({**skip, "reason": (
+                        "unverified_session_window" if signal_date is None else "insufficient_samples"
+                    )})
+                    continue
+
+                factor_vals, forward_rets, styles = map(list, zip(*sample))
+                if self.neutralize:
+                    from ..factor_analysis import FactorAnalyzer
+
+                    dual = FactorAnalyzer.calculate_ic_dual(
+                        factor_vals, forward_rets,
+                        industry=_style_values(styles, "industry"),
+                        market_cap=_style_values(styles, "market_cap"),
+                        beta=_style_values(styles, "beta"),
+                        enable_neutralization=True,
+                    )
+                    ic_val, rank_ic = dual.get("normal_ic"), dual.get("rank_ic")
+                    summary["neutralization"] = dual.get("neutralization")
+                else:
+                    from aiask_quant_core.factor_calculator.analysis import AnalysisFactorsMixin
+
+                    ic_data = AnalysisFactorsMixin.calculate_factor_ic(factor_vals, forward_rets)
+                    ic_val, rank_ic = ic_data.get("ic"), ic_data.get("rank_ic")
+
+                if ic_val is None or rank_ic is None or not all(map(math.isfinite, (ic_val, rank_ic))):
+                    skipped.append({**skip, "reason": "undefined_correlation"})
+                    continue
+
+                horizon_ic[factor] = {**summary, "ic": float(ic_val), "rank_ic": float(rank_ic)}
+                if persist:
+                    await db.save_factor_ic(
+                        history_names[factor], str(horizon), self.evaluation_date, ic_val, rank_ic, len(sample),
+                    )
+            if horizon_ic:
+                ic_results[f"horizon_{horizon}"] = horizon_ic
+        if f"horizon_{period}" in ic_results:
+            ic_results.update(ic_results[f"horizon_{period}"])
+        return {
+            "ic": ic_results,
+            "ic_history_source": history_source,
+            "ic_history_names": history_names,
+            "ic_universe_hash": universe_hash,
+            "ic_skipped_count": len(skipped),
+            "ic_skipped": skipped[:10],
+            "ic_unmeasurable_counts": {str(h): dict(counts) for h, counts in self.reasons.items()},
+        }
+
+
+async def compute_batch_factors(
+    request: BatchFactorRequest, *, db: Any, ic_run: BatchICRun | None = None,
+    ic_history_source: str = "batch",
+) -> BatchFactorResult:
+    if ic_history_source not in {"batch", "daily_sync"}:
+        raise ValueError("Invalid batch IC history source")
     codes = request.codes
     if not codes:
         raise ValueError("codes (list of stock codes) is required")
-    factors = list(request.factors)
+    factors = list(dict.fromkeys(request.factors))
     unknown = [factor for factor in factors if factor not in _BATCH_FACTORS_SUPPORTED]
     if unknown:
         raise ValueError(f"Unsupported factors for batch: {unknown}. Supported: {sorted(_BATCH_FACTORS_SUPPORTED)}")
     persist, compute_ic, period = request.persist, request.compute_ic, request.period
-    results = {}
+    horizons = tuple(dict.fromkeys(request.ic_horizons or DEFAULT_IC_HORIZONS)) if compute_ic else ()
+    if any(horizon <= 0 for horizon in horizons):
+        raise ValueError("IC horizons must be positive exchange-session counts")
+    codes = tuple(dict.fromkeys(codes[:int(request.max_codes or 1000)]))
+    computed_count = 0
     errors = []
     persist_buffer = []
     # Factors this pass could not measure, by reason. Counted rather than
     # dropped: an unmeasurable factor writes no row, and without this the run
     # would report nothing about what it skipped.
-    factor_reasons: dict[str, str] = {}
-    unmeasurable_counts: dict[str, int] = {}
+    unmeasurable_counts = Counter()
     # The date of the bars, not the date of the run. See `_factor_date_from_bars`.
-    today = await _factor_date_from_bars(db)
+    today = ic_run.evaluation_date if ic_run else await _factor_date_from_bars(db)
+    if ic_run is not None and (compute_ic or factors != ic_run.factors):
+        raise ValueError("Shared IC runs require matching factors and centralized finalization")
+    collector = ic_run or (BatchICRun(today, horizons, factors) if horizons else None)
+    # Reuse the same price read for all factors and horizons. A read failure or
+    # suspension in one stock must not shift another stock's signal date.
+    limit = 252 + max(collector.signal_dates, default=0) if collector else 252
 
-    for stock_code in codes[:int(request.max_codes or 1000)]:
+    for stock_code in codes:
         try:
-            factor_reasons.clear()
-            klines, _source_chain = await _load_klines_with_fallback(db=db, code=stock_code, limit=252)
+            klines, _source_chain = await _load_klines_with_fallback(db=db, code=stock_code, limit=limit)
             if not klines:
                 errors.append({"code": stock_code, "error": "no kline data"})
                 continue
 
-            ordered_klines = _sort_klines_ascending(klines)
-            closes = [item.get("close") for item in ordered_klines if isinstance(item, dict) and item.get("close") is not None]
-            if len(closes) < 20:
-                errors.append({"code": stock_code, "error": "insufficient data"})
+            closes = _closes_by_date(klines, today)
+            if collector:
+                await collector.add(db, stock_code, closes)
+            if today not in closes:
+                unmeasurable_counts["no_bar_on_signal_date"] += len(factors)
                 continue
 
-            financials = await db.get_financials(stock_code, limit=8)
-            latest_fin = _select_financial_snapshot(financials)
-            valuation_snapshot = await _load_valuation_snapshot(db, stock_code)
-            factor_values = _compute_scalar_factor_bundle(
-                closes,
-                financial_snapshot=latest_fin,
-                valuation_snapshot=valuation_snapshot,
-                factors=factors,
-                unmeasurable=factor_reasons,
+            factor_values, reasons, _ = await _measure_at_close(
+                db, stock_code, list(closes.values())[-252:], today, factors,
             )
-            for reason in factor_reasons.values():
-                unmeasurable_counts[reason] = unmeasurable_counts.get(reason, 0) + 1
+            unmeasurable_counts.update(reasons.values())
 
-            results[stock_code] = factor_values
+            if factor_values:
+                computed_count += 1
             if persist and factor_values:
                 persist_buffer.append(
                     {
@@ -187,156 +358,20 @@ async def compute_batch_factors(request: BatchFactorRequest, *, db: Any) -> Batc
                 except Exception as row_exc:
                     errors.append({"code": item["stock_code"], "error": f"persist failed: {row_exc}"})
 
-    ic_results = {}
-    # IC that could not be measured. Reported rather than dropped: a factor whose
-    # cross-section is constant has no IC, and silently persisting 0.0 for it is
-    # how "unmeasurable" became "measured zero".
-    skipped_ic: list[dict] = []
-    if compute_ic and len(results) >= 10:
-        # PR-F5: 多周期 IC 计算（5/10/20/60 日）
-        # 正确的 IC 计算：用 T-horizon 天的因子值 vs T-horizon 到 T 的实际收益率
-        # 避免 look-ahead bias：因子值必须在收益率观测期之前计算
-        ic_horizons = [int(h) for h in (request.ic_horizons or [5, 10, 20, 60])]
-        neutralize = _batch_ic_neutralize_enabled()
-        for horizon in ic_horizons:
-            horizon_ic = {}
-            for factor_name in factors:
-                factor_vals = []
-                forward_rets = []
-                # P0-2: 与 factor_vals 对齐的 per-stock 风格暴露（仅中性化开启时收集）
-                style_industries: list[Any] = []
-                style_market_caps: list[Any] = []
-                style_betas: list[Any] = []
-                for stock_code, factor_values_map in results.items():
-                    if factor_name not in factor_values_map:
-                        continue
-                    try:
-                        klines = await db.get_klines(stock_code, limit=horizon + 252)
-                        if not klines or len(klines) < horizon + 60:
-                            continue
-                        ordered_klines = _sort_klines_ascending(klines)
-                        closes = [float(item.get("close", 0) or 0) for item in ordered_klines]
-                        if len(closes) < horizon + 60:
-                            continue
-
-                        # 正确逻辑：
-                        # 1. 取 T-horizon 时刻的 K 线数据计算因子值（滞后因子）
-                        # 2. forward_return = closes[T] / closes[T-horizon] - 1
-                        lagged_idx = len(closes) - horizon - 1  # T-horizon 的位置
-                        if lagged_idx < 60:
-                            continue
-                        lagged_closes = closes[:lagged_idx + 1]
-                        if len(lagged_closes) < 30:
-                            continue
-
-                        # 用滞后数据重新计算因子值
-                        lagged_date = _parse_date_value(ordered_klines[lagged_idx].get("date"))
-                        financials = await db.get_financials(stock_code, limit=8)
-                        lagged_fin = _select_financial_snapshot(financials, as_of_date=lagged_date)
-                        lagged_valuation = await _load_valuation_snapshot(db, stock_code, as_of_date=lagged_date)
-                        lagged_reasons: dict[str, str] = {}
-                        lagged_bundle = _compute_scalar_factor_bundle(
-                            lagged_closes,
-                            financial_snapshot=lagged_fin,
-                            valuation_snapshot=lagged_valuation,
-                            factors=[factor_name],
-                            unmeasurable=lagged_reasons,
-                        )
-                        if factor_name not in lagged_bundle:
-                            # Not measurable at the signal date, so it contributes
-                            # no observation rather than a zero.
-                            for reason in lagged_reasons.values():
-                                unmeasurable_counts[reason] = unmeasurable_counts.get(reason, 0) + 1
-                            continue
-                        lagged_fv = float(lagged_bundle[factor_name])
-
-                        # 基本面因子需要有 financials 数据
-                        if factor_name in {"value", "quality", "growth"} and not lagged_fin:
-                            continue
-
-                        # forward return = 从 T-horizon 到 T 的实际收益率
-                        close_at_signal = closes[lagged_idx]
-                        close_at_end = closes[-1]
-                        if close_at_signal > 0 and close_at_end > 0:
-                            factor_vals.append(lagged_fv)
-                            forward_rets.append((close_at_end - close_at_signal) / close_at_signal)
-                            # P0-2: 仅在中性化开启时取风格暴露，保持 OFF 路径零额外开销
-                            if neutralize:
-                                try:
-                                    stock_info = await db.get_stock_info(stock_code)
-                                except Exception:
-                                    stock_info = None
-                                styles = _extract_style_exposures(stock_info, lagged_fin)
-                                style_industries.append(styles.get("industry"))
-                                style_market_caps.append(styles.get("market_cap"))
-                                style_betas.append(styles.get("beta"))
-                    except Exception as _swallowed:
-                        logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_classic.py:617: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
-                        continue
-
-                if len(factor_vals) >= 10:
-                    if neutralize:
-                        # P0-2: 行业/市值/beta 截面残差中性化（dual-IC）。
-                        # 风格暴露与 factor_vals 一一对齐；缺失时 calculate_ic_dual 内部自动降级回原始值。
-                        from ..factor_analysis import FactorAnalyzer
-
-                        dual = FactorAnalyzer.calculate_ic_dual(
-                            factor_vals,
-                            forward_rets,
-                            industry=style_industries or None,
-                            market_cap=style_market_caps or None,
-                            beta=style_betas or None,
-                            enable_neutralization=True,
-                        )
-                        ic_val = dual.get("normal_ic")
-                        rank_ic = dual.get("rank_ic")
-                    else:
-                        from aiask_quant_core.factor_calculator.analysis import AnalysisFactorsMixin
-
-                        ic_data = AnalysisFactorsMixin.calculate_factor_ic(factor_vals, forward_rets)
-                        ic_val = ic_data.get("ic")
-                        rank_ic = ic_data.get("rank_ic")
-
-                    # An undefined correlation is not a zero IC. Writing 0.0 into
-                    # factor_ic_history made an unmeasurable factor look like a
-                    # measured one, and the row carried the full sample size.
-                    if ic_val is None or rank_ic is None:
-                        skipped_ic.append(
-                            {
-                                "factor": factor_name,
-                                "horizon": horizon,
-                                "reason": "undefined_correlation",
-                                "sample_size": len(factor_vals),
-                            }
-                        )
-                        continue
-
-                    ic_val = float(ic_val)
-                    rank_ic = float(rank_ic)
-                    horizon_ic[factor_name] = {
-                        "ic": ic_val,
-                        "rank_ic": rank_ic,
-                        "sample_size": len(factor_vals),
-                    }
-                    if persist:
-                        await db.save_factor_ic(factor_name, str(horizon), today, ic_val, rank_ic, len(factor_vals))
-
-            if horizon_ic:
-                ic_results[f"horizon_{horizon}"] = horizon_ic
-        # 兼容旧格式：取 period=20 的结果作为顶层 ic
-        if f"horizon_{period}" in ic_results:
-            ic_results.update(ic_results[f"horizon_{period}"])
+    ic_data = await collector.finish(
+        db, persist=persist, period=period, codes=codes, history_source=ic_history_source,
+    ) if collector and compute_ic else {
+        "ic": {}, "ic_skipped_count": 0, "ic_skipped": [], "ic_unmeasurable_counts": {},
+    }
 
     return BatchFactorResult(
         data={
-            "computed_count": len(results),
+            "computed_count": computed_count,
             "error_count": len(errors),
             "errors": errors[:10],
             "factors": factors,
-            "ic": ic_results,
-            "ic_skipped_count": len(skipped_ic),
-            "ic_skipped": skipped_ic[:10],
-            "unmeasurable_counts": unmeasurable_counts,
+            **ic_data,
+            "unmeasurable_counts": dict(unmeasurable_counts),
             "persisted": persist,
             "store": persist,
         },

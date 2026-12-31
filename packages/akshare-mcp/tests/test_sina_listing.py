@@ -49,6 +49,7 @@ def test_listing_raises_rather_than_returning_an_empty_market(monkeypatch) -> No
         raise OSError("network down")
 
     monkeypatch.setattr(sina_listing, "_fetch_page", _no_pages)
+    monkeypatch.setattr(sina_listing, "_fetch_count", lambda **_kwargs: 400)
     started = time.monotonic()
     with pytest.raises(RuntimeError, match="appears to be down"):
         sina_listing.fetch_all_a_share_symbols(retries=1, sleep_seconds=0)
@@ -60,6 +61,7 @@ def test_listing_raises_when_pages_are_read_but_carry_nothing(monkeypatch) -> No
     """A reachable endpoint returning nothing the filter accepts is also an error."""
 
     monkeypatch.setattr(sina_listing, "_fetch_page", lambda page, **_kwargs: [] if page > 1 else [{"symbol": "sh000001", "name": "上证指数"}])
+    monkeypatch.setattr(sina_listing, "_fetch_count", lambda **_kwargs: 1)
     with pytest.raises(RuntimeError, match="no usable symbol"):
         sina_listing.fetch_all_a_share_symbols(retries=1, sleep_seconds=0)
 
@@ -78,11 +80,65 @@ def test_listing_reports_incomplete_pages_instead_of_hiding_them(monkeypatch) ->
         return rows if page == 1 else []
 
     monkeypatch.setattr(sina_listing, "_fetch_page", _page)
-    result = sina_listing.fetch_all_a_share_symbols(retries=1, sleep_seconds=0)
+    monkeypatch.setattr(sina_listing, "_fetch_count", lambda **_kwargs: 4)
+    result = sina_listing.fetch_all_a_share_symbols(page_size=2, retries=1, sleep_seconds=0)
 
     assert result["complete"] is False
     assert result["failed_pages"] == [2]
     assert len(result["symbols"]) == 2
+
+
+def test_listing_retries_an_empty_page_before_the_reported_end(monkeypatch) -> None:
+    pages = []
+
+    def fetch(page, *, transport, **kwargs):
+        pages.append((page, transport))
+        if page == 1:
+            return [{"symbol": "sh600519"}]
+        if page == 2 and transport == "proxy":
+            return [{"symbol": "sz000001"}]
+        if page == 3:
+            return [{"symbol": "bj920000"}]
+        return []
+
+    monkeypatch.setattr(sina_listing, "_fetch_count", lambda **_kwargs: 3)
+    monkeypatch.setattr(sina_listing, "_fetch_page", fetch)
+    result = sina_listing.fetch_all_a_share_symbols(page_size=1, retries=1, sleep_seconds=0)
+
+    assert result["complete"] is True
+    assert result["reported_count"] == result["seen_count"] == 3
+    assert [item["code"] for item in result["symbols"]] == ["920000", "600519", "000001"]
+    assert (2, "proxy") in pages
+
+
+@pytest.mark.parametrize("max_pages", [1, 3])
+def test_listing_rejects_incomplete_or_duplicate_coverage(monkeypatch, max_pages) -> None:
+    monkeypatch.setattr(sina_listing, "_fetch_count", lambda **_kwargs: 3)
+    monkeypatch.setattr(sina_listing, "_fetch_page", lambda page, **kwargs: (
+        [{"symbol": "sh600519"}] if page in (1, 2) else [{"symbol": "bj920000"}] if page == 3 else []
+    ))
+    result = sina_listing.fetch_all_a_share_symbols(
+        page_size=1, max_pages=max_pages, retries=1, sleep_seconds=0,
+    )
+
+    assert result["complete"] is False
+    assert result["reported_count"] == 3
+    assert result["seen_count"] < result["reported_count"]
+
+
+def test_listing_marks_count_outage_as_unverified(monkeypatch) -> None:
+    def no_count(**kwargs):
+        raise OSError("count unavailable")
+
+    monkeypatch.setattr(sina_listing, "_fetch_count", no_count)
+    monkeypatch.setattr(sina_listing, "_fetch_page", lambda page, **kwargs: (
+        [{"symbol": "sh600519"}] if page == 1 else []
+    ))
+    result = sina_listing.fetch_all_a_share_symbols(retries=1, sleep_seconds=0)
+
+    assert result["symbols"][0]["code"] == "600519"
+    assert result["reported_count"] is None
+    assert result["complete"] is False
 
 
 @pytest.mark.parametrize(

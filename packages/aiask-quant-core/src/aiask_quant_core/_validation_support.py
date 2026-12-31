@@ -378,7 +378,11 @@ def deflated_sharpe_ratio(
     n_obs = int(sample_size or arr.size)
     if observed_sharpe is None:
         observed_sharpe = _safe_sharpe_ratio(arr, periods_per_year=periods_per_year)
-    observed_sharpe = float(observed_sharpe or 0.0)
+    if not math.isfinite(periods_per_year) or periods_per_year <= 0:
+        raise ValueError("periods_per_year must be positive and finite")
+    # Sampling variance and moments are per observation. Restore display units on output.
+    scale = math.sqrt(periods_per_year)
+    observed_sharpe = float(observed_sharpe or 0.0) / scale
     if skewness is None or kurtosis is None:
         est_skew, est_kurt = _sample_moments(arr)
         skewness = est_skew if skewness is None else float(skewness)
@@ -388,7 +392,7 @@ def deflated_sharpe_ratio(
         kurtosis = float(kurtosis)
 
     sharpe_arr = np.asarray(sharpe_trials if sharpe_trials is not None else [], dtype=np.float64).reshape(-1)
-    sharpe_arr = sharpe_arr[np.isfinite(sharpe_arr)]
+    sharpe_arr = sharpe_arr[np.isfinite(sharpe_arr)] / scale
     effective_trials = _effective_independent_trials(
         n_trials,
         sharpe_trials=sharpe_arr if sharpe_arr.size else None,
@@ -403,7 +407,7 @@ def deflated_sharpe_ratio(
         # Fewer than two trial Sharpes: fall back to the DSR null reference.
         # An explicit benchmark replaces that null; an absent one leaves it at
         # zero, and `benchmark_supplied` records which happened.
-        mu_trials = float(benchmark_sharpe) if benchmark_sharpe is not None else 0.0
+        mu_trials = float(benchmark_sharpe) / scale if benchmark_sharpe is not None else 0.0
         sigma_trials = _estimated_sharpe_std(
             observed_sharpe,
             n_obs,
@@ -426,14 +430,14 @@ def deflated_sharpe_ratio(
     return {
         "available": bool(n_obs >= 3),
         "sample_size": int(n_obs),
-        "observed_sharpe": float(observed_sharpe),
+        "observed_sharpe": float(observed_sharpe * scale),
         "benchmark_sharpe": (
             float(benchmark_sharpe) if benchmark_sharpe is not None else None
         ),
         "benchmark_supplied": benchmark_sharpe is not None,
-        "reference_sharpe": float(sr_ref),
-        "reference_mean": float(mu_trials),
-        "reference_std": float(sigma_trials),
+        "reference_sharpe": float(sr_ref * scale),
+        "reference_mean": float(mu_trials * scale),
+        "reference_std": float(sigma_trials * scale),
         "effective_trials": float(effective_trials),
         "skewness": float(skewness),
         "kurtosis": float(kurtosis),
@@ -443,7 +447,7 @@ def deflated_sharpe_ratio(
             float(
                 stats.norm.cdf(
                     (
-                        (observed_sharpe - float(benchmark_sharpe))
+                        (observed_sharpe - float(benchmark_sharpe) / scale)
                         * math.sqrt(max(n_obs - 1, 1))
                     )
                     / denominator
@@ -456,6 +460,9 @@ def deflated_sharpe_ratio(
             None if benchmark_sharpe is not None else "benchmark_not_supplied"
         ),
         "reference_mode": reference_mode,
+        "periods_per_year": periods_per_year,
+        "per_period_sharpe": observed_sharpe,
+        "per_period_reference": sr_ref,
     }
 
 def probability_of_backtest_overfitting(
@@ -715,13 +722,16 @@ def hansen_spa_test(
 def _calc_ic_pair(
     factor_values: np.ndarray,
     returns: np.ndarray,
-) -> Tuple[float, float]:
-    """计算 Pearson IC 和 Spearman Rank IC"""
+    min_samples: int = 3,
+) -> Optional[Tuple[float, float]]:
+    """Return both correlations only when the paired sample is measurable."""
     mask = np.isfinite(factor_values) & np.isfinite(returns)
-    if mask.sum() < 3:
-        return 0.0, 0.0
+    if mask.sum() < max(3, min_samples):
+        return None
     fv = factor_values[mask]
     rv = returns[mask]
+    if not _has_variation(fv) or not _has_variation(rv):
+        return None
     p_ic = _safe_pearson_corr(fv, rv)
     r_ic = _safe_spearman_corr(fv, rv)
     return p_ic, r_ic
@@ -843,6 +853,7 @@ def _run_walk_forward_validate_task(
         step=cfg.get("step"),
         n_groups=int(cfg.get("n_groups", 5)),
         min_samples_per_period=int(cfg.get("min_samples", 10)),
+        purge_gap=int(cfg.get("purge_gap", 0)),
     )
     return validator.validate(factor_panel, return_panel)
 

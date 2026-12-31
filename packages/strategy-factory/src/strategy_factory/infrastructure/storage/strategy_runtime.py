@@ -4,6 +4,8 @@ import json
 import logging
 from typing import Any, List, Optional
 
+from strategy_factory.contracts.release_pause import require_open
+
 logger = logging.getLogger(__name__)
 
 
@@ -523,7 +525,8 @@ class StrategyRuntimeMixin:
 
     async def save_strategy_promotion_review(self, review: dict) -> dict:
         payload = dict(review or {})
-        async with self.acquire() as conn:
+        async with self.acquire() as conn, conn.transaction():
+            await require_open(conn)
             row = await conn.fetchrow(
                 """
                 INSERT INTO strategy_promotion_reviews

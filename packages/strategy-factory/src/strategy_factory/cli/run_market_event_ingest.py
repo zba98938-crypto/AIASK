@@ -99,7 +99,18 @@ def _compact_round_summary(result: dict[str, Any]) -> dict[str, Any]:
     bridge = dict(result.get("strategy_factory_bridge") or {})
     errors = list(result.get("errors") or [])
     totals = dict(result.get("totals") or {})
+    sources = dict(result.get('event_source_status') or {})
+    degraded = sorted(name for name, row in sources.items()
+                      if not isinstance(row, dict) or row.get('degraded') or row.get('quota_exhausted') or row.get('incomplete') or row.get('status') not in ('ok', 'success', 'healthy', 'available', 'complete'))
+    status = result.get('status') or ('partial' if errors or degraded else 'unknown')
+    if status in ('ok', 'success', 'healthy') and (errors or degraded):
+        status = 'partial'
     return {
+        'status': status,
+        'event_source_status': sources,
+        'source_coverage': result.get('source_coverage') or {},
+        'source_recovery': result.get('source_recovery') or {},
+        'degraded_sources': degraded,
         "fetched": fetched,
         "saved_docs": int(totals.get("saved_docs") or _count_nested_ints(saved, {"documents", "candidate_docs"})),
         "normalized_total": _count_nested_ints(normalized, {"total"}),

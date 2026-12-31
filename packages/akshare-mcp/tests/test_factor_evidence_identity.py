@@ -17,6 +17,7 @@ from akshare_mcp.services.factor_mining_factory.pool.storage import save_factor_
 from akshare_mcp.services.factor_mining_factory.reappraise import reappraise_quarantine_factors, _load_factor_ic_rows
 from akshare_mcp.services.factor_mining_factory.feedback.decay_monitor import DecayMonitor
 from strategy_factory.api.factor_mining import build_quality_summary
+from strategy_factory.api.trading_calendar import verified_sessions_between
 
 
 def identity_for(payload, **kwargs):
@@ -48,11 +49,12 @@ async def test_real_pipeline_separates_same_name_formulas_and_repeats_idempotent
     await db.initialize()
     try:
         codes = ['000001','000002','000003','000004']
+        sessions = verified_sessions_between(date(2025,1,1), date(2025,4,10))
         for offset,code in enumerate(codes):
             rows=[]
-            for i in range(100):
+            for i, session in enumerate(sessions):
                 close=10 + offset + i*(.03+offset*.004) + ((i*(offset+1))%7)*.02
-                rows.append({'date':str(date(2025,1,1)+timedelta(days=i)), 'open':close-.02,
+                rows.append({'date':session.isoformat(), 'open':close-.02,
                     'high':close+.1,'low':close-.1,'close':close,'volume':100000+i*11+offset*100,'amount':close*100000})
             await db.save_klines(code,rows)
         await db.save_factor_ic('gp_factor_6','2','2024-01-01',.9,.9,100)
@@ -60,14 +62,28 @@ async def test_real_pipeline_separates_same_name_formulas_and_repeats_idempotent
         payload=candidate().to_validation_dict()
         kwargs=dict(codes=codes,lookback_bars=90,horizon_days=2,max_dates=20,min_cross_section=3,
                     persist_outputs=True,persist_ic_history=True,bind_evidence_identity=True)
+        from aiask_quant_core.factor_effects import digest, verify_effects
+        members = {code: dict(industry="A", market_cap=100+i*i, entry_allowed=True, exit_allowed=True,
+                              capacity_fraction=1, round_trip_cost=.001) for i, code in enumerate(codes)}
+        contract = dict(candidate_version="v1", snapshot_id="snap", adjustment="point_in_time",
+                        benchmark_id="index", cost_version="v1", registered_on="2025-01-01",
+                        formula_hash=digest(compile_factor_candidate(payload)["expression_ast"]),
+                        direction=1, min_cross_section=3, min_coverage=1,
+                        dates={"2025-03-21": dict(members=members, end="2025-03-25", benchmark_return=0),
+                               "2025-03-26": dict(members=members, end="2025-03-28", benchmark_return=0)})
+        payload.update(effect_contract=contract, candidate_version="v1", snapshot_id="snap")
         first=await validate_factor_candidate_pipeline(db,payload,**kwargs)
         assert first['success']
+        effects = first['persisted_outputs']['factor_effects']
+        assert verify_effects(effects)
+        assert effects['summary']['measured_count'] == 2, effects['daily']
         key1=first['persisted_outputs']['factor_key']
         assert key1 != 'gp_factor_6' and first['persisted_outputs']['ic_history_rows']==20
         async with db.acquire() as conn:
             saved1=[dict(r) for r in await conn.fetch('SELECT * FROM factor_values WHERE factor_name=$1 ORDER BY stock_code,factor_date',key1)]
         payload2={**payload,'expression_dsl':'ts_mean(close, 3) / ts_mean(close, 15) - 1'}
         second=await validate_factor_candidate_pipeline(db,payload2,**kwargs)
+        assert second['persisted_outputs']['factor_effects']['reason'] == 'formula_mismatch'
         key2=second['persisted_outputs']['factor_key']
         assert key2!=key1 and second['persisted_outputs']['ic_history_rows_total']==20
         async with db.acquire() as conn:

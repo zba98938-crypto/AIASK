@@ -1,6 +1,9 @@
 """Shared portfolio candidate contract helpers."""
 from __future__ import annotations
 
+from .evidence import identity_view
+
+
 # --- candidate_contract_parts/normalizers.py ---
 import hashlib
 import json
@@ -1294,6 +1297,10 @@ def apply_resolved_candidate_envelope(candidate: Optional[Mapping[str, Any]]) ->
     return {
         **payload,
         "params": params,
+        "identity": identity_view(payload, payload.get("research_task"), {
+            "strategy_version_id": envelope.get("tested_object_hash"),
+            "execution_version": envelope.get("execution_contract_hash"),
+        }),
         "had_explicit_research_task": bool(envelope.get("had_explicit_research_task")),
         "research_task": dict(envelope.get("normalized_research_task") or {}),
         "requested_target_symbols": list(envelope.get("requested_target_symbols") or []),

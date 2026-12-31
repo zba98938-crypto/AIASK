@@ -1096,6 +1096,12 @@ class CandidateIdentity:
         stored_params["tested_object_hash"] = str(
             resolved_candidate_envelope.get("tested_object_hash") or ""
         ).strip() or build_tested_object_hash(contract_source)
+        # Keep the small input references independently of optional research blobs.
+        if normalized_task.get("source_doc_uids"):
+            stored_params["event_input_refs"] = {
+                key: normalized_task.get(key) for key in
+                ("event_id", "event_anchor_id", "source_doc_uids", "evidence_time", "target_symbols")
+            }
         stored_params["candidate_identity_signature"] = build_candidate_identity_signature(contract_source)
         stored_params["candidate_lineage_contract"] = dict(contract_snapshot.get("lineage") or {})
         stored_params["logic_signature"] = str(resolved_candidate_envelope.get("logic_signature") or "")

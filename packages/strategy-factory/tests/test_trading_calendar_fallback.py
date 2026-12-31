@@ -19,7 +19,7 @@ import datetime
 
 import pytest
 
-from strategy_factory.domain.trading_calendar import TradingCalendar, get_trading_calendar
+from strategy_factory.domain.trading_calendar import TradingCalendar
 
 
 @pytest.fixture()
@@ -80,13 +80,43 @@ class TestNextTradingDay:
         assert calendar.next_trading_day(datetime.date(2026, 10, 9)) == datetime.date(2026, 10, 12)
 
 
-@pytest.mark.skip(reason="the cross-check lives in scripts/diagnostics/check_trading_calendar_agreement.py")
-def test_cross_check_is_a_script_not_a_unit_test() -> None:
-    """Deliberately not asserted here.
+def test_cross_check_combines_independent_sources_and_filters_known_pollution(tmp_path):
+    """Exercise the diagnostic on a fixture. Live market agreement remains an ops check."""
+    import json
+    import sqlite3
+    import subprocess
+    import sys
+    from contextlib import closing
+    from pathlib import Path
 
-    Comparing the calendar against `kline_1d` needs the real database and is what
-    `scripts/diagnostics/check_trading_calendar_agreement.py` does, with the arguments to run it
-    on demand. A unit test that silently returns True on an empty database would be
-    the "operational check disguised as a test" this project renamed eight files to
-    avoid.
-    """
+    snapshot = tmp_path / "fixture.sqlite"
+    with closing(sqlite3.connect(snapshot)) as conn, conn:
+        conn.execute("CREATE TABLE kline_1d(time TEXT, code TEXT)")
+        conn.execute("CREATE TABLE margin_market_flow(trade_date TEXT)")
+        conn.executemany("INSERT INTO kline_1d VALUES (?, ?)", [
+            ("2026-06-16 15:00:00", "A"), ("2026-06-16", "B"),
+            ("2026-06-17", "C"), ("2026-06-19", "600519"),
+            ("2026-06-19", "600519"), ("2026-06-19", "000001"),
+        ])
+        conn.executemany("INSERT INTO margin_market_flow VALUES (?)", [
+            ("2026-06-17",), ("2026-06-18",), ("2026-06-18",),
+        ])
+    script = Path(__file__).resolve().parents[3] / "scripts/diagnostics/check_trading_calendar_agreement.py"
+
+    def check(expected):
+        result = subprocess.run([
+            sys.executable, "-B", str(script), "--db", str(snapshot), "--json", "--strict",
+            "--from", "2026-06-16", "--to", "2026-06-19",
+        ], cwd=tmp_path, capture_output=True, text=True)
+        assert result.returncode == expected, result.stderr
+        return json.loads(result.stdout)
+
+    report = check(0)
+    assert report["agree"] and report["attested_trading_days"] == 3
+    assert report["from_bars"] == report["from_exchange"] == 2
+    assert sorted(report["excluded_as_test_pollution"]) == ["2026-06-19/000001", "2026-06-19/600519"]
+    with closing(sqlite3.connect(snapshot)) as conn, conn:
+        conn.execute("INSERT INTO kline_1d VALUES ('2026-06-19', 'other')")
+    conflict = check(1)
+    assert conflict["reason"] == "calendar_disagreement"
+    assert conflict["said_closed_but_traded"] == ["2026-06-19"]

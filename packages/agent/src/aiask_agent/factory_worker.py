@@ -16,11 +16,13 @@ from typing import Any
 from uuid import uuid4
 
 from aiask_quant_core.storage import close_db, get_db
+from strategy_factory.api.factory_runs import ReleasePaused
 from strategy_factory.api.runner_commands import FACTORY_RUNNERS, runner_environment, runner_python
 from strategy_factory.api.runner_result import RESULT_CONTRACT_VERSION, RESULT_PATH_ENV
 
 logger = logging.getLogger(__name__)
 WORKER_HEARTBEAT_SECONDS = 10.0
+WORKER_EXIT_NO_CLAIM = 3
 
 
 def _runner_command(factory: str, params: dict[str, Any]) -> list[str]:
@@ -154,9 +156,12 @@ async def _execute(run_id: str) -> int:
         stale_after_seconds=max(30, int(os.getenv("AIASK_FACTORY_STALE_AFTER_SECONDS", "900")))
     )
     owner_id = f"factory-worker-{os.getpid()}-{uuid4().hex[:8]}"
-    run = await db.claim_factory_run(run_id, owner_id=owner_id, pid=os.getpid())
+    try:
+        run = await db.claim_factory_run(run_id, owner_id=owner_id, pid=os.getpid())
+    except ReleasePaused:
+        return WORKER_EXIT_NO_CLAIM
     if run is None:
-        return 3
+        return WORKER_EXIT_NO_CLAIM
     stderr = ""
     try:
         params = dict(run.get("params") or {})
@@ -202,10 +207,11 @@ async def _execute(run_id: str) -> int:
                 result = _read_result(result_path, str(run["factory"]), stdout)
         target, raw_status, quality_flags, error = _outcome(result, exit_code)
         blockers = [str(item) for item in list(result.get("blockers") or [])]
-        await db.transition_factory_run(
+        completed = await db.transition_factory_run(
             run_id,
             target,
             expected_status="running",
+            expected_owner_id=owner_id,
             phase="completed",
             exit_code=exit_code,
             summary=result or {"stderr_tail": stderr[-2000:]},
@@ -219,12 +225,16 @@ async def _execute(run_id: str) -> int:
             raw_status=raw_status,
             error=error,
         )
+        if completed is None:
+            logger.warning("Factory run %s lost its lease before recording its outcome", run_id)
+            return WORKER_EXIT_NO_CLAIM
         return 0 if target in {"succeeded", "partial", "blocked"} else 1
     except asyncio.TimeoutError as exc:
         await db.transition_factory_run(
             run_id,
             "failed",
             expected_status="running",
+            expected_owner_id=owner_id,
             phase="worker_failed",
             failure_kind="runner_timeout",
             stderr_tail=stderr or None,
@@ -236,6 +246,7 @@ async def _execute(run_id: str) -> int:
             run_id,
             "failed",
             expected_status="running",
+            expected_owner_id=owner_id,
             phase="worker_failed",
             failure_kind=("runner_invalid_result" if isinstance(exc, InvalidRunnerResult) else
                           "lease_lost" if "lease was lost" in str(exc) else "worker_exception"),
@@ -260,7 +271,7 @@ async def _drain(limit: int) -> int:
     exit_code = 0
     for run in reversed(queued):
         result = await _execute(str(run["run_id"]))
-        if result not in {0, 3}:
+        if result not in {0, WORKER_EXIT_NO_CLAIM}:
             exit_code = result
     return exit_code
 

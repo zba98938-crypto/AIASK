@@ -13,6 +13,9 @@ from enum import Enum
 from typing import Any, Optional
 
 
+from ..contracts.evidence import identity_view
+
+
 class ResearchTaskStatus(str, Enum):
     PENDING = "pending"
     RUNNING = "running"
@@ -61,6 +64,7 @@ class ResearchTaskSpec:
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            "identity": identity_view(self.research_task, {"task_id": self.task_id}),
             "task_id": self.task_id,
             "task_key": self.task_key,
             "task_source": self.task_source,

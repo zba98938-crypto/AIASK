@@ -75,6 +75,7 @@ def _profile() -> dict:
 
 def _candidate() -> dict:
     candidate = {
+        "account_id": "paper-1", "code_version": "fixture-1", "execution_version": "next-open-v1",
         "candidate_id": "candidate-fixture-1",
         "strategy_id": "strategy-fixture-1",
         "strategy_type": "ma_cross",
@@ -123,12 +124,15 @@ def _backtest_evidence(*, negative: bool = False) -> dict:
         ]
     ).tolist()
     return {
+        "code_version": "fixture-1", "execution_version": "next-open-v1",
+        "cost_model_version": "fixture-cost-v1", "liquidity_capacity": _profile()["liquidity_capacity"],
         "evidence_ref": "fixture://real-oos-backtest-evidence",
         "purge_days": 5,
         "embargo_days": 5,
         "bootstrap_block_length": 5,
         "oos_folds": folds,
         "final_holdout": {
+            "access_count": 0,
             "sealed": True,
             "excluded_from_selection": True,
             "opened_for_candidate_selection": False,
@@ -143,6 +147,7 @@ def _backtest_evidence(*, negative: bool = False) -> dict:
             "unmeasurable_fields": [],
             "order_fill_events": [
                 {
+                    "quantity": 100, "adv": 100000, "symbol": "600000",
                     "signal_date": "2025-01-02",
                     "execution_date": "2025-01-03",
                     "status": "filled",
@@ -164,6 +169,10 @@ def _backtest_evidence(*, negative: bool = False) -> dict:
             },
         },
         "multiple_testing": {
+            "trial_family_id": "ma", "trial_ids": list("abcd"), "registered_trial_ids": list("abcd"),
+            "selected_trial_id": "a", "trading_dates": [d for f in folds for d in f["trading_dates"]],
+            "benchmark_id": "cash", "benchmark_returns": [0.0] * 240,
+            "cost_model_version": "fixture-cost-v1", "return_definition": "net", "frequency": "daily",
             "n_trials": 4,
             "family_net_returns": family,
             "derived": False,
@@ -181,6 +190,7 @@ def _paper_evidence() -> dict:
     trips = [
         {
             "position_id": f"paper-position-{index}",
+            "signal_source_kind": "native",
             "net_pnl": 150.0 if index < 26 else -50.0,
             "net_return": 0.015 if index < 26 else -0.005,
             "status": "closed",
@@ -188,7 +198,10 @@ def _paper_evidence() -> dict:
         }
         for index in range(30)
     ]
+    for row in observations + trips:
+        row.update(account_id="paper-1", execution_version="next-open-v1", symbol="600000")
     return {
+        "account_id": "paper-1", "code_version": "fixture-1", "execution_version": "next-open-v1",
         "trial_started": True,
         "evidence_track": "real",
         "candidate_hash_bound": True,
@@ -231,16 +244,26 @@ def test_full_real_oos_execution_and_paper_evidence_can_reach_paper_validated():
         "snapshot_ref": "fixture://market-data-snapshot-1",
         "as_of": "2026-10-20T16:00:00+08:00",
     }
+    # The positive fixture must identify its subject independently on each leg.
+    baseline = build_tradeability_certificate(candidate, data_snapshot=snapshot)
+    binding = {key: baseline[key] for key in (
+        "candidate_id", "strategy_id", "tested_object_hash", "execution_contract_hash", "cost_model_version",
+    )}
+    binding.update(snapshot_hash=snapshot["snapshot_hash"], observed_at=snapshot["as_of"],
+                   available_at=snapshot["as_of"])
     result = build_tradeability_certificate(
         candidate,
         data_snapshot=snapshot,
-        backtest_evidence=_backtest_evidence(),
-        paper_evidence=_paper_evidence(),
+        backtest_evidence={**_backtest_evidence(), **binding},
+        paper_evidence={**_paper_evidence(), **binding},
         issued_at="2026-10-20T16:00:00+08:00",
     )
 
     assert result["status"] == "paper_validated"
     assert result["reason_codes"] == []
+    assert validate_tradeability_certificate_freshness(result, candidate, data_snapshot=snapshot)["valid"]
+    altered = {**result, "paper_evidence_hash": "changed"}
+    assert not validate_tradeability_certificate_freshness(altered, candidate, data_snapshot=snapshot)["valid"]
     assert result["backtest"]["oos"]["fold_count"] == 3
     assert result["backtest"]["multiple_testing"]["checks"] == {
         "dsr": True,
@@ -268,3 +291,96 @@ def test_certificate_is_stale_after_candidate_parameter_change():
 
     assert result["valid"] is False
     assert "certificate_stale_tested_object_hash" in result["reason_codes"]
+
+
+def test_unrelated_paper_evidence_cannot_be_certified():
+    result = build_tradeability_certificate(
+        _candidate(), data_snapshot={"snapshot_hash": "a"*64, "as_of": "2026-10-20T16:00+08:00"},
+        backtest_evidence=_backtest_evidence(),
+        paper_evidence={**_paper_evidence(), "candidate_id": "unrelated"},
+        issued_at="2026-10-20T16:00+08:00",
+    )
+    assert result["status"] == "blocked"
+    assert "paper_candidate_id_mismatch" in result["reason_codes"]
+
+
+def test_legacy_claim_without_object_binding_is_pending():
+    result = build_tradeability_certificate(
+        _candidate(), data_snapshot={"snapshot_hash": "a"*64, "as_of": "2026-10-20T16:00+08:00"},
+        backtest_evidence=_backtest_evidence(), paper_evidence=_paper_evidence(),
+        issued_at="2026-10-20T16:00+08:00",
+    )
+    assert result["status"] == "pending_evidence"
+    assert not validate_tradeability_certificate_freshness(
+        result, _candidate(), data_snapshot=result["data_snapshot"])["valid"]
+
+
+def test_late_or_wrong_version_cannot_be_certified():
+    issued = "2026-10-20T16:00+08:00"
+    result = build_tradeability_certificate(
+        _candidate(), data_snapshot={"snapshot_hash": "a" * 64, "as_of": issued},
+        backtest_evidence={**_backtest_evidence(), "execution_contract_hash": "wrong"},
+        paper_evidence={**_paper_evidence(), "available_at": "2026-10-20T16:01+08:00"},
+        issued_at=issued,
+    )
+    assert result["status"] == "blocked"
+    assert {"paper_available_at_late", "backtest_execution_contract_hash_mismatch"} <= set(result["reason_codes"])
+
+
+def test_certificate_dual_receipt_replay_and_partial_write(tmp_path):
+    import asyncio
+    from aiask_quant_core.storage.sqlite import SQLiteAdapter
+    from strategy_factory.application.certificate_handoff import bind_cycle_evidence
+
+    candidate = _candidate()
+    candidate.update(dispatch_id="D", task_id="T", trial_id="trial", trial_family="family", column_id="col")
+    cutoff = "2026-10-20T16:00:00+08:00"
+    snapshot = dict(snapshot_hash="a"*64, as_of=cutoff, exchange="XSHG", timezone_name="Asia/Shanghai",
+                    calendar_version="cn", sessions=["2026-10-20"])
+    base = build_tradeability_certificate(candidate, data_snapshot=snapshot, issued_at=cutoff)
+    binding = {key: base[key] for key in ("candidate_id", "strategy_id", "tested_object_hash",
+                                        "execution_contract_hash", "cost_model_version")}
+    binding.update(snapshot_hash=snapshot["snapshot_hash"], source_at=cutoff, observed_at=cutoff, available_at=cutoff)
+    candidate["tradeability_backtest_evidence"] = {**_backtest_evidence(), **binding}
+    candidate["tradeability_paper_evidence"] = {**_paper_evidence(), **binding}
+
+    async def run():
+        db = SQLiteAdapter(path=tmp_path / "dual.sqlite")
+        try:
+            await db.initialize()
+            class Interrupt:
+                async def deliver_factory_evidence(self, evidence, **options):
+                    if evidence.to_dict()["evidence_type"] == "paper":
+                        raise TimeoutError()
+                    return await db.factory.deliver_factory_evidence(evidence, **options)
+
+            ids = []
+            for repo in (Interrupt(), db, db):
+                cert = build_tradeability_certificate(candidate, data_snapshot=snapshot, issued_at=cutoff,
+                    paper_evidence=candidate["tradeability_paper_evidence"])
+                assert cert["status"] == "paper_validated", cert["reason_codes"]
+                failures = []
+                await bind_cycle_evidence(repo, candidate, snapshot, cert, run_id="run", read_only=False, failures=failures)
+                receipts = cert["evidence_handoffs"]
+                ids.append(receipts["backtest"]["receipt_id"])
+                rows = await db.list_strategy_factory_run_artifacts("run")
+                if isinstance(repo, Interrupt):
+                    assert cert["status"] == "pending_evidence" and failures and len(rows) == 1
+                else:
+                    assert not failures and len(rows) == 2
+                    assert cert["status"] == "paper_validated", receipts
+                    assert validate_tradeability_certificate_freshness(cert, candidate, data_snapshot=snapshot)["valid"]
+            assert len(set(ids)) == 1
+        finally:
+            await db.close()
+    asyncio.run(run())
+
+
+def test_paper_certificate_rejects_proxy_or_unattributed_round_trips():
+    from strategy_factory.application.certificate_checks import check_binding
+
+    for source in ("proxy","reconstructed","manual","unknown",None):
+        row={"account_id":"a","execution_version":"e","symbol":"600000","signal_source_kind":source}
+        identity={"execution_version":"e","account_id":"a","code_version":"c"}
+        errors=check_binding(identity,{},dict(identity,closed_round_trips=[row]),{"universe":{"symbols":["600000"]}})
+        assert "paper_signal_not_native" in errors

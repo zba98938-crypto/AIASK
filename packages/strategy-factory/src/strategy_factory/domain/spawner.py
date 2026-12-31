@@ -1706,6 +1706,8 @@ class StrategySpawner:
             return {}
         compact = {
             "source": "active_factor_pool",
+            "lookahead_audit": validation_summary.get("lookahead_audit"),
+            "multiple_testing": validation_summary.get("multiple_testing"),
             "quality_status": validation_summary.get("quality_status"),
             "quality_score": validation_summary.get("quality_score"),
             "metrics": dict(validation_summary.get("metrics") or {}),
@@ -1721,7 +1723,7 @@ class StrategySpawner:
         if persisted_outputs:
             compact["persisted_outputs"] = {
                 key: persisted_outputs.get(key)
-                for key in ("enabled", "ic_history_rows", "ic_history_rows_total", "factor_key")
+                for key in ("enabled", "ic_history_rows", "ic_history_rows_total", "factor_key", "evidence_identity", "errors")
                 if persisted_outputs.get(key) not in (None, "", [], {})
             }
         return {
@@ -1803,6 +1805,7 @@ class StrategySpawner:
             }
             params = {
                 "factor_dsl": factor_dsl,
+                "factor_direction": factor.get("direction", validation_summary.get("direction", 1)),
                 "factor_name": factor_name,
                 "fitness": fitness,
                 "grade": grade,
@@ -1863,6 +1866,33 @@ class StrategySpawner:
                 },
                 "tags": ["factor_pool", "active_factor_pool"],
             }
+            outputs = factor_pool_validation_summary.get("persisted_outputs") or {}
+            if outputs.get("evidence_identity") or engine.lower().startswith(("gp", "mcts", "rl")):
+                from aiask_quant_core.factor_timing import STRATEGY, bind_timing_experiment
+                from ..contracts.evidence import instant
+
+                cutoff = snapshot.get("as_of")
+                evidence = factor_pool_validation_summary.get("evidence_summary") or {}
+                try:
+                    if max(instant(factor.get(key)) for key in ("admission_date", "last_evaluated_at")) > instant(cutoff):
+                        continue
+                    evaluation = outputs["evidence_identity"]["contract"]["evaluation"]
+                    bound = dict(factor, factor_key=outputs["factor_key"],
+                                 evidence_period=evaluation["horizon_days"],
+                                 factor_direction=evidence["factor_direction"])
+                except (ValueError, KeyError, TypeError, OverflowError):
+                    continue
+                execution = bind_timing_experiment(bound, params, cutoff)
+                if execution["status"] != "research_only":
+                    continue
+                strategy_type = STRATEGY
+                params.pop("factor_weights", None)
+                params["factor_direction"] = execution["direction"]
+                extras.update(research_only=True, diagnostic_only=True, diagnostic_observation=True,
+                              execution_readiness_tier="observe_diagnostic_only")
+                symbols = _normalize_target_codes(snapshot.get("target_symbols") or [])
+                if symbols:
+                    params["target_symbols"] = extras["target_symbols"] = symbols
             out.append(
                 self._make(
                     strategy_type,

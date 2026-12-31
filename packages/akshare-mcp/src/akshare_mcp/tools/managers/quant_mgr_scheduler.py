@@ -58,6 +58,19 @@ def _job_snapshot() -> dict[str, Any] | None:
 
 
 def _result_summary(result: Any) -> dict[str, Any]:
+    summary = _scheduler_counts(result)
+    if isinstance(result, dict) and isinstance(summary, dict):
+        stages = result.get("stages") or {}
+        batch = (stages.get("batch_compute") or {}) if isinstance(stages, dict) else {}
+        history = batch.get("historical_ic") if isinstance(batch, dict) else None
+        if isinstance(history, dict) and history.get("ic_history_names"):
+            summary["ic_history_names"] = history["ic_history_names"]
+            summary["ic_history_source"] = history.get("ic_history_source")
+            summary["ic_universe_hash"] = history.get("ic_universe_hash")
+    return summary
+
+
+def _scheduler_counts(result: Any) -> dict[str, Any]:
     if not isinstance(result, dict):
         return {"message": "run completed"}
     summary = result.get("summary") if isinstance(result.get("summary"), dict) else {}
@@ -152,6 +165,8 @@ def _apply_scheduler_overrides(scheduler: Any, params: dict[str, Any]) -> dict[s
         except Exception as _swallowed:
             logger.warning("packages/akshare-mcp/src/akshare_mcp/tools/managers/quant_mgr_scheduler.py:147: swallowed %s and continued: %s", type(_swallowed).__name__, _swallowed)
             pass
+    if "universe_size" in overrides:
+        scheduler._ic_universe_override = True
     return overrides
 
 
@@ -228,6 +243,17 @@ async def handle_scheduler_run_now(*, kw: dict[str, Any] | None = None, ok: Call
 
     job_id = str(params.get("job_id") or f"quant_scheduler_run_now_{int(time.time())}_{uuid4().hex[:8]}")
     if not run_async:
+        # A synchronous request may overlap the resident timer. Never install
+        # temporary parameters on that instance, even during the awaited run.
+        if any(params.get(key) is not None for key in (
+            "codes", "universe", "max_codes", "factors", "batch_size",
+        )):
+            from ...services.factor_scheduler import FactorScheduler
+
+            scheduler = FactorScheduler(
+                universe=list(scheduler.universe), factors=list(scheduler.factors),
+                batch_size=scheduler.batch_size,
+            )
         _apply_scheduler_overrides(scheduler, params)
         perf_start = time.perf_counter()
         result = await scheduler.run_once()
